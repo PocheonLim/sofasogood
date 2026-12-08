@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using SofaSoGood.Core.Data;
+using SofaSoGood.Unity.Data;
+
+namespace SofaSoGood.Unity.Bootstrap
+{
+    /// <summary>캡처 시나리오 하나: 시드, 시작 상태, 배속, 열어 둘 UI.</summary>
+    public sealed class CaptureScenario
+    {
+        /// <summary>시나리오 ID (명령줄 -scenario).</summary>
+        public string Id;
+
+        /// <summary>새 게임 시드 (config.rngSeed가 0일 때 사용).</summary>
+        public ulong Seed = 1;
+
+        /// <summary>시작 배속 인덱스.</summary>
+        public int SpeedIndex = 1;
+
+        /// <summary>카메라 줌 단계.</summary>
+        public int ZoomIndex;
+
+        /// <summary>데이터 오류가 예상되는 시나리오 (오류를 경고로 기록).</summary>
+        public bool ExpectDataErrors;
+
+        /// <summary>데이터 소스를 바꿔치기한다 (오류 화면 확인 등).</summary>
+        public Func<IDataSource, IDataSource> ConfigureData;
+    }
+
+    /// <summary>캡처 시나리오 등록부. 새 시나리오는 여기에 추가한다.</summary>
+    public static class CaptureScenarios
+    {
+        static readonly Dictionary<string, CaptureScenario> All = new Dictionary<string, CaptureScenario>();
+
+        static CaptureScenarios()
+        {
+            Add(new CaptureScenario { Id = "factory_idle" });
+            Add(new CaptureScenario { Id = "factory_zoomout", ZoomIndex = 1 });
+            Add(new CaptureScenario
+            {
+                Id = "data_error",
+                ExpectDataErrors = true,
+                ConfigureData = src => new OverrideDataSource(src)
+                    .Set(DataLoader.ClientsFile,
+                        "[{ \"id\": \"client_x\", \"nameKey\": \"client.a.name\", \"products\": { \"sofa\": 1 }, \"qty\": [5, 2], \"leadDays\": [10, 16], \"feeMultiplier\": 1.0 }]")
+                    .Set(DataLoader.BalanceFile, null),
+            });
+        }
+
+        static void Add(CaptureScenario s) => All[s.Id] = s;
+
+        /// <summary>ID로 시나리오를 찾는다. 없으면 null.</summary>
+        public static CaptureScenario Find(string id) => id != null && All.TryGetValue(id, out var s) ? s : null;
+
+        /// <summary>등록된 시나리오 ID 목록.</summary>
+        public static IEnumerable<string> Ids => All.Keys;
+    }
+
+    /// <summary>명령줄 캡처 인자: -scenario id -seconds n -shots k -resolution WxH.</summary>
+    public sealed class CaptureArgs
+    {
+        /// <summary>시나리오 ID.</summary>
+        public string ScenarioId;
+
+        /// <summary>마지막 장을 찍을 게임 시간(초).</summary>
+        public float Seconds = 2f;
+
+        /// <summary>찍을 장 수 (같은 간격).</summary>
+        public int Shots = 1;
+
+        /// <summary>출력 가로 해상도.</summary>
+        public int Width = 1920;
+
+        /// <summary>출력 세로 해상도.</summary>
+        public int Height = 1080;
+
+        /// <summary>명령줄에서 읽는다. -scenario가 없으면 null.</summary>
+        public static CaptureArgs FromCommandLine() => Parse(Environment.GetCommandLineArgs());
+
+        /// <summary>인자 배열에서 읽는다. -scenario가 없으면 null.</summary>
+        public static CaptureArgs Parse(string[] args)
+        {
+            CaptureArgs a = null;
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                string k = args[i], v = args[i + 1];
+                switch (k)
+                {
+                    case "-scenario":
+                        a ??= new CaptureArgs();
+                        a.ScenarioId = v;
+                        break;
+                }
+            }
+            if (a == null) return null;
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                string k = args[i], v = args[i + 1];
+                switch (k)
+                {
+                    case "-seconds":
+                        if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s >= 0) a.Seconds = s;
+                        break;
+                    case "-shots":
+                        if (int.TryParse(v, out var n) && n > 0) a.Shots = n;
+                        break;
+                    case "-resolution":
+                        var parts = v.ToLowerInvariant().Split('x');
+                        if (parts.Length == 2 && int.TryParse(parts[0], out var w) && int.TryParse(parts[1], out var h) && w > 0 && h > 0)
+                        {
+                            a.Width = w;
+                            a.Height = h;
+                        }
+                        break;
+                }
+            }
+            return a;
+        }
+    }
+}

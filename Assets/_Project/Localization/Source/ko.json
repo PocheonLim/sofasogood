@@ -1,0 +1,31 @@
+{
+  "UI": {
+    "ui.currency.symbol": "G",
+    "ui.error.data.title": "데이터 파일에 문제가 있습니다",
+    "ui.error.data.hint": "StreamingAssets/Data 폴더의 JSON 파일에서 오류 {0}건을 찾았습니다. 아래 항목을 고친 뒤 다시 실행하세요.",
+    "ui.error.data.more": "… 외 {0}건",
+    "data.error.missing_file": "[{0}] 파일이 없습니다",
+    "data.error.parse": "[{0}] JSON을 읽을 수 없습니다: {2}",
+    "data.error.empty": "[{0}] {1}: 값이 비어 있습니다",
+    "data.error.duplicate_id": "[{0}] {1}: ID '{2}'가 중복됩니다",
+    "data.error.missing_id": "[{0}] {1}: 필요한 항목이 없습니다 {2}",
+    "data.error.unknown_ref": "[{0}] {1}: 존재하지 않는 ID '{2}'를 참조합니다",
+    "data.error.out_of_range": "[{0}] {1}: 허용 범위를 벗어난 값 ({2})",
+    "data.error.bad_range": "[{0}] {1}: 범위가 잘못되었습니다 {2}",
+    "data.error.out_of_grid": "[{0}] {1}: 그리드 밖 좌표 {2}",
+    "data.error.overlap": "[{0}] {1}: 칸이 겹칩니다 {2}",
+    "data.error.unsupported": "[{0}] {1}: 지원하지 않는 값 '{2}'"
+  },
+  "Game": {
+    "process.cut.name": "가공",
+    "process.edge.name": "엣지",
+    "process.assemble.name": "조립",
+    "process.pack.name": "포장",
+    "product.nightstand.name": "협탁",
+    "product.bookshelf.name": "책장",
+    "product.bed_headboard.name": "침대 헤드",
+    "factory.tier1.name": "작은 공장",
+    "client.a.name": "골목 가구점",
+    "client.b.name": "새집 인테리어"
+  }
+}

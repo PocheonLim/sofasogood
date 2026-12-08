@@ -1,0 +1,167 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
+
+namespace SofaSoGood.Unity.View
+{
+    /// <summary>
+    /// 정수 배율 픽셀 퍼펙트 카메라 (SPEC 2장). 기본 배율 = floor(screenH / 360), 축소 = 기본 − 1.
+    /// 마우스 휠로 줌 단계 전환, 드래그로 이동, 공장 범위 밖으로는 나가지 않는다.
+    /// </summary>
+    public sealed class CameraController : MonoBehaviour
+    {
+        /// <summary>월드 기준 세로 해상도(px).</summary>
+        public const int ReferenceHeight = 360;
+
+        /// <summary>드래그로 인정하는 최소 이동(px). 그 아래는 클릭.</summary>
+        public const float DragThresholdPx = 4f;
+
+        /// <summary>카메라 중심이 그리드 경계 밖으로 나갈 수 있는 여유(유닛).</summary>
+        public const float BoundsMargin = 1f;
+
+        Camera _camera;
+        PixelPerfectCamera _ppc;
+        Rect _bounds;
+        Vector2 _center;
+        int _zoomIndex;
+        int _lastW, _lastH, _lastZoomIndex = -1;
+
+        bool _pressing;
+        bool _dragging;
+        Vector2 _pressPos;
+        Vector2 _lastMousePos;
+
+        /// <summary>Unity 카메라.</summary>
+        public Camera Camera => _camera;
+
+        /// <summary>현재 줌 단계 (0 = 기본, 1 = 축소).</summary>
+        public int ZoomIndex => _zoomIndex;
+
+        /// <summary>현재 정수 배율 (화면 px / 월드 px).</summary>
+        public int PixelScale => ScaleFor(RenderHeight, _zoomIndex);
+
+        /// <summary>이번 프레임에 드래그 중인지 (M1 클릭 판정에서 무시하기 위함).</summary>
+        public bool IsDragging => _dragging;
+
+        /// <summary>카메라를 만들고 그리드 중앙을 비춘다.</summary>
+        public static CameraController Create(Transform parent, int gridW, int gridH)
+        {
+            var go = new GameObject("Main Camera") { tag = "MainCamera" };
+            go.transform.SetParent(parent, false);
+            var cam = go.AddComponent<Camera>();
+            cam.orthographic = true;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color32(0x2B, 0x26, 0x22, 0xFF);
+            cam.nearClipPlane = -100f;
+            cam.farClipPlane = 100f;
+            go.AddComponent<UniversalAdditionalCameraData>();
+            var ppc = go.AddComponent<PixelPerfectCamera>();
+            ppc.assetsPPU = PlaceholderSprites.PixelsPerUnit;
+            ppc.gridSnapping = PixelPerfectCamera.GridSnapping.PixelSnapping;
+            ppc.cropFrame = PixelPerfectCamera.CropFrame.None;
+
+            var cc = go.AddComponent<CameraController>();
+            cc._camera = cam;
+            cc._ppc = ppc;
+            cc._bounds = IsoMapper.GridBounds(gridW, gridH);
+            cc._center = cc._bounds.center;
+            cc.ApplyResolution(true);
+            cc.ApplyPosition();
+            return cc;
+        }
+
+        /// <summary>정수 배율 계산: 기본 = floor(h / 360) (최소 1), 축소 = 기본 − 1 (최소 1).</summary>
+        public static int ScaleFor(int screenH, int zoomIndex)
+        {
+            int baseScale = Mathf.Max(1, screenH / ReferenceHeight);
+            return Mathf.Max(1, baseScale - zoomIndex);
+        }
+
+        int RenderWidth => _camera.targetTexture != null ? _camera.targetTexture.width : Screen.width;
+        int RenderHeight => _camera.targetTexture != null ? _camera.targetTexture.height : Screen.height;
+
+        /// <summary>줌 단계를 지정한다 (0 기본, 1 축소).</summary>
+        public void SetZoom(int index)
+        {
+            _zoomIndex = Mathf.Clamp(index, 0, 1);
+            ApplyResolution(false);
+            ApplyPosition();
+        }
+
+        /// <summary>카메라 중심을 월드 좌표로 옮긴다 (경계 안으로 제한).</summary>
+        public void CenterOn(Vector2 world)
+        {
+            _center = world;
+            ApplyPosition();
+        }
+
+        void LateUpdate()
+        {
+            HandleInput();
+            ApplyResolution(false);
+            ApplyPosition();
+        }
+
+        void HandleInput()
+        {
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll > 0.01f) SetZoom(0);
+            else if (scroll < -0.01f) SetZoom(1);
+
+            Vector2 pos = mouse.position.ReadValue();
+            bool down = mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed;
+            if (down && !_pressing)
+            {
+                _pressing = true;
+                _dragging = false;
+                _pressPos = pos;
+                _lastMousePos = pos;
+            }
+            else if (down && _pressing)
+            {
+                if (!_dragging && (pos - _pressPos).sqrMagnitude >= DragThresholdPx * DragThresholdPx) _dragging = true;
+                if (_dragging)
+                {
+                    Vector2 deltaPx = pos - _lastMousePos;
+                    float unitsPerPx = 1f / (PlaceholderSprites.PixelsPerUnit * PixelScale);
+                    _center -= deltaPx * unitsPerPx;
+                }
+                _lastMousePos = pos;
+            }
+            else if (!down)
+            {
+                _pressing = false;
+                _dragging = false;
+            }
+        }
+
+        void ApplyResolution(bool force)
+        {
+            int w = RenderWidth, h = RenderHeight;
+            if (!force && w == _lastW && h == _lastH && _zoomIndex == _lastZoomIndex) return;
+            _lastW = w;
+            _lastH = h;
+            _lastZoomIndex = _zoomIndex;
+            // 기준 해상도 = 화면 / 배율 → PPC가 정확히 그 정수 배율을 고른다.
+            int scale = ScaleFor(h, _zoomIndex);
+            _ppc.refResolutionX = Mathf.Max(1, w / scale);
+            _ppc.refResolutionY = Mathf.Max(1, h / scale);
+            _camera.orthographicSize = h / (2f * PlaceholderSprites.PixelsPerUnit * scale);
+        }
+
+        void ApplyPosition()
+        {
+            float xMin = _bounds.xMin - BoundsMargin, xMax = _bounds.xMax + BoundsMargin;
+            float yMin = _bounds.yMin - BoundsMargin, yMax = _bounds.yMax + BoundsMargin;
+            _center.x = Mathf.Clamp(_center.x, xMin, xMax);
+            _center.y = Mathf.Clamp(_center.y, yMin, yMax);
+            // 월드 1px 단위로 스냅해 도트가 흔들리지 않게 한다.
+            float ppu = PlaceholderSprites.PixelsPerUnit;
+            var snapped = new Vector3(Mathf.Round(_center.x * ppu) / ppu, Mathf.Round(_center.y * ppu) / ppu, -10f);
+            transform.position = snapped;
+        }
+    }
+}

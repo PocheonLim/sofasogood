@@ -1,0 +1,32 @@
+[
+  {
+    "id": "nightstand", "nameKey": "product.nightstand.name", "size": "small",
+    "route": [
+      { "process": "cut",      "baseTime": 4.0, "requiredWorkers": 1 },
+      { "process": "edge",     "baseTime": 3.0, "requiredWorkers": 1 },
+      { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
+      { "process": "pack",     "baseTime": 2.0, "requiredWorkers": 1 }
+    ],
+    "subcontractFee": [100, 130]
+  },
+  {
+    "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
+    "route": [
+      { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
+      { "process": "edge",     "baseTime": 5.0, "requiredWorkers": 1 },
+      { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
+      { "process": "pack",     "baseTime": 2.5, "requiredWorkers": 1 }
+    ],
+    "subcontractFee": [140, 180]
+  },
+  {
+    "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
+    "route": [
+      { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
+      { "process": "edge",     "baseTime": 6.0, "requiredWorkers": 2 },
+      { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
+      { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
+    ],
+    "subcontractFee": [260, 320]
+  }
+]

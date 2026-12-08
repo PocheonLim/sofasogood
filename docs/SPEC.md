@@ -62,7 +62,9 @@ Game.Unity (MonoBehaviour)
 ### 프레임 루프
 
 1. `Boot.Update()`: `accumulator += Time.unscaledDeltaTime * speed`.
-2. `while (accumulator >= simStep) { simulation.Step(simStep); accumulator -= simStep; }` (한 프레임 최대 64스텝, 넘으면 버린다).
+2. `while (accumulator >= simStep) { simulation.Step(simStep); accumulator -= simStep; }` (한 프레임 최대 `maxStepsPerFrame`(64)스텝, 넘으면 버린다). 이 계산은 Core의 `FixedStepRunner`가 한다.
+   - 일시정지(스텝 0회) 프레임에서는 `Simulation.ApplyCommands()`로 커맨드만 처리한다 (일시정지 해제 커맨드가 막히지 않도록).
+   - 캡처 중에는 `Time.unscaledDeltaTime` 대신 `Time.captureDeltaTime`으로 고정된 `Time.deltaTime`을 쓴다 (13장).
 3. View는 `GameState`와 `simulation.DrainEvents()`로 갱신한다. 이동은 직전 위치와 현재 위치를 보간한다.
 
 ### Simulation.Step 순서
@@ -112,7 +114,7 @@ Assets/
         Data/                  *Def 클래스, DataSet, IDataSource, DataValidator
         Save/                  SaveFile, SaveSerializer
       Unity/                   Game.Unity.asmdef (Core 참조)
-        Bootstrap/             Boot
+        Bootstrap/             Boot, CaptureScenarios(시나리오 등록), CaptureRunner(촬영·종료)
         Data/                  StreamingAssetsDataSource
         View/                  IsoMapper, FactoryView, WorkerView, ItemStackView, TruckView,
                                FloatingTextPool, SpriteCatalog, PlaceholderSprites, CameraController
@@ -120,8 +122,11 @@ Assets/
                                ToastController, SettlementPopup, DebugOverlay
         Localization/          Loc
       Editor/                  Game.Editor.asmdef — ProjectSetup, AssetPostprocessor, CliEntry(배치 모드 진입점), BuildScript
-    UI/                        *.uxml, *.uss, PanelSettings
-    Localization/              String Tables
+    UI/                        *.uxml, *.uss (PanelSettings는 코드로 생성)
+      Resources/UI/DefaultTheme.tss   런타임 테마 (코드에서 Resources.Load)
+    Localization/              LocalizationSettings, Locales/, Tables/ (생성물)
+      Source/ko.json           문자열 원본. 여기만 고친다 (10장)
+    Settings/                  URP 2D 파이프라인·렌더러·전역 설정, InputSystem_Actions (ProjectSetup이 관리)
     Art/                       ART_SPEC.md 규격의 스프라이트 (M7 전까지 비어 있어도 됨)
     Fonts/
   StreamingAssets/Data/        *.json
@@ -142,7 +147,10 @@ docs/
 | `weeksPerMonth` | 4 | 한 달 = 28일 |
 | `monthsPerYear` | 12 | 1년 ≈ 1배속 20분 |
 | `simStep` | 0.05 | 고정 스텝(초) |
-| `speeds` | [0, 1, 2, 4] | 디버그는 16 추가 |
+| `maxStepsPerFrame` | 64 | 한 프레임 최대 스텝 수 (넘는 시간은 버림) |
+| `speeds` | [0, 1, 2, 4] | 배속 단계. 인덱스로 지정 |
+| `defaultSpeedIndex` | 1 | 새 게임 시작 배속 인덱스 |
+| `debugSpeed` | 16 | 디버그 배속. 인덱스 = `speeds.length` (디버그 빌드·에디터에서만 허용) |
 | `endingYear` | 20 | 20년차 말 엔딩 (M6) |
 
 모든 작업 시간(`baseTime`)은 **1배속 기준 초**다. 날짜는 `Calendar { year, month, week, day }`와 누적 일수 `totalDays`(실수)로 관리한다. HUD 표기: `1년차 3월 2주`.
@@ -156,7 +164,9 @@ docs/
 ```json
 {
   "secondsPerDay": 3.6, "daysPerWeek": 7, "weeksPerMonth": 4, "monthsPerYear": 12,
-  "simStep": 0.05, "speeds": [0, 1, 2, 4], "endingYear": 20,
+  "simStep": 0.05, "maxStepsPerFrame": 64,
+  "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16,
+  "endingYear": 20,
   "startCash": 8000, "startFactory": "tier1", "startWorkers": 3,
   "rentPerMonth": { "tier1": 600 },
   "bankruptcyMonths": 3,
@@ -413,6 +423,10 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - 테이블 `UI`(화면 문구)와 `Game`(품목·공정·거래처·코멘트). 키는 이 문서와 데이터 파일에 나온 것을 모두 등록한다.
 - `Loc.Get(key, args)` 래퍼를 둔다. 키가 없으면 `#key#`를 보여 주고 경고 로그를 남긴다.
 - M1은 ko만 채운다. 나머지 언어(en, ja, zh-Hans, zh-Hant, es)는 로케일만 만들어 둔다.
+- **문자열 원본은 `Assets/_Project/Localization/Source/{locale}.json`** (`{ "UI": {키: 값}, "Game": {키: 값} }`). `SofaSoGood/Sync Localization` 메뉴(또는 ProjectSetup, 빌드)가 String Table 에셋에 동기화한다. ko 원본에 없는 키는 테이블에서 지운다. 테이블 에셋을 직접 고치지 않는다.
+- 데이터 오류 문구도 키다: `DataError.Code`가 `data.error.*` 키이고 `{0}` 파일, `{1}` 위치, `{2}` 상세를 인자로 받는다.
+- `LocalizationKeyTests`가 데이터의 `nameKey`·`currencySymbolKey`·`DataErrorCodes`가 ko 원본에 있는지 검사한다.
+- 도트 폰트가 들어오기 전까지 UI는 OS 한글 폰트(맑은 고딕 등)를 `FontAsset.CreateFontAsset`으로 만들어 쓴다 (임시).
 
 ## 11. 테스트 (M1에서 필수)
 
@@ -504,6 +518,7 @@ Claude Code는 MCP 없이 배치 모드로 Unity를 다룬다. 공통 인자: `"
 | `test` | EditMode 또는 PlayMode 테스트 | `-runTests -testPlatform EditMode` 또는 `PlayMode`, `-testResults TestResults/<p>.xml` |
 | `capture` | 시나리오를 실행하고 화면을 PNG로 저장 | `-executeMethod SofaSoGood.Editor.CliEntry.Capture -scenario <id> -seconds <n> -resolution 1920x1080` (`-nographics` 쓰지 않음) |
 | `build` | 플레이어 빌드 | `-quit -executeMethod SofaSoGood.Editor.BuildScript.Build -target win` 또는 `mac` |
+| (설정) | 프로젝트 설정 맞추기 (M0.2) | `-quit -executeMethod SofaSoGood.Editor.ProjectSetup.Run` (에디터 메뉴 `SofaSoGood/Project Setup`과 같음) |
 
 ### 캡처 동작 (`CliEntry.Capture`)
 
@@ -511,5 +526,11 @@ Claude Code는 MCP 없이 배치 모드로 Unity를 다룬다. 공통 인자: `"
 2. 지정한 게임 시간(초)이 지나면 그 프레임을 1920×1080으로 렌더해 `Captures/<scenario>_<n>.png`로 저장한다. `-shots 3`이면 같은 간격으로 3장.
 3. 실행 중 Error·Exception 로그가 있으면 종료 코드 1, 없으면 0으로 끝난다.
 4. 같은 시점의 요약(스테이션별 대기 수, 직원 상태, 현금)을 `Captures/<scenario>_state.json`에 남겨 그림과 숫자를 같이 볼 수 있게 한다.
+
+- 게임 시간: 캡처 중에는 `Time.captureDeltaTime = 1/30`으로 프레임 시간을 고정하고 Boot도 이 값으로 진행한다. 실행 속도와 무관하게 같은 시나리오·초 → 같은 tick이 나온다 (예: 10초 = 200 tick).
+- 출력: 월드는 카메라를 RenderTexture로 렌더(`RenderPipeline.StandardRequest`), UI는 PanelSettings.targetTexture(투명 배경)로 그린 뒤 합성한다.
+- 구조: `CliEntry.Capture`(에디터)가 Boot 씬을 플레이 모드로 열고, 런타임 `CaptureRunner`가 명령줄 인자를 읽어 촬영 후 종료한다. 빌드된 플레이어도 같은 인자(`-scenario ...`)로 캡처할 수 있다 (출력은 실행 파일 옆 `Captures/`). 에디터 쪽 감시자가 `seconds + 180`초 안에 끝나지 않으면 종료 코드 2로 끝낸다.
+- 스크립트 인자: `capture <시나리오> [초] [-Shots n] [-Resolution WxH]`, `build win|mac [-Release]` (기본은 Development 빌드).
+- M0 시나리오: `factory_idle`, `factory_zoomout`(축소 줌), `data_error`(데이터를 일부러 깨뜨려 오류 화면 확인).
 
 M1 기본 시나리오: `factory_idle`(시작 직후), `factory_busy`(주문 3개 진행 중 30초 뒤), `bottleneck_edge`(엣지에 1명만 배치), `ui_orders`, `ui_workers`, `settlement`(월말 팝업).

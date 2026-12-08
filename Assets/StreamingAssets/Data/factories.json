@@ -1,0 +1,16 @@
+[
+  {
+    "id": "tier1", "nameKey": "factory.tier1.name",
+    "gridW": 10, "gridH": 7, "workerCap": 8, "maxActiveOrders": 3,
+    "materialIn": { "pos": [0, 3], "capacity": 60, "truckPos": [-1, 3], "workSpots": [[1, 3]] },
+    "warehouse":  { "pos": [7, 5], "footprint": [2, 1], "capacity": 40, "workSpots": [[7, 6]] },
+    "dockOut":    { "truckPos": [10, 5], "workSpots": [[9, 5]] },
+    "stations": [
+      { "id": "st_cut",  "process": "cut",      "pos": [2, 3], "footprint": [1, 1], "slots": 1, "inputCap": 8, "outputCap": 4, "workSpots": [[2, 4]] },
+      { "id": "st_edge", "process": "edge",     "pos": [4, 3], "footprint": [2, 1], "slots": 2, "inputCap": 8, "outputCap": 4, "workSpots": [[4, 4], [5, 4]] },
+      { "id": "st_asm",  "process": "assemble", "pos": [6, 2], "footprint": [2, 1], "slots": 2, "inputCap": 8, "outputCap": 4, "workSpots": [[6, 3], [7, 3]] },
+      { "id": "st_pack", "process": "pack",     "pos": [8, 2], "footprint": [1, 1], "slots": 2, "inputCap": 8, "outputCap": 4, "workSpots": [[8, 3], [9, 3]] }
+    ],
+    "walls": []
+  }
+]

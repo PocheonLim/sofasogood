@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using SofaSoGood.Core.Data;
+
+namespace SofaSoGood.Core.Sim
+{
+    /// <summary>GameState + 시스템 + 커맨드 큐 + 이벤트 큐. Step 한 번이 고정 스텝 하나다.</summary>
+    public sealed class Simulation
+    {
+        readonly Queue<ICommand> _commands = new Queue<ICommand>();
+        readonly EventQueue _events = new EventQueue();
+        readonly List<ISimSystem> _systems = new List<ISimSystem>();
+        readonly StepContext _ctx;
+
+        /// <summary>현재 상태 (View는 읽기만).</summary>
+        public GameState State { get; }
+
+        /// <summary>게임 데이터.</summary>
+        public DataSet Data { get; }
+
+        /// <summary>디버그 커맨드 허용 여부.</summary>
+        public bool AllowDebug
+        {
+            get => _ctx.AllowDebug;
+            set => _ctx.AllowDebug = value;
+        }
+
+        /// <summary>기존 상태(새 게임 또는 로드)로 만든다.</summary>
+        public Simulation(DataSet data, GameState state)
+        {
+            Data = data ?? throw new ArgumentNullException(nameof(data));
+            State = state ?? throw new ArgumentNullException(nameof(state));
+            _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events };
+            // Step 순서는 SPEC 3장. 시스템은 M1에서 여기 추가한다.
+        }
+
+        /// <summary>새 게임 상태를 만든다. 시드는 config.rngSeed, 그것이 0이면 entropySeed를 쓴다.</summary>
+        public static GameState NewGame(DataSet data, ulong entropySeed)
+        {
+            ulong seed = data.Config.RngSeed != 0 ? data.Config.RngSeed : entropySeed;
+            return new GameState
+            {
+                Seed = seed,
+                Rng = Rng.CreateState(seed),
+                SpeedIndex = data.Config.DefaultSpeedIndex,
+                FactoryId = data.Config.StartFactory,
+            };
+        }
+
+        /// <summary>현재 배속 배율.</summary>
+        public double SpeedMultiplier => SpeedTable.Multiplier(Data.Config, State.SpeedIndex);
+
+        /// <summary>커맨드를 넣는다. 다음 Step 시작에 처리된다.</summary>
+        public void Enqueue(ICommand command)
+        {
+            if (command != null) _commands.Enqueue(command);
+        }
+
+        /// <summary>처리 대기 중인 커맨드 수.</summary>
+        public int PendingCommands => _commands.Count;
+
+        /// <summary>대기 중인 커맨드를 시간 진행 없이 처리한다. 일시정지 중(스텝 0회) 프레임에서만 쓴다.</summary>
+        public void ApplyCommands()
+        {
+            while (_commands.Count > 0) _commands.Dequeue().Execute(State, _ctx);
+        }
+
+        /// <summary>고정 스텝 하나를 진행한다: 커맨드 처리 → 시스템 순서대로.</summary>
+        public void Step(double dt)
+        {
+            _ctx.Dt = dt;
+            ApplyCommands();
+            for (int i = 0; i < _systems.Count; i++) _systems[i].Step(State, _ctx);
+            State.Tick++;
+            State.SimTime += dt;
+        }
+
+        /// <summary>쌓인 이벤트를 into에 옮긴다.</summary>
+        public void DrainEvents(List<SimEvent> into) => _events.DrainTo(into);
+    }
+}

@@ -1,0 +1,6 @@
+[
+  { "id": "cut",      "nameKey": "process.cut.name",      "hasMachine": true  },
+  { "id": "edge",     "nameKey": "process.edge.name",     "hasMachine": true  },
+  { "id": "assemble", "nameKey": "process.assemble.name", "hasMachine": false },
+  { "id": "pack",     "nameKey": "process.pack.name",     "hasMachine": false }
+]

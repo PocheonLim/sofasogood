@@ -1,0 +1,365 @@
+using System.Collections.Generic;
+
+namespace SofaSoGood.Core.Data
+{
+    /// <summary>로드된 DataSet의 참조 무결성과 값 범위를 검사한다.</summary>
+    public static class DataValidator
+    {
+        /// <summary>모든 검사를 돌리고 오류 목록을 돌려준다. 비어 있으면 통과.</summary>
+        public static List<DataError> Validate(DataSet d)
+        {
+            var e = new List<DataError>();
+            if (d == null) return e;
+            ValidateProcesses(d, e);
+            ValidateProducts(d, e);
+            ValidateFactories(d, e);
+            ValidateConfig(d, e);
+            ValidateWorkers(d, e);
+            ValidateClients(d, e);
+            ValidateOffers(d, e);
+            ValidateEvents(d, e);
+            ValidateBalance(d, e);
+            return e;
+        }
+
+        const string C = DataLoader.ConfigFile;
+
+        static void ValidateConfig(DataSet d, List<DataError> e)
+        {
+            var c = d.Config;
+            if (c == null) return;
+            Positive(e, C, "secondsPerDay", c.SecondsPerDay);
+            Positive(e, C, "daysPerWeek", c.DaysPerWeek);
+            Positive(e, C, "weeksPerMonth", c.WeeksPerMonth);
+            Positive(e, C, "monthsPerYear", c.MonthsPerYear);
+            Positive(e, C, "simStep", c.SimStep);
+            Positive(e, C, "maxStepsPerFrame", c.MaxStepsPerFrame);
+            Positive(e, C, "endingYear", c.EndingYear);
+            Positive(e, C, "debugSpeed", c.DebugSpeed);
+            NonNegative(e, C, "startCash", c.StartCash);
+            NonNegative(e, C, "startWorkers", c.StartWorkers);
+            Positive(e, C, "bankruptcyMonths", c.BankruptcyMonths);
+            if (c.Speeds == null || c.Speeds.Length == 0)
+                e.Add(new DataError(DataErrorCodes.Empty, C, "speeds"));
+            else
+            {
+                for (int i = 0; i < c.Speeds.Length; i++)
+                    if (c.Speeds[i] < 0) e.Add(new DataError(DataErrorCodes.OutOfRange, C, $"speeds[{i}]", c.Speeds[i].ToString()));
+                if (c.DefaultSpeedIndex < 0 || c.DefaultSpeedIndex >= c.Speeds.Length)
+                    e.Add(new DataError(DataErrorCodes.OutOfRange, C, "defaultSpeedIndex", c.DefaultSpeedIndex.ToString()));
+            }
+            if (string.IsNullOrEmpty(c.CurrencySymbolKey))
+                e.Add(new DataError(DataErrorCodes.Empty, C, "currencySymbolKey"));
+
+            var f = d.Factory(c.StartFactory);
+            if (f == null)
+                e.Add(new DataError(DataErrorCodes.UnknownRef, C, "startFactory", c.StartFactory));
+            else if (c.StartWorkers > f.WorkerCap)
+                e.Add(new DataError(DataErrorCodes.OutOfRange, C, "startWorkers", $"{c.StartWorkers} > workerCap {f.WorkerCap}"));
+
+            if (c.RentPerMonth == null)
+                e.Add(new DataError(DataErrorCodes.Empty, C, "rentPerMonth"));
+            else
+            {
+                foreach (var kv in c.RentPerMonth)
+                {
+                    if (d.Factory(kv.Key) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, C, "rentPerMonth", kv.Key));
+                    NonNegative(e, C, $"rentPerMonth[{kv.Key}]", kv.Value);
+                }
+                foreach (var fac in d.Factories)
+                    if (fac?.Id != null && !c.RentPerMonth.ContainsKey(fac.Id))
+                        e.Add(new DataError(DataErrorCodes.MissingId, C, "rentPerMonth", fac.Id));
+            }
+        }
+
+        static void ValidateProcesses(DataSet d, List<DataError> e)
+        {
+            const string F = DataLoader.ProcessesFile;
+            if (d.Processes.Count == 0) e.Add(new DataError(DataErrorCodes.Empty, F));
+            var ids = new HashSet<string>();
+            for (int i = 0; i < d.Processes.Count; i++)
+            {
+                var p = d.Processes[i];
+                if (!CheckId(e, F, $"[{i}]", p?.Id, ids)) continue;
+                RequireKey(e, F, $"[{p.Id}].nameKey", p.NameKey);
+            }
+        }
+
+        static void ValidateProducts(DataSet d, List<DataError> e)
+        {
+            const string F = DataLoader.ProductsFile;
+            if (d.Products.Count == 0) e.Add(new DataError(DataErrorCodes.Empty, F));
+            var ids = new HashSet<string>();
+            for (int i = 0; i < d.Products.Count; i++)
+            {
+                var p = d.Products[i];
+                if (!CheckId(e, F, $"[{i}]", p?.Id, ids)) continue;
+                RequireKey(e, F, $"[{p.Id}].nameKey", p.NameKey);
+                if (p.Size != "small" && p.Size != "large")
+                    e.Add(new DataError(DataErrorCodes.Unsupported, F, $"[{p.Id}].size", p.Size));
+                CheckRange(e, F, $"[{p.Id}].subcontractFee", p.SubcontractFee, 1);
+                if (p.Route == null || p.Route.Length == 0)
+                {
+                    e.Add(new DataError(DataErrorCodes.Empty, F, $"[{p.Id}].route"));
+                    continue;
+                }
+                var seen = new HashSet<string>();
+                for (int s = 0; s < p.Route.Length; s++)
+                {
+                    var st = p.Route[s];
+                    string w = $"[{p.Id}].route[{s}]";
+                    if (st == null) { e.Add(new DataError(DataErrorCodes.Empty, F, w)); continue; }
+                    if (d.Process(st.Process) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, w + ".process", st.Process));
+                    else if (!seen.Add(st.Process)) e.Add(new DataError(DataErrorCodes.DuplicateId, F, w + ".process", st.Process));
+                    Positive(e, F, w + ".baseTime", st.BaseTime);
+                    Positive(e, F, w + ".requiredWorkers", st.RequiredWorkers);
+                }
+            }
+        }
+
+        static void ValidateFactories(DataSet d, List<DataError> e)
+        {
+            const string F = DataLoader.FactoriesFile;
+            if (d.Factories.Count == 0) e.Add(new DataError(DataErrorCodes.Empty, F));
+            var ids = new HashSet<string>();
+            for (int i = 0; i < d.Factories.Count; i++)
+            {
+                var f = d.Factories[i];
+                if (!CheckId(e, F, $"[{i}]", f?.Id, ids)) continue;
+                string w = $"[{f.Id}]";
+                RequireKey(e, F, w + ".nameKey", f.NameKey);
+                Positive(e, F, w + ".gridW", f.GridW);
+                Positive(e, F, w + ".gridH", f.GridH);
+                Positive(e, F, w + ".workerCap", f.WorkerCap);
+                Positive(e, F, w + ".maxActiveOrders", f.MaxActiveOrders);
+                if (f.GridW <= 0 || f.GridH <= 0) continue;
+
+                // 칸 점유: 스테이션·창고·자재 반입구·벽
+                var blocked = new Dictionary<GridPos, string>();
+                if (f.MaterialIn == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".materialIn"));
+                else
+                {
+                    Positive(e, F, w + ".materialIn.capacity", f.MaterialIn.Capacity);
+                    Occupy(e, F, f, blocked, w + ".materialIn", f.MaterialIn.Pos, new GridPos(1, 1));
+                    OutsideGrid(e, F, f, w + ".materialIn.truckPos", f.MaterialIn.TruckPos);
+                }
+                if (f.Warehouse == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".warehouse"));
+                else
+                {
+                    Positive(e, F, w + ".warehouse.capacity", f.Warehouse.Capacity);
+                    Occupy(e, F, f, blocked, w + ".warehouse", f.Warehouse.Pos, f.Warehouse.Footprint);
+                }
+                if (f.DockOut == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".dockOut"));
+                else OutsideGrid(e, F, f, w + ".dockOut.truckPos", f.DockOut.TruckPos);
+
+                if (f.Walls != null)
+                    for (int k = 0; k < f.Walls.Length; k++)
+                        Occupy(e, F, f, blocked, $"{w}.walls[{k}]", f.Walls[k], new GridPos(1, 1));
+
+                var stationIds = new HashSet<string>();
+                if (f.Stations == null || f.Stations.Length == 0) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".stations"));
+                else
+                {
+                    for (int s = 0; s < f.Stations.Length; s++)
+                    {
+                        var st = f.Stations[s];
+                        if (!CheckId(e, F, $"{w}.stations[{s}]", st?.Id, stationIds)) continue;
+                        string sw = $"{w}.stations[{st.Id}]";
+                        if (d.Process(st.Process) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, sw + ".process", st.Process));
+                        Positive(e, F, sw + ".slots", st.Slots);
+                        Positive(e, F, sw + ".inputCap", st.InputCap);
+                        Positive(e, F, sw + ".outputCap", st.OutputCap);
+                        Occupy(e, F, f, blocked, sw, st.Pos, st.Footprint);
+                        int spots = st.WorkSpots?.Length ?? 0;
+                        if (spots < st.Slots)
+                            e.Add(new DataError(DataErrorCodes.OutOfRange, F, sw + ".workSpots", $"{spots} < slots {st.Slots}"));
+                    }
+                }
+
+                // workSpot은 그리드 안이고 막힌 칸이 아니어야 한다
+                CheckSpots(e, F, f, blocked, w + ".materialIn.workSpots", f.MaterialIn?.WorkSpots);
+                CheckSpots(e, F, f, blocked, w + ".warehouse.workSpots", f.Warehouse?.WorkSpots);
+                CheckSpots(e, F, f, blocked, w + ".dockOut.workSpots", f.DockOut?.WorkSpots);
+                if (f.Stations != null)
+                    foreach (var st in f.Stations)
+                        if (st != null) CheckSpots(e, F, f, blocked, $"{w}.stations[{st.Id}].workSpots", st.WorkSpots);
+
+                // 모든 제품 경로의 공정마다 인원을 감당할 스테이션이 있어야 한다
+                foreach (var p in d.Products)
+                {
+                    if (p?.Route == null) continue;
+                    foreach (var step in p.Route)
+                    {
+                        if (step == null || d.Process(step.Process) == null) continue;
+                        bool ok = false;
+                        if (f.Stations != null)
+                            foreach (var st in f.Stations)
+                                if (st != null && st.Process == step.Process && st.Slots >= step.RequiredWorkers) { ok = true; break; }
+                        if (!ok)
+                            e.Add(new DataError(DataErrorCodes.MissingId, F, $"{w}.stations", $"{p.Id}:{step.Process} x{step.RequiredWorkers}"));
+                    }
+                }
+            }
+        }
+
+        static void ValidateWorkers(DataSet d, List<DataError> e)
+        {
+            const string F = DataLoader.WorkersFile;
+            var w = d.Workers;
+            if (w == null) return;
+            if (w.StatMin < 0 || w.StatMax > 100 || w.StatMin > w.StatMax)
+                e.Add(new DataError(DataErrorCodes.BadRange, F, "statMin/statMax", $"{w.StatMin}..{w.StatMax}"));
+            NonNegative(e, F, "salaryBase", w.SalaryBase);
+            NonNegative(e, F, "salaryPerStatPoint", w.SalaryPerStatPoint);
+            NonNegative(e, F, "severanceMonths", w.SeveranceMonths);
+            NonNegative(e, F, "candidatesPerMonth", w.CandidatesPerMonth);
+            Positive(e, F, "walkSpeedBase", w.WalkSpeedBase);
+            NonNegative(e, F, "walkSpeedPerStamina", w.WalkSpeedPerStamina);
+            Positive(e, F, "skillFactorMin", w.SkillFactorMin);
+            NonNegative(e, F, "skillFactorRange", w.SkillFactorRange);
+            Positive(e, F, "helpThreshold", w.HelpThreshold);
+            Positive(e, F, "returnThreshold", w.ReturnThreshold);
+            if (string.IsNullOrEmpty(w.NamePoolKey)) e.Add(new DataError(DataErrorCodes.Empty, F, "namePoolKey"));
+            else if (d.Names == null || d.Names.Count == 0)
+                e.Add(new DataError(DataErrorCodes.Empty, DataLoader.NamesFile(w.NamePoolKey, d.NamesLocale ?? "?")));
+        }
+
+        static void ValidateClients(DataSet d, List<DataError> e)
+        {
+            const string F = DataLoader.ClientsFile;
+            if (d.Clients.Count == 0) e.Add(new DataError(DataErrorCodes.Empty, F));
+            var ids = new HashSet<string>();
+            for (int i = 0; i < d.Clients.Count; i++)
+            {
+                var c = d.Clients[i];
+                if (!CheckId(e, F, $"[{i}]", c?.Id, ids)) continue;
+                string w = $"[{c.Id}]";
+                RequireKey(e, F, w + ".nameKey", c.NameKey);
+                CheckRange(e, F, w + ".qty", c.Qty, 1);
+                CheckRange(e, F, w + ".leadDays", c.LeadDays, 1);
+                Positive(e, F, w + ".feeMultiplier", c.FeeMultiplier);
+                if (c.Products == null || c.Products.Count == 0) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".products"));
+                else
+                    foreach (var kv in c.Products)
+                    {
+                        if (d.Product(kv.Key) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, w + ".products", kv.Key));
+                        Positive(e, F, $"{w}.products[{kv.Key}]", kv.Value);
+                    }
+            }
+        }
+
+        static void ValidateOffers(DataSet d, List<DataError> e)
+        {
+            const string F = DataLoader.OffersFile;
+            var o = d.Offers;
+            if (o == null) return;
+            Positive(e, F, "meanDaysBetweenOffers", o.MeanDaysBetweenOffers);
+            Positive(e, F, "offerExpireDays", o.OfferExpireDays);
+            Positive(e, F, "maxOpenOffers", o.MaxOpenOffers);
+            NonNegative(e, F, "materialTruckDelayDays", o.MaterialTruckDelayDays);
+        }
+
+        static void ValidateEvents(DataSet d, List<DataError> e)
+        {
+            const string F = DataLoader.EventsFile;
+            var v = d.Events;
+            if (v == null) return;
+            if (v.Breakdown == null) e.Add(new DataError(DataErrorCodes.Empty, F, "breakdown"));
+            else
+            {
+                Probability(e, F, "breakdown.dailyChancePerMachine", v.Breakdown.DailyChancePerMachine);
+                NonNegative(e, F, "breakdown.repairCost", v.Breakdown.RepairCost);
+                NonNegative(e, F, "breakdown.techArrivalDays", v.Breakdown.TechArrivalDays);
+                NonNegative(e, F, "breakdown.repairDays", v.Breakdown.RepairDays);
+            }
+            if (v.Late == null) e.Add(new DataError(DataErrorCodes.Empty, F, "late"));
+            else
+            {
+                NonNegative(e, F, "late.penaltyPerDay", v.Late.PenaltyPerDay);
+                Probability(e, F, "late.maxPenalty", v.Late.MaxPenalty);
+                Positive(e, F, "late.retryTruckEveryDays", v.Late.RetryTruckEveryDays);
+            }
+            if (v.Truck == null) e.Add(new DataError(DataErrorCodes.Empty, F, "truck"));
+            else
+            {
+                Positive(e, F, "truck.pickupWaitDays", v.Truck.PickupWaitDays);
+                NonNegative(e, F, "truck.loadSecondsPerUnit", v.Truck.LoadSecondsPerUnit);
+                NonNegative(e, F, "truck.unloadSecondsPerUnit", v.Truck.UnloadSecondsPerUnit);
+            }
+        }
+
+        static void ValidateBalance(DataSet d, List<DataError> e)
+        {
+            const string F = DataLoader.BalanceFile;
+            var b = d.Balance;
+            if (b == null) return;
+            if (b.UnderstaffMultiplier < 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "understaffMultiplier", b.UnderstaffMultiplier.ToString()));
+            NonNegative(e, F, "overstaffBonusPerWorker", b.OverstaffBonusPerWorker);
+            NonNegative(e, F, "handoffSeconds", b.HandoffSeconds);
+        }
+
+        // ---- 공통 검사 ----
+
+        static bool CheckId(List<DataError> e, string file, string where, string id, HashSet<string> seen)
+        {
+            if (string.IsNullOrEmpty(id)) { e.Add(new DataError(DataErrorCodes.MissingId, file, where)); return false; }
+            if (!seen.Add(id)) { e.Add(new DataError(DataErrorCodes.DuplicateId, file, where, id)); return false; }
+            return true;
+        }
+
+        static void RequireKey(List<DataError> e, string file, string where, string key)
+        {
+            if (string.IsNullOrEmpty(key)) e.Add(new DataError(DataErrorCodes.Empty, file, where));
+        }
+
+        static void Positive(List<DataError> e, string file, string where, double v)
+        {
+            if (!(v > 0)) e.Add(new DataError(DataErrorCodes.OutOfRange, file, where, v.ToString()));
+        }
+
+        static void NonNegative(List<DataError> e, string file, string where, double v)
+        {
+            if (!(v >= 0)) e.Add(new DataError(DataErrorCodes.OutOfRange, file, where, v.ToString()));
+        }
+
+        static void Probability(List<DataError> e, string file, string where, double v)
+        {
+            if (!(v >= 0 && v <= 1)) e.Add(new DataError(DataErrorCodes.OutOfRange, file, where, v.ToString()));
+        }
+
+        static void CheckRange(List<DataError> e, string file, string where, IntRange r, int min)
+        {
+            if (r.Min < min || r.Max < r.Min) e.Add(new DataError(DataErrorCodes.BadRange, file, where, r.ToString()));
+        }
+
+        static bool InGrid(FactoryDef f, GridPos p) => p.X >= 0 && p.Y >= 0 && p.X < f.GridW && p.Y < f.GridH;
+
+        static void OutsideGrid(List<DataError> e, string file, FactoryDef f, string where, GridPos p)
+        {
+            if (InGrid(f, p)) e.Add(new DataError(DataErrorCodes.OutOfRange, file, where, p + " (inside grid)"));
+        }
+
+        static void Occupy(List<DataError> e, string file, FactoryDef f, Dictionary<GridPos, string> blocked, string where, GridPos pos, GridPos size)
+        {
+            if (size.X <= 0 || size.Y <= 0) { e.Add(new DataError(DataErrorCodes.OutOfRange, file, where + ".footprint", size.ToString())); return; }
+            for (int x = 0; x < size.X; x++)
+                for (int y = 0; y < size.Y; y++)
+                {
+                    var p = new GridPos(pos.X + x, pos.Y + y);
+                    if (!InGrid(f, p)) { e.Add(new DataError(DataErrorCodes.OutOfGrid, file, where, p.ToString())); continue; }
+                    if (blocked.TryGetValue(p, out var other)) e.Add(new DataError(DataErrorCodes.Overlap, file, where, $"{p} = {other}"));
+                    else blocked[p] = where;
+                }
+        }
+
+        static void CheckSpots(List<DataError> e, string file, FactoryDef f, Dictionary<GridPos, string> blocked, string where, GridPos[] spots)
+        {
+            if (spots == null || spots.Length == 0) { e.Add(new DataError(DataErrorCodes.Empty, file, where)); return; }
+            foreach (var p in spots)
+            {
+                if (!InGrid(f, p)) e.Add(new DataError(DataErrorCodes.OutOfGrid, file, where, p.ToString()));
+                else if (blocked.TryGetValue(p, out var other)) e.Add(new DataError(DataErrorCodes.Overlap, file, where, $"{p} = {other}"));
+            }
+        }
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "statMin": 20, "statMax": 60,
+  "salaryBase": 200, "salaryPerStatPoint": 2,
+  "severanceMonths": 0.5,
+  "candidatesPerMonth": 3,
+  "walkSpeedBase": 1.6, "walkSpeedPerStamina": 1.2,
+  "skillFactorMin": 0.6, "skillFactorRange": 0.8,
+  "helpThreshold": 3, "returnThreshold": 2,
+  "namePoolKey": "names"
+}

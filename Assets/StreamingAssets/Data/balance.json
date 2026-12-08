@@ -1,0 +1,5 @@
+{
+  "understaffMultiplier": 3.0,
+  "overstaffBonusPerWorker": 0.25,
+  "handoffSeconds": 0.4
+}

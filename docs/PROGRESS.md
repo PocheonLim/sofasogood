@@ -4,19 +4,19 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 
 ## 현재 위치
 
-- 마일스톤: **M0 — 프로젝트 기반**
-- 다음 작업: M0.1 패키지·폴더·asmdef
-- 마지막 갱신: 2026-12-08 (기획 완료, 구현 시작 전)
+- 마일스톤: **M0 완료** → 다음은 **M1 — 생산 프로토타입**
+- 다음 작업: M1.1 시계·달력 (사용자 확인 후 시작)
+- 마지막 갱신: 2026-12-08 (M0 완료)
 
 ## 체크리스트
 
 ### M0 — 프로젝트 기반
-- [ ] M0.1 패키지·폴더·asmdef
-- [ ] M0.2 ProjectSetup 에디터 메뉴
-- [ ] M0.3 Boot 씬과 루프
-- [ ] M0.4 카메라와 아이소 그리드
-- [ ] M0.5 데이터 로딩·검증
-- [ ] M0.6 테스트 스크립트
+- [x] M0.1 패키지·폴더·asmdef
+- [x] M0.2 ProjectSetup 에디터 메뉴
+- [x] M0.3 Boot 씬과 루프
+- [x] M0.4 카메라와 아이소 그리드
+- [x] M0.5 데이터 로딩·검증
+- [x] M0.6 테스트 스크립트
 
 ### M1 — 생산 프로토타입
 - [ ] M1.1 시계·달력
@@ -45,13 +45,38 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 
 | 날짜 | 작업 | 결과 | 메모 |
 | --- | --- | --- | --- |
+| 2026-12-08 | 저장소 정리 | .gitignore, 초기 파일 커밋·푸시 | |
+| 2026-12-08 | M0.1 패키지·폴더·asmdef | Localization 1.5.14, Newtonsoft 3.2.2 추가. SPEC 4장 폴더, asmdef 5개 (Core는 `noEngineReferences: true`) | Localization이 Addressables를 끌고 온다 (`Assets/AddressableAssetsData`) |
+| 2026-12-08 | M0.2 ProjectSetup | 메뉴 `SofaSoGood/Project Setup` / `-executeMethod ...ProjectSetup.Run`. URP 2D 에셋을 `_Project/Settings`로 옮겨 지정(Graphics + 모든 Quality), 정렬 Custom Axis (0,1,0)(Graphics와 Renderer2D 둘 다), Input System만 활성, 템플릿 씬 삭제, Boot 씬·빌드 목록, Localization 설정·로케일 6개·테이블 UI/Game | 다시 실행해도 결과가 같다 |
+| 2026-12-08 | M0.3 Boot 씬과 루프 | Boot 오브젝트 하나. `FixedStepRunner`(고정 스텝, 프레임당 64 상한), `Simulation`(커맨드 큐·이벤트 큐), `SetSpeedCommand`. 키: Space 일시정지 토글, 0~3 배속, F9 디버그 16배속 | 배속 UI 버튼은 M1 HUD |
+| 2026-12-08 | M0.4 카메라·아이소 그리드 | Pixel Perfect Camera, 기본 배율 floor(h/360), 축소 1단계, 휠 줌, 드래그 이동(4px 임계), 그리드 범위 제한. 10×7 체크 바닥 | `capture factory_idle`(3배), `factory_zoomout`(2배) 확인 |
+| 2026-12-08 | M0.5 데이터 로딩·검증 | 6장 JSON 9개 + `names_ko.json`. `DataLoader`(모르는 필드도 오류), `DataValidator`(중복 ID, 참조, 범위, 그리드 밖, 칸 겹침, workSpot, 인원 감당 스테이션). 실패 시 UI Toolkit 오류 화면 | `capture data_error` 확인 |
+| 2026-12-08 | M0.6 CLI 스크립트 | `compile`·`test`·`capture`·`build`의 `.sh`·`.ps1` 모두 실행 확인. 공통 로그 요약은 `_common.*` | EditMode 60개 통과, PlayMode 스모크 통과, Windows 빌드 성공, 빌드된 플레이어로도 캡처 확인 |
 
 ## 바뀐 결정
 
 (SPEC과 다르게 구현한 것, 그 이유)
 
+- **config.json 키 3개 추가**: `maxStepsPerFrame`(64), `defaultSpeedIndex`(1), `debugSpeed`(16). 매직 넘버를 없애려고. SPEC 5·6장 갱신함.
+- **디버그 배속은 인덱스 `speeds.length`**: `SetSpeed`가 인덱스를 받으므로 16배속도 인덱스로 표현. 디버그 빌드·에디터에서만 허용.
+- **일시정지 중 커맨드 처리**: 스텝이 0회인 프레임에는 `ApplyCommands()`로 커맨드만 처리한다. 그렇지 않으면 일시정지 해제 커맨드가 영원히 처리되지 않는다. SPEC 3장 갱신.
+- **캡처 시간은 고정 프레임 시간**: 배치 모드 시작 프레임이 1~2초씩 걸려 실제 시간 기준이면 결과가 매번 달랐다. `Time.captureDeltaTime = 1/30`과 `Time.deltaTime`을 써서 같은 초 → 같은 tick. SPEC 13장 갱신.
+- **문자열 원본 파일**: String Table 에셋(YAML)은 손으로 고치기 어려워서 `Localization/Source/ko.json`을 원본으로 두고 동기화한다. SPEC 10장 갱신.
+- **UI 테마는 Resources**: 코드로 만든 PanelSettings에 테마를 넣으려고 `UI/Resources/UI/DefaultTheme.tss`를 둔다.
+- **SpeedChanged 이벤트 추가**: SPEC의 M1 이벤트 목록에 없지만 배속 UI 갱신에 필요해서 추가.
+- **스모크 테스트의 "2개월"**: 달력은 M1.1이라 config 값으로 계산한 시뮬레이션 시간(2 × 28일 × 3.6초)만큼 16배속으로 돌린다. M1.1 이후 달력 기준으로 바꾼다.
+
 ## 질문 (사용자 확인 필요)
+
+1. **화폐 기호**: GDD는 "가상 화폐 단위와 동전 아이콘"이라고만 한다. 지금은 `ui.currency.symbol` = `G`(임시). 단위 이름을 정해 주면 바꾼다.
+2. **도트 폰트**: SPEC은 12px 도트 폰트를 요구하지만 폰트 파일이 없다. 지금은 OS의 맑은 고딕을 런타임에 불러 쓴다. 한글이 되는 무료 도트 폰트(OFL 등)를 쓸지, 어떤 걸 쓸지 정해 주면 `Fonts/`에 넣는다 (외부 에셋이라 확인 필요).
+3. **템플릿 기본 패키지 정리**: Visual Scripting, Multiplayer Center, Version Control(collab-proxy), `com.unity.pipeline`이 템플릿에 들어 있다. 쓰지 않으니 빼도 될지.
+4. **.vsconfig**: 커밋 지시 목록에 없어서 커밋하지 않았다 (Visual Studio 권장 구성요소 파일). 저장소에 넣을지.
 
 ## 아이디어 (현재 범위 밖)
 
 ## 알려진 문제
+
+- `ArtImportPostprocessor`(ART_SPEC 8장)는 아직 없다. 아트가 들어오는 M7 전에 만든다. `SpriteCatalog`는 지금 플레이스홀더만 쓴다.
+- `tools/art_pipeline/`은 빈 폴더라 git에 없다 (ART_SPEC 작업 때 만든다).
+- 캡처 한 번에 에디터 시작 포함 약 35초 걸린다.
