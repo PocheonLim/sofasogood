@@ -1,0 +1,515 @@
+# SPEC — Sofa So Good 구현 명세
+
+이 문서는 Claude Code가 그대로 구현할 수 있도록 쓴 명세다. 게임 의도는 `docs/GDD.md`, 그림 규격은 `docs/ART_SPEC.md`를 본다. M0·M1은 이 문서만으로 구현할 수 있을 만큼 자세히 쓰고, M2 이후는 범위와 규칙만 정한다 (구현 전에 `docs/specs/Mx.md`로 상세화).
+
+모든 수치는 **초기값**이다. 플레이테스트로 조정하며, 조정은 JSON에서만 한다.
+
+---
+
+## 1. 기술 스택
+
+| 항목 | 선택 | 메모 |
+| --- | --- | --- |
+| 엔진 | Unity 6.3 LTS | |
+| 렌더 | URP 2D Renderer + Pixel Perfect Camera | |
+| UI | UI Toolkit (UXML/USS) | 텍스트 파일이라 AI 편집에 유리 |
+| 월드 텍스트 | TextMeshPro (머리 위 숫자·느낌표) | |
+| 입력 | Input System | |
+| 데이터 | JSON (`StreamingAssets/Data`) + Newtonsoft Json | |
+| 현지화 | Unity Localization | M1은 ko 테이블만 |
+| 테스트 | Unity Test Framework (EditMode, PlayMode) | |
+| Steam | Steamworks.NET | M7에서 도입 |
+| 에디터 연동 | Unity CLI (배치 모드) | Claude Code가 `scripts/`로 컴파일·테스트·캡처·빌드. MCP 미사용 |
+
+## 2. 화면 규격
+
+- 월드 기준 해상도 **640×360**. Pixel Perfect Camera로 정수 배율만 쓴다.
+
+| 화면 | 배율 | 보이는 월드 |
+| --- | --- | --- |
+| 1280×720 | 2 | 640×360 |
+| 1920×1080 | 3 | 640×360 |
+| 2560×1440 | 4 | 640×360 |
+| 2560×1600, 1280×800 (16:10) | 4, 2 | 640×400 (세로로 더 보임) |
+| 3840×2160 | 6 | 640×360 |
+
+- 줌: 배율 단계 2개. 기본 = `floor(screenH / 360)`, 축소 = 기본 − 1 (최소 1). 축소하면 월드가 더 넓게 보인다.
+- 타일: 2:1 아이소메트릭, 64×32px. PPU 64 → 타일 1개 = 가로 1유닛.
+- Unity `Grid` 레이아웃은 Isometric, Cell Size (1, 0.5, 1).
+- 정렬: Project Settings > Graphics의 Transparency Sort Mode = Custom Axis (0, 1, 0). 오브젝트 피벗은 바닥 중앙.
+- UI: UI Toolkit PanelSettings의 Scale Mode = Constant Pixel Size, scale = `max(1, round(screenH / 540))`. 기본 글자 크기 12px 도트 폰트.
+
+### 그리드 ↔ 월드 변환 (`IsoMapper`, Game.Unity)
+
+```
+world.x = (gx - gy) * 0.5
+world.y = -(gx + gy) * 0.25
+```
+
+`gx`, `gy`는 타일 좌표(정수, 이동 중에는 실수). 화면 클릭은 역변환 후 반올림한다.
+
+## 3. 아키텍처
+
+```
+Game.Core (순수 C#, UnityEngine 참조 없음)
+  └─ Simulation: GameState + Systems + CommandQueue + EventQueue
+Game.Unity (MonoBehaviour)
+  ├─ Boot: 데이터 로드 → Simulation 생성 → View/UI 생성 → 매 프레임 Tick
+  ├─ View: GameState를 읽어 그린다 (쓰지 않는다)
+  └─ UI: 커맨드를 Enqueue, SimEvent를 받아 토스트·팝업 표시
+```
+
+### 프레임 루프
+
+1. `Boot.Update()`: `accumulator += Time.unscaledDeltaTime * speed`.
+2. `while (accumulator >= simStep) { simulation.Step(simStep); accumulator -= simStep; }` (한 프레임 최대 64스텝, 넘으면 버린다).
+3. View는 `GameState`와 `simulation.DrainEvents()`로 갱신한다. 이동은 직전 위치와 현재 위치를 보간한다.
+
+### Simulation.Step 순서
+
+1. 커맨드 처리 (`CommandQueue`)
+2. `ClockSystem` — 시간 진행, 일·주·월·년 경계 이벤트
+3. `OfferSystem` — 주문 제안 생성·만료
+4. `TruckSystem` — 트럭 도착·대기·출발
+5. `ProductionSystem` — 스테이션 작업 진행, 아이템 넘기기
+6. `WorkerSystem` — 직원 판단, 경로 이동
+7. `BreakdownSystem` — 고장 판정(하루 1회), 수리 진행
+8. `EconomySystem` — 일·월 경계 정산
+9. `HiringSystem` — 월 경계 지원자 갱신
+
+각 시스템은 `void Step(GameState s, StepContext ctx)`를 구현한다. `StepContext`는 `dt`, `DataSet`, `Rng`, `EventSink`를 가진다.
+
+### 커맨드 (M1)
+
+| 커맨드 | 인자 | 효과 |
+| --- | --- | --- |
+| `SetSpeed` | speedIndex | 0, 1, 2, 4배 |
+| `AcceptOffer` | offerId | 제안 → 진행 주문, 자재 트럭 예약 |
+| `DeclineOffer` | offerId | 제안 삭제 |
+| `AssignWorker` | workerId, stationId / `"warehouse"` / null | 담당 지정. `"warehouse"` = 창고·출하 담당, null = 담당 없음 |
+| `SetMultitask` | bool | 전체 겸업 허용 토글 (기본 true) |
+| `HireCandidate` | candidateId | 고용 (한도 확인) |
+| `FireWorker` | workerId | 해고, 퇴직금 지출 |
+| `CallRepair` | stationId | 수리 기사 호출, 비용 지출 |
+| `Debug*` | 다양 | 디버그 빌드 전용 (돈 추가, 주문 생성, 16배속) |
+
+### SimEvent (View·UI 알림용, M1)
+
+`DayStarted`, `MonthEnded(MonthReport)`, `OfferArrived`, `OfferExpired`, `TruckArrived(kind)`, `TruckDeparted`, `OrderCompleted(orderId, paid, lateDays)`, `OrderLate(orderId)`, `ItemProcessed(stationId)`, `StationBroken(stationId)`, `StationRepaired(stationId)`, `WorkerHired`, `WorkerFired`, `CashChanged(delta, reason)`, `GameOverWarning`.
+
+## 4. 폴더 구조
+
+```
+Assets/
+  _Project/
+    Scenes/Boot.unity
+    Scripts/
+      Core/                    Game.Core.asmdef (noEngineReferences)
+        Sim/                   Simulation, GameState, Rng, StepContext, SimEvents, Commands
+        Model/                 Worker, Station, Item, Order, Offer, Truck, Candidate, Calendar
+        Systems/               Clock, Offer, Truck, Production, Worker, Breakdown, Economy, Hiring
+        Path/                  GridMap, AStar
+        Data/                  *Def 클래스, DataSet, IDataSource, DataValidator
+        Save/                  SaveFile, SaveSerializer
+      Unity/                   Game.Unity.asmdef (Core 참조)
+        Bootstrap/             Boot
+        Data/                  StreamingAssetsDataSource
+        View/                  IsoMapper, FactoryView, WorkerView, ItemStackView, TruckView,
+                               FloatingTextPool, SpriteCatalog, PlaceholderSprites, CameraController
+        UI/                    UIRoot, HudController, OrdersPanel, WorkersPanel, FactoryPanel,
+                               ToastController, SettlementPopup, DebugOverlay
+        Localization/          Loc
+      Editor/                  Game.Editor.asmdef — ProjectSetup, AssetPostprocessor, CliEntry(배치 모드 진입점), BuildScript
+    UI/                        *.uxml, *.uss, PanelSettings
+    Localization/              String Tables
+    Art/                       ART_SPEC.md 규격의 스프라이트 (M7 전까지 비어 있어도 됨)
+    Fonts/
+  StreamingAssets/Data/        *.json
+  Tests/
+    EditMode/                  Game.Tests.EditMode.asmdef
+    PlayMode/                  Game.Tests.PlayMode.asmdef
+scripts/                       compile, test, capture, build (.sh / .ps1)
+tools/art_pipeline/            팔레트 보정, 시트 패킹 (ART_SPEC.md)
+docs/
+```
+
+## 5. 시간
+
+| 키 (config.json) | 초기값 | 의미 |
+| --- | --- | --- |
+| `secondsPerDay` | 3.6 | 1배속에서 하루 길이(초) |
+| `daysPerWeek` | 7 | |
+| `weeksPerMonth` | 4 | 한 달 = 28일 |
+| `monthsPerYear` | 12 | 1년 ≈ 1배속 20분 |
+| `simStep` | 0.05 | 고정 스텝(초) |
+| `speeds` | [0, 1, 2, 4] | 디버그는 16 추가 |
+| `endingYear` | 20 | 20년차 말 엔딩 (M6) |
+
+모든 작업 시간(`baseTime`)은 **1배속 기준 초**다. 날짜는 `Calendar { year, month, week, day }`와 누적 일수 `totalDays`(실수)로 관리한다. HUD 표기: `1년차 3월 2주`.
+
+## 6. 데이터 스키마 (M1)
+
+로드는 `IDataSource`(Core 인터페이스) → `StreamingAssetsDataSource`(Unity 구현). 로드 직후 `DataValidator`가 참조 무결성(없는 productId, 중복 id, 슬롯 0 등)을 검사하고, 실패하면 에러 화면에 목록을 띄운다.
+
+### config.json
+
+```json
+{
+  "secondsPerDay": 3.6, "daysPerWeek": 7, "weeksPerMonth": 4, "monthsPerYear": 12,
+  "simStep": 0.05, "speeds": [0, 1, 2, 4], "endingYear": 20,
+  "startCash": 8000, "startFactory": "tier1", "startWorkers": 3,
+  "rentPerMonth": { "tier1": 600 },
+  "bankruptcyMonths": 3,
+  "currencySymbolKey": "ui.currency.symbol",
+  "rngSeed": 0
+}
+```
+
+`rngSeed` 0이면 새 게임마다 무작위 시드를 만들어 GameState에 저장한다.
+
+### processes.json
+
+```json
+[
+  { "id": "cut",      "nameKey": "process.cut.name",      "hasMachine": true  },
+  { "id": "edge",     "nameKey": "process.edge.name",     "hasMachine": true  },
+  { "id": "assemble", "nameKey": "process.assemble.name", "hasMachine": false },
+  { "id": "pack",     "nameKey": "process.pack.name",     "hasMachine": false }
+]
+```
+
+### products.json
+
+```json
+[
+  {
+    "id": "nightstand", "nameKey": "product.nightstand.name", "size": "small",
+    "route": [
+      { "process": "cut",      "baseTime": 4.0, "requiredWorkers": 1 },
+      { "process": "edge",     "baseTime": 3.0, "requiredWorkers": 1 },
+      { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
+      { "process": "pack",     "baseTime": 2.0, "requiredWorkers": 1 }
+    ],
+    "subcontractFee": [100, 130]
+  },
+  {
+    "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
+    "route": [
+      { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
+      { "process": "edge",     "baseTime": 5.0, "requiredWorkers": 1 },
+      { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
+      { "process": "pack",     "baseTime": 2.5, "requiredWorkers": 1 }
+    ],
+    "subcontractFee": [140, 180]
+  },
+  {
+    "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
+    "route": [
+      { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
+      { "process": "edge",     "baseTime": 6.0, "requiredWorkers": 2 },
+      { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
+      { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
+    ],
+    "subcontractFee": [260, 320]
+  }
+]
+```
+
+### factories.json
+
+```json
+[
+  {
+    "id": "tier1", "nameKey": "factory.tier1.name",
+    "gridW": 10, "gridH": 7, "workerCap": 8, "maxActiveOrders": 3,
+    "materialIn": { "pos": [0, 3], "capacity": 60, "truckPos": [-1, 3], "workSpots": [[1, 3]] },
+    "warehouse":  { "pos": [7, 5], "footprint": [2, 1], "capacity": 40, "workSpots": [[7, 6]] },
+    "dockOut":    { "truckPos": [10, 5], "workSpots": [[9, 5]] },
+    "stations": [
+      { "id": "st_cut",  "process": "cut",      "pos": [2, 3], "footprint": [1, 1], "slots": 1, "inputCap": 8, "outputCap": 4, "workSpots": [[2, 4]] },
+      { "id": "st_edge", "process": "edge",     "pos": [4, 3], "footprint": [2, 1], "slots": 2, "inputCap": 8, "outputCap": 4, "workSpots": [[4, 4], [5, 4]] },
+      { "id": "st_asm",  "process": "assemble", "pos": [6, 2], "footprint": [2, 1], "slots": 2, "inputCap": 8, "outputCap": 4, "workSpots": [[6, 3], [7, 3]] },
+      { "id": "st_pack", "process": "pack",     "pos": [8, 2], "footprint": [1, 1], "slots": 2, "inputCap": 8, "outputCap": 4, "workSpots": [[8, 3], [9, 3]] }
+    ],
+    "walls": []
+  }
+]
+```
+
+- 좌표는 `[gx, gy]`, 그리드는 x 0–9, y 0–6. `truckPos`는 그리드 바깥(벽 너머)에 트럭이 서는 자리다.
+- `materialIn.workSpots`는 하역하는 자리, `warehouse.workSpots`는 창고·출하 담당의 기본 자리, `dockOut.workSpots`는 상차하는 자리다.
+
+- `workerCap`은 고용 한도. 첫 공장 라인 인원(가공 1, 엣지 2, 조립 2, 포장 2, 창고·출하 1)의 합 8이다. 창고·출하 담당은 스테이션이 아니라 `warehouse` 담당으로 배치한다.
+- 스테이션과 창고가 차지한 타일은 걸을 수 없다. `workSpots`는 직원이 서서 일하는 타일이다.
+
+### workers.json
+
+```json
+{
+  "statMin": 20, "statMax": 60,
+  "salaryBase": 200, "salaryPerStatPoint": 2,
+  "severanceMonths": 0.5,
+  "candidatesPerMonth": 3,
+  "walkSpeedBase": 1.6, "walkSpeedPerStamina": 1.2,
+  "skillFactorMin": 0.6, "skillFactorRange": 0.8,
+  "helpThreshold": 3, "returnThreshold": 2,
+  "namePoolKey": "names"
+}
+```
+
+- 초기 경제 감각: 능력치 평균 40인 직원 3명의 월급 합 약 1,560 + 임대료 600 = 월 2,160 지출. 이 인원으로 한 달 약 20~25개를 만들면 하청 수입 약 3,000으로 소폭 흑자가 나는 것이 목표다. 디버그 오버레이로 확인하며 조정한다.
+- 능력치 4개(`craft` 손재주, `stamina` 체력, `sense` 감각, `sales` 영업)는 모두 0–100. M1에서는 `craft`와 `stamina`만 효과가 있다.
+- 월급 = `salaryBase + (craft + stamina + sense + sales) * salaryPerStatPoint`.
+- 이름은 `Data/names_{locale}.json`의 배열에서 뽑는다 (M1은 `names_ko.json`).
+
+### clients.json
+
+```json
+[
+  { "id": "client_a", "nameKey": "client.a.name", "products": { "nightstand": 3, "bookshelf": 2 }, "qty": [5, 12], "leadDays": [10, 16], "feeMultiplier": 1.0 },
+  { "id": "client_b", "nameKey": "client.b.name", "products": { "bookshelf": 2, "bed_headboard": 1 }, "qty": [4, 8], "leadDays": [12, 20], "feeMultiplier": 1.1 }
+]
+```
+
+### offers.json
+
+```json
+{ "meanDaysBetweenOffers": 5, "offerExpireDays": 3, "maxOpenOffers": 4, "materialTruckDelayDays": 1 }
+```
+
+### events.json
+
+```json
+{
+  "breakdown": { "dailyChancePerMachine": 0.015, "repairCost": 300, "techArrivalDays": 0.5, "repairDays": 0.5 },
+  "late": { "penaltyPerDay": 0.05, "maxPenalty": 0.5, "retryTruckEveryDays": 1 },
+  "truck": { "pickupWaitDays": 1.0, "loadSecondsPerUnit": 0.6, "unloadSecondsPerUnit": 0.4 }
+}
+```
+
+### balance.json (모든 비율·공식 계수)
+
+```json
+{
+  "understaffMultiplier": 3.0,
+  "overstaffBonusPerWorker": 0.25,
+  "handoffSeconds": 0.4
+}
+```
+
+## 7. 시스템 규칙 (M1)
+
+### 7.1 아이템과 흐름
+
+- 주문을 수락하면 다음 날(`materialTruckDelayDays`) 자재 트럭이 와서 `qty`개의 자재 유닛을 `materialIn`에 내린다 (창고·출하 담당 또는 비어 있는 직원이 내린다).
+- 자재 1유닛 = 가구 1개. 각 유닛은 `Item { id, orderId, productId, stepIndex, state }`다.
+- `state`: `Raw`(자재 더미) → `Queued`(스테이션 입력 버퍼) → `InProcess` → `Done`(출력 버퍼) → 다음 스테이션 `Queued` … → 마지막 공정 후 `Stored`(창고) → `Loaded`(트럭).
+- 넘기기: 출력 버퍼에 아이템이 있고 다음 공정 스테이션의 입력 버퍼에 자리가 있으면 `handoffSeconds` 동안 자동으로 이동한다 (컨베이어처럼 보이는 미끄러짐 연출). 직원이 들고 가지 않는다.
+- 첫 공정(가공)의 입력은 `materialIn`에서 자동으로 채워진다. 마지막 공정(포장)의 출력은 창고로 자동 이동한다. 창고가 가득 차면 포장 출력 버퍼에서 대기한다.
+- 입력 버퍼에 아이템이 여러 개면 **픽업일이 빠른 주문**의 아이템부터 처리한다.
+- **병목이 눈에 보여야 한다.** 각 버퍼의 아이템은 스테이션 옆에 작은 상자로 쌓여 보인다 (최대 8개 표시 + 숫자).
+
+### 7.2 스테이션 작업 속도
+
+스테이션은 한 번에 아이템 1개를 처리한다. 매 스텝 진행량:
+
+```
+present  = 스테이션 workSpot에 도착해 작업 중인 직원 수 (0이면 진행 없음)
+required = 현재 아이템 route step의 requiredWorkers
+skill    = 작업 중인 직원 craft 평균 → skillFactorMin + craft/100 * skillFactorRange   (0.6 ~ 1.4)
+
+if present < required: staffFactor = 1 / understaffMultiplier ^ (required - present)
+else:                  staffFactor = 1 + overstaffBonusPerWorker * (present - required)
+
+progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 완료)
+```
+
+- 고장 난 스테이션(`hasMachine` 공정만 해당)은 진행하지 않는다.
+- 예시: 2인 작업(침대 헤드 엣지 6초)을 craft 50 직원 1명이 하면 6 × 3 / 1.0 = 18초, 2명이면 6초, 3명은 슬롯이 2라 불가.
+
+### 7.3 직원 판단 (`WorkerSystem`)
+
+직원 상태: `Idle`, `Walking`, `Working`, `Unloading`, `Loading`. 판단은 0.5초마다 (Working 중에도 재평가).
+
+우선순위:
+1. **도크 일**: 직원이 창고·출하 담당이고, 트럭이 하역·상차를 기다리면 도크로 간다. 창고·출하 담당이 없거나 바쁘면, 겸업 허용 시 가장 한가한 직원이 간다.
+2. **담당 스테이션**: 담당 스테이션에 일감(입력 버퍼 또는 처리 중 아이템)이 있고 빈 workSpot이 있으면 그 자리로 가서 일한다.
+3. **겸업 지원** (`SetMultitask` true일 때): 담당 스테이션에 일감이 없으면, 일감 수 ≥ `helpThreshold`이고 빈 workSpot이 있는 스테이션 중 `queue * (present < required ? 2 : 1)` 점수가 가장 높은 곳으로 가서 돕는다. 담당 스테이션의 일감이 `returnThreshold` 이상 쌓이면 복귀한다.
+4. 담당이 없는 직원은 3번만 한다.
+5. 할 일이 없으면 담당 자리 근처에서 대기한다.
+
+이동: 그리드 A* (4방향, 대각선 없음). 속도(타일/초) = `walkSpeedBase + stamina/100 * walkSpeedPerStamina`.
+
+### 7.4 주문 제안과 주문
+
+- 제안 생성: 매일 확률 `1 / meanDaysBetweenOffers`. 거래처를 무작위로 고르고 `products` 가중치로 품목을 고른다. 수량과 납기는 범위 안에서, 단가 = `subcontractFee` 범위 안 무작위 × `feeMultiplier` (10 단위 반올림).
+- 열린 제안이 `maxOpenOffers`면 만들지 않는다. 제안은 `offerExpireDays` 뒤 사라진다.
+- 진행 중 주문이 `maxActiveOrders`면 수락할 수 없다 (UI 버튼 비활성 + 이유 표시).
+- 주문 = `Order { id, clientId, productId, qty, unitFee, acceptedDay, pickupDay, delivered, state }`.
+
+### 7.5 트럭
+
+- **자재 트럭**: 수락 다음 날 시작 시각에 `materialIn` 앞에 도착한다. 하역(`unloadSecondsPerUnit` × 수량, 직원 수로 나눔)이 끝나면 떠난다.
+- **픽업 트럭**: 픽업일 시작 시각에 `dockOut`에 도착한다. 창고에 그 주문의 완성품이 있으면 상차한다. `pickupWaitDays` 동안 기다리며 그동안 완성되는 것도 싣는다. 시간이 지나면 실은 만큼 가지고 떠난다.
+- 다 싣지 못하면 주문은 `Late`가 된다. `retryTruckEveryDays`마다 다시 와서 남은 수량을 싣는다.
+- 주문이 끝나면 대금 = `unitFee * qty * (1 - min(maxPenalty, penaltyPerDay * lateDays))`. 입금은 마지막 상차 때 한다.
+
+### 7.6 돈
+
+- 시작 자금 `startCash`.
+- 월말 정산: 월급 합계 + 임대료(`rentPerMonth[factory]`) 지출. `MonthReport { revenue, salaries, rent, repairs, severance, profit, cashEnd }`를 이벤트로 보낸다.
+- 정산 팝업에는 경리 실장의 한 줄 코멘트를 띄운다. 이익률 구간별 문구 키 3~5개 중 하나 (`clerk.month.loss.1` 등).
+- 현금이 음수로 월말을 맞은 달이 `bankruptcyMonths` 연속이면 `GameOverWarning`. M1에서는 경고만 하고 게임은 계속된다.
+
+### 7.7 고장
+
+- 매일 시작 시 `hasMachine` 스테이션마다 `dailyChancePerMachine` 확률로 고장.
+- 고장: 진행 멈춤, 연기 이펙트, 토스트. 플레이어가 `CallRepair` → 비용 지출 → `techArrivalDays` 뒤 수리 기사 도착(원으로 표시해도 됨) → `repairDays` 뒤 복구.
+
+### 7.8 고용
+
+- 매월 초 지원자 `candidatesPerMonth`명 생성 (능력치 `statMin`~`statMax`, 이름은 이름 풀에서).
+- 고용 시 즉시 합류. 직원 수가 `workerCap`이면 고용 불가.
+- 해고 시 퇴직금 = 월급 × `severanceMonths`.
+- 새 게임 시작 시 `startWorkers`명을 무작위로 만들어 가공·엣지·포장에 1명씩 배치한다.
+
+### 7.9 세이브
+
+- `SaveFile { version, savedAtGameDay, rngState, state: GameState }`를 JSON으로 `Application.persistentDataPath/saves/`에 저장한다.
+- 자동 저장: 매월 1일. 수동 저장 슬롯 3개. 로드 시 `version`이 다르면 마이그레이션 함수를 거친다 (M1은 version 1).
+
+## 8. 뷰 (M1)
+
+| 대상 | 플레이스홀더 표현 | ID 예시 |
+| --- | --- | --- |
+| 바닥 | 회색 마름모 타일, 체크무늬 2톤 | `tile_floor` |
+| 스테이션 | 공정별 색 사각형 + 공정명 라벨 | `station_cut` |
+| 창고 | 갈색 큰 사각형 | `area_warehouse` |
+| 자재 더미 | 베이지 상자 쌓기 | `item_raw` |
+| 아이템 | 작은 사각형, 단계별 색: 자재 베이지, 가공 연한 나무색, 엣지 테두리 있는 나무색, 조립 갈색, 포장 골판지색 | `item_{productId}_{stage}` |
+| 직원 | 원. 상태별 색: 작업 초록, 이동 파랑, 대기 회색, 겸업 주황 | `char_worker` |
+| 트럭 | 긴 사각형 (자재 트럭 흰색, 픽업 트럭 남색) | `truck_material`, `truck_pickup` |
+| 고장 | 스테이션 위 회색 원 깜빡임 | `fx_smoke` |
+| 느낌표·숫자 | TMP 텍스트, 위로 떠오르며 사라짐 | — |
+
+- 직원 머리 위에 처리 완료 시 작은 "+1"이 뜬다 (공정 진행이 눈에 보이게).
+- 스테이션 위에 진행 바 (0~1).
+- 클릭: 직원 클릭 → 선택. 선택 상태에서 스테이션 또는 창고 클릭 → `AssignWorker`.
+
+## 9. UI (M1)
+
+| 화면 | 내용 |
+| --- | --- |
+| 새 게임 | 회사명 입력 (기본값 있음), 시작 |
+| 상단 HUD | 회사명, 날짜, 현금, 배속 버튼(일시정지/1/2/4), 줌 버튼 |
+| 오른쪽 패널 탭 | 주문(제안 목록 + 진행 주문, 수락·거절), 직원(목록·지원자·고용·해고), 공장(스테이션 상태, 수리 호출, 겸업 토글) |
+| 직원 카드 | 이름, 능력치 4개 막대, 월급, 담당, 상태 |
+| 토스트 | 화면 왼쪽 아래, 최대 4개, 4초 |
+| 월말 정산 팝업 | 수입·지출 표, 경리 실장 한 줄, 확인 버튼 (팝업 동안 일시정지) |
+| 디버그 오버레이 (F1, 개발 빌드) | 스테이션별 대기 수·가동률·하루 처리량, 직원 상태 목록, 16배속, 돈 추가, 제안 즉시 생성 |
+
+## 10. 현지화 (M1)
+
+- 테이블 `UI`(화면 문구)와 `Game`(품목·공정·거래처·코멘트). 키는 이 문서와 데이터 파일에 나온 것을 모두 등록한다.
+- `Loc.Get(key, args)` 래퍼를 둔다. 키가 없으면 `#key#`를 보여 주고 경고 로그를 남긴다.
+- M1은 ko만 채운다. 나머지 언어(en, ja, zh-Hans, zh-Hant, es)는 로케일만 만들어 둔다.
+
+## 11. 테스트 (M1에서 필수)
+
+| 테스트 | 확인 내용 |
+| --- | --- |
+| `CalendarTests` | 일·주·월·년 경계, 28일 = 1개월 |
+| `StationSpeedTests` | 7.2 공식: 인원 부족 3배, 초과 보너스, 고장 시 정지 |
+| `FlowTests` | 자재 10개 → 모든 공정 → 창고 10개, 버퍼 용량 지킴 |
+| `PriorityTests` | 픽업일 빠른 주문이 먼저 처리됨 |
+| `WorkerDecisionTests` | 도크 우선, 담당 우선, 겸업 임계값과 복귀 |
+| `TruckOrderTests` | 정시 완료 대금, 지연 패널티, 재방문 |
+| `EconomyTests` | 월말 정산 금액, 퇴직금 |
+| `DeterminismTests` | 같은 시드로 3개월 시뮬레이션 → GameState 해시 동일 |
+| `DataValidatorTests` | 잘못된 참조를 잡아냄 |
+| `SaveLoadTests` | 저장 → 로드 → 1개월 진행 결과가 저장 안 한 쪽과 같음 |
+| PlayMode `SmokeTest` | Boot 씬 로드 → 16배속으로 2개월 → 예외 없음 |
+
+## 12. 마일스톤
+
+각 작업은 1~2 세션 크기다. 작업이 끝날 때마다 PROGRESS.md를 갱신한다.
+
+### M0 — 프로젝트 기반
+
+| 작업 | 수용 기준 |
+| --- | --- |
+| M0.1 패키지·폴더·asmdef | 4장 구조, Core asmdef가 UnityEngine 미참조, 컴파일 성공 |
+| M0.2 `ProjectSetup` 에디터 메뉴 | URP 2D 파이프라인 에셋 생성·지정, Transparency Sort Axis, Input System 활성화를 메뉴 한 번으로 처리 |
+| M0.3 Boot 씬과 루프 | Boot 오브젝트 하나, 고정 스텝 루프, 배속 동작 |
+| M0.4 카메라와 아이소 그리드 | 640×360 정수 배율, 10×7 바닥 타일 플레이스홀더 표시, 줌 2단계, 마우스 휠·드래그 이동 |
+| M0.5 데이터 로딩·검증 | 6장 JSON 로드, 검증 실패 시 에러 화면 |
+| M0.6 CLI 스크립트 | 13장의 명령 4종이 `.sh`·`.ps1` 모두 동작. `capture factory_idle`이 PNG를 만들고 Claude Code가 그 파일을 열어 확인할 수 있음 |
+
+### M1 — 생산 프로토타입 (1차 프로토타입)
+
+목표: 박스·원 그래픽만으로 "직원을 바꾸니 빨라진다", "병목이 보인다", "납기 긴장감"을 확인한다.
+
+| 작업 | 수용 기준 |
+| --- | --- |
+| M1.1 시계·달력 | 5장, `CalendarTests` 통과, HUD 날짜 표시 |
+| M1.2 공장·스테이션 모델과 뷰 | factories.json대로 배치 표시, 걷기 맵 생성 |
+| M1.3 아이템 흐름 | 7.1, `FlowTests`·`PriorityTests` 통과, 버퍼 쌓임 표시 |
+| M1.4 작업 속도 | 7.2, `StationSpeedTests` 통과, 진행 바 표시 |
+| M1.5 직원 판단·이동 | 7.3, `WorkerDecisionTests` 통과, 클릭으로 배치 |
+| M1.6 제안·주문·트럭 | 7.4·7.5, `TruckOrderTests` 통과, 주문 패널 |
+| M1.7 돈·정산 | 7.6, `EconomyTests` 통과, 정산 팝업 |
+| M1.8 고장 | 7.7, 수리 흐름 동작 |
+| M1.9 고용·해고 | 7.8, 직원 패널 |
+| M1.10 세이브 | 7.9, `SaveLoadTests` 통과 |
+| M1.11 디버그 오버레이 | 9장 항목 표시 |
+| M1.12 마감 | `DeterminismTests`, PlayMode `SmokeTest` 통과. 사용자 플레이테스트용 빌드 |
+
+### M2 — 자사 모델과 재고 (선제조 후주문)
+
+범위: 하청과 별개로 자사 모델 판매. 모델별 목표 재고량(판매 추세 기반 자동 추천 + 플레이어 조정), 재고 부족 시 재고 담당 알림과 우선 생산(느낌표 연출), 판매 라인업 슬롯(1단계 3개)과 신선도 감소, 단종 선택, 소매 거래처 기본(주문 발생만), 자재 구매비. 상세: GDD "주문·판매 시스템".
+
+### M3 — 가구 개발
+
+범위: 품목×스타일×소재 3축, 1단계는 외주 스튜디오만(진행률만 표시), 개발 단계(기획 → 도면 → 시제품 → 촬영·카탈로그 선택), 시제품이 실제 라인을 타고 지나감, 포인트 4종(디자인·품질·실용성·독창성), 출시 시 전문가 4인 평가 + 경리 실장 해설, 시장 기대치(연차별 상승), 조합 궁합 공개와 조합 노트, 원가(자재비 + 공정비)와 출고가(원가 × 평가 배율), 모델 숙련도. 직원 도전 이벤트. 상세: GDD "가구 개발".
+
+### M4 — 영업·거래처·시장
+
+범위: 이름 있는 소매점(성향·관계도), 대기업 계약(대량·정기), 영업 담당 배치, 브랜드 고객층 5종, 고객 후기, 광고 3종, 가상 경쟁 브랜드 3~5곳, 주간 판매 차트.
+
+### M5 — 공장 성장과 현장
+
+범위: 공장 2·3단계(레이아웃 데이터 추가), 이전 조건과 비용, 사무실·개발팀, 도장·곡면 설비(추가 공정 경로), 칠집 외주와 색상 자재, 촬영 스튜디오, 현장 이슈 확장(불량, 자재 지연·가격 변동, 납기 임박 야근), 몰입 모드, 교육·레벨업·숙련 포인트, 연봉 협상, 능력치 `sense`·`sales` 효과.
+
+### M6 — 연간 흐름과 엔딩
+
+범위: 홀수 해 트렌드 발표회(유행 스타일 2년, 신규 품목 해금), 짝수 해 가구 어워드(7개 상), 4단계 전문화(대형 하청 공장, 오프라인 소매 매장)와 루트별 중간 목표, 20년차 종합 점수, 로컬 랭킹.
+
+### M7 — 출시 준비
+
+범위: 도트 아트 교체(ART_SPEC), 사운드·효과음(작업음, 몰입 모드), 6개 언어 번역, 경리 실장 튜토리얼, 옵션(해상도·음량·언어), Steamworks(업적, 리더보드, 클라우드 세이브), macOS 빌드 확인.
+
+### M8 — 밸런스·QA·출시
+
+범위: 20년 플레이 페이스 검증(단계별 목표 2/4/6/8년), 경제 곡선 조정, 버그 수정, 스토어 페이지 자료.
+
+---
+
+## 13. Unity CLI 연동
+
+Claude Code는 MCP 없이 배치 모드로 Unity를 다룬다. 공통 인자: `"$UNITY_EDITOR" -batchmode -projectPath . -logFile Logs/<명령>.log`.
+
+| 스크립트 | 하는 일 | 핵심 인자 |
+| --- | --- | --- |
+| `compile` | 프로젝트를 열어 스크립트 컴파일만 하고 종료 | `-quit -nographics`, 로그에서 `error CS` 줄 추출 |
+| `test` | EditMode 또는 PlayMode 테스트 | `-runTests -testPlatform EditMode` 또는 `PlayMode`, `-testResults TestResults/<p>.xml` |
+| `capture` | 시나리오를 실행하고 화면을 PNG로 저장 | `-executeMethod SofaSoGood.Editor.CliEntry.Capture -scenario <id> -seconds <n> -resolution 1920x1080` (`-nographics` 쓰지 않음) |
+| `build` | 플레이어 빌드 | `-quit -executeMethod SofaSoGood.Editor.BuildScript.Build -target win` 또는 `mac` |
+
+### 캡처 동작 (`CliEntry.Capture`)
+
+1. 플레이 모드로 Boot 씬을 실행하고 시나리오를 적용한다. 시나리오는 시드, 시작 상태(직원 수, 진행 주문, 자금), 배속, 열어 둘 UI 패널을 정한다.
+2. 지정한 게임 시간(초)이 지나면 그 프레임을 1920×1080으로 렌더해 `Captures/<scenario>_<n>.png`로 저장한다. `-shots 3`이면 같은 간격으로 3장.
+3. 실행 중 Error·Exception 로그가 있으면 종료 코드 1, 없으면 0으로 끝난다.
+4. 같은 시점의 요약(스테이션별 대기 수, 직원 상태, 현금)을 `Captures/<scenario>_state.json`에 남겨 그림과 숫자를 같이 볼 수 있게 한다.
+
+M1 기본 시나리오: `factory_idle`(시작 직후), `factory_busy`(주문 3개 진행 중 30초 뒤), `bottleneck_edge`(엣지에 1명만 배치), `ui_orders`, `ui_workers`, `settlement`(월말 팝업).
