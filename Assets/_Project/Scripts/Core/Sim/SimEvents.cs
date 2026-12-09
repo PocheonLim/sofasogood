@@ -93,6 +93,19 @@ namespace SofaSoGood.Core.Sim
         public StallWarning(string reason, double seconds) { Reason = reason; Seconds = seconds; }
     }
 
+    /// <summary>파렛트 자리가 모자라 자재 일부를 버렸음 (디버그 자재 투입, M1.6에서는 트럭이 기다린다).</summary>
+    public sealed class MaterialOverflow : SimEvent
+    {
+        /// <summary>품목.</summary>
+        public readonly string ProductId;
+
+        /// <summary>버린 수량.</summary>
+        public readonly int Dropped;
+
+        /// <summary>품목과 수량으로 만든다.</summary>
+        public MaterialOverflow(string productId, int dropped) { ProductId = productId; Dropped = dropped; }
+    }
+
     /// <summary>정체 경고 사유 (Loc 키 ui.debug.stall.{reason}).</summary>
     public static class StallReasons
     {

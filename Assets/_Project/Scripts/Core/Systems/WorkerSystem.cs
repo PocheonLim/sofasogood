@@ -233,6 +233,13 @@ namespace SofaSoGood.Core.Systems
             {
                 t = Logistics.FindLoadMaterial(s, ctx);
                 if (t != null) return t;
+                // 자재 적재 자리에 대차가 없으면 빈 대차를 가져다 놓는다 (모든 완료 자리에 대차가 있을 때만 — 반납 규칙)
+                var m = ctx.Spots.MaterialCart;
+                if (m != null && s.CartAt(m.Id) == null && s.Pallets.Count > 0)
+                {
+                    t = Logistics.FindReturnEmpty(s, ctx, w);
+                    if (t != null && t.TargetSpot == m.Id) return t;
+                }
             }
             var outSpot = ctx.Spots.StationOut[own];
             if (outSpot != null && s.Stations[own].Blocked == StationBlock.NoOutputCart)

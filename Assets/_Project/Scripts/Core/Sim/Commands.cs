@@ -103,7 +103,8 @@ namespace SofaSoGood.Core.Sim
         public void Execute(GameState s, StepContext ctx)
         {
             if (!ctx.AllowDebug || ctx.Data.Product(ProductId) == null || Qty <= 0) return;
-            ProductionOps.AddMaterial(s, ctx.Data, ctx.Spots, OrderId, ProductId, Qty, PickupDay);
+            int placed = ProductionOps.AddMaterial(s, ctx.Data, ctx.Spots, OrderId, ProductId, Qty, PickupDay);
+            if (placed < Qty) ctx.Events.Emit(new MaterialOverflow(ProductId, Qty - placed));
         }
     }
 }

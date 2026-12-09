@@ -144,7 +144,10 @@ namespace SofaSoGood.Unity.Bootstrap
             LastFrameSteps = steps;
             Simulation.DrainEvents(_events);
             for (int i = 0; i < _events.Count; i++)
+            {
                 if (_events[i] is StallWarning sw) Debug.LogWarning($"[Stall] {sw.Reason} ({sw.Seconds:F0}s) ui.debug.stall.{sw.Reason}");
+                else if (_events[i] is MaterialOverflow mo) Debug.LogWarning($"[Material] 파렛트 자리가 모자라 {mo.ProductId} {mo.Dropped}개를 버림");
+            }
             Hud.Refresh();
             Overlay?.Refresh(frameDelta);
         }
