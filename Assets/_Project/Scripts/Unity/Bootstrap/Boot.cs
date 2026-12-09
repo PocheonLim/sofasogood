@@ -41,6 +41,9 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>월드 라벨 층.</summary>
         public WorldLabels Labels { get; private set; }
 
+        /// <summary>직원 뷰 (선택 상태 포함).</summary>
+        public WorkerView Workers { get; private set; }
+
         /// <summary>아이템 상자 뷰.</summary>
         public ItemStackView Items { get; private set; }
 
@@ -108,8 +111,10 @@ namespace SofaSoGood.Unity.Bootstrap
             FactoryView = FactoryView.Create(transform, factory, data, Labels);
             Items = ItemStackView.Create(transform, Simulation, FactoryView, Labels);
             StationBarsView.Create(transform, Simulation, FactoryView);
+            Workers = WorkerView.Create(transform, Simulation, Labels, () => InterpolationAlpha, () => _events);
             Scenario?.Setup?.Invoke(Simulation);
             if (Scenario != null) CameraController.SetZoom(Scenario.ZoomIndex);
+            Scenario?.ViewSetup?.Invoke(this);
             CameraController.PointerBlocked = UI.IsPointerOverUI;
             Hud = new HudController(UI, Simulation, CameraController);
         }
@@ -119,6 +124,7 @@ namespace SofaSoGood.Unity.Bootstrap
             _events.Clear();
             if (Simulation == null) return;
             HandleInput();
+            HandlePointer();
 
             double speed = Simulation.SpeedMultiplier;
             // 캡처 중에는 captureDeltaTime으로 고정된 deltaTime을 써서 결과가 실행 속도와 무관하게 같아지게 한다
@@ -147,6 +153,42 @@ namespace SofaSoGood.Unity.Bootstrap
             else if (kb.digit3Key.wasPressedThisFrame) RequestSpeed(3);
             else if (kb.f9Key.wasPressedThisFrame && Simulation.AllowDebug) RequestSpeed(SpeedTable.DebugIndex(cfg));
             else if (kb.f10Key.wasPressedThisFrame && Simulation.AllowDebug) DebugScenarios.AddSampleOrders(Simulation);
+        }
+
+        /// <summary>
+        /// 클릭: 직원 클릭 → 선택. 선택 중 스테이션·창고 클릭 → AssignWorker. 빈 곳 클릭·우클릭·Esc → 선택 해제.
+        /// 드래그(카메라 이동)와 UI 위 클릭은 무시한다.
+        /// </summary>
+        void HandlePointer()
+        {
+            var mouse = Mouse.current;
+            if (mouse == null || Workers == null) return;
+            var kb = Keyboard.current;
+            if ((kb != null && kb.escapeKey.wasPressedThisFrame) || mouse.rightButton.wasReleasedThisFrame && !CameraController.LastPressWasDrag)
+            {
+                Workers.Select(-1);
+                return;
+            }
+            if (!mouse.leftButton.wasReleasedThisFrame || CameraController.LastPressWasDrag) return;
+            Vector2 screen = mouse.position.ReadValue();
+            if (UI.IsPointerOverUI(screen)) return;
+            Vector2 world = CameraController.Camera.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 0));
+            int hit = Workers.HitTest(world);
+            if (hit >= 0)
+            {
+                Workers.Select(hit);
+                return;
+            }
+            if (Workers.SelectedId >= 0)
+            {
+                string target = FactoryPicker.Pick(Simulation.Factory, world);
+                if (target != null)
+                {
+                    Simulation.Enqueue(new AssignWorkerCommand(Workers.SelectedId, target));
+                    return;
+                }
+            }
+            Workers.Select(-1);
         }
 
         /// <summary>배속 변경 커맨드를 넣는다.</summary>

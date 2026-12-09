@@ -26,6 +26,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>현재 공장 걷기 맵.</summary>
         public Path.GridMap Map => _ctx.Map;
 
+        /// <summary>걷기 경로 탐색기.</summary>
+        public Path.AStar PathFinder => _ctx.PathFinder;
+
         /// <summary>디버그 커맨드 허용 여부.</summary>
         public bool AllowDebug
         {
@@ -44,6 +47,7 @@ namespace SofaSoGood.Core.Sim
             // Step 순서는 SPEC 3장
             _systems.Add(new ClockSystem());
             // OfferSystem, TruckSystem (M1.6)
+            _systems.Add(new WorkerSystem());
             _systems.Add(new ProductionSystem());
         }
 
@@ -62,6 +66,14 @@ namespace SofaSoGood.Core.Sim
             };
             var f = data.Factory(s.FactoryId);
             foreach (var st in f.Stations) s.Stations.Add(new StationState { Id = st.Id, Process = st.Process });
+            var rng = new Rng(s.Rng);
+            var assigns = data.Config.StartAssignments;
+            for (int i = 0; i < data.Config.StartWorkers; i++)
+            {
+                string a = assigns != null && i < assigns.Length ? assigns[i] : null;
+                s.Workers.Add(WorkerOps.CreateRandom(s, data, rng, a, WorkerOps.HomeSpot(f, a)));
+            }
+            s.Rng = rng.State;
             return s;
         }
 

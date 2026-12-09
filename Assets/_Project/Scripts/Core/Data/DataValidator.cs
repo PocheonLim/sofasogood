@@ -56,6 +56,17 @@ namespace SofaSoGood.Core.Data
                 e.Add(new DataError(DataErrorCodes.UnknownRef, C, "startFactory", c.StartFactory));
             else if (c.StartWorkers > f.WorkerCap)
                 e.Add(new DataError(DataErrorCodes.OutOfRange, C, "startWorkers", $"{c.StartWorkers} > workerCap {f.WorkerCap}"));
+            if (f != null && c.StartAssignments != null)
+            {
+                for (int i = 0; i < c.StartAssignments.Length; i++)
+                {
+                    string a = c.StartAssignments[i];
+                    if (a == null || a == Model.Worker.WarehouseAssignment) continue;
+                    bool found = false;
+                    foreach (var st in f.Stations) if (st.Id == a) found = true;
+                    if (!found) e.Add(new DataError(DataErrorCodes.UnknownRef, C, $"startAssignments[{i}]", a));
+                }
+            }
 
             if (c.RentPerMonth == null)
                 e.Add(new DataError(DataErrorCodes.Empty, C, "rentPerMonth"));
@@ -220,6 +231,7 @@ namespace SofaSoGood.Core.Data
             NonNegative(e, F, "skillFactorRange", w.SkillFactorRange);
             Positive(e, F, "helpThreshold", w.HelpThreshold);
             Positive(e, F, "returnThreshold", w.ReturnThreshold);
+            Positive(e, F, "decisionInterval", w.DecisionInterval);
             if (string.IsNullOrEmpty(w.NamePoolKey)) e.Add(new DataError(DataErrorCodes.Empty, F, "namePoolKey"));
             else if (d.Names == null || d.Names.Count == 0)
                 e.Add(new DataError(DataErrorCodes.Empty, DataLoader.NamesFile(w.NamePoolKey, d.NamesLocale ?? "?")));

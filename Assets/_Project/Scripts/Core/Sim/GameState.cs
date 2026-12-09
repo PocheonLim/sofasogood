@@ -59,6 +59,16 @@ namespace SofaSoGood.Core.Sim
         /// <summary>다음 직원 ID.</summary>
         public int NextWorkerId = 1;
 
+        /// <summary>전체 겸업 허용 (SetMultitask).</summary>
+        public bool Multitask = true;
+
+        /// <summary>ID로 직원을 찾는다. 없으면 null.</summary>
+        public Worker Worker(int id)
+        {
+            for (int i = 0; i < Workers.Count; i++) if (Workers[i].Id == id) return Workers[i];
+            return null;
+        }
+
         /// <summary>ID로 스테이션을 찾는다. 없으면 null.</summary>
         public StationState Station(string id)
         {

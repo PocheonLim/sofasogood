@@ -1,4 +1,5 @@
 using SofaSoGood.Core.Sim;
+using SofaSoGood.Core.Systems;
 
 namespace SofaSoGood.Unity.Bootstrap
 {
@@ -15,6 +16,31 @@ namespace SofaSoGood.Unity.Bootstrap
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 10, today + 12, -1));
             sim.Enqueue(new DebugAddMaterialCommand("bookshelf", 8, today + 14, -2));
             sim.Enqueue(new DebugAddMaterialCommand("bed_headboard", 6, today + 16, -3));
+        }
+
+        /// <summary>
+        /// 엣지 병목: 가공·엣지·조립·포장에 1명씩, 겸업 끔, 2인 작업인 침대 헤드 자재 20개.
+        /// 엣지는 1명이라 3배 느려져 엣지 입력 버퍼와 가공 출력 버퍼가 꽉 찬다.
+        /// </summary>
+        public static void BottleneckEdge(Simulation sim)
+        {
+            var s = sim.State;
+            var f = sim.Factory;
+            foreach (var st in new[] { "st_asm" })
+            {
+                var rng = new Rng(s.Rng);
+                s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, st, WorkerOps.HomeSpot(f, st)));
+                s.Rng = rng.State;
+            }
+            sim.Enqueue(new SetMultitaskCommand(false));
+            sim.Enqueue(new DebugAddMaterialCommand("bed_headboard", 20, s.TotalDays + 14, -1));
+        }
+
+        /// <summary>담당이 stationId인 첫 직원 ID. 없으면 -1.</summary>
+        public static int FindWorkerAt(Simulation sim, string stationId)
+        {
+            foreach (var w in sim.State.Workers) if (w.Assignment == stationId) return w.Id;
+            return -1;
         }
     }
 }

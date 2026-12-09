@@ -28,6 +28,47 @@ namespace SofaSoGood.Core.Sim
         }
     }
 
+    /// <summary>직원 담당 지정: 스테이션 ID, "warehouse", 또는 null(담당 없음). 잘못된 값은 무시.</summary>
+    public sealed class AssignWorkerCommand : ICommand
+    {
+        /// <summary>직원 ID.</summary>
+        public readonly int WorkerId;
+
+        /// <summary>새 담당.</summary>
+        public readonly string Assignment;
+
+        /// <summary>직원과 담당으로 만든다.</summary>
+        public AssignWorkerCommand(int workerId, string assignment) { WorkerId = workerId; Assignment = assignment; }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            var w = s.Worker(WorkerId);
+            if (w == null) return;
+            if (Assignment != null && Assignment != Model.Worker.WarehouseAssignment && WorkerOps.StationIndex(ctx.Factory, Assignment) < 0) return;
+            w.Assignment = Assignment;
+            w.DecisionTimer = 0; // 이번 스텝에 바로 다시 판단
+        }
+    }
+
+    /// <summary>전체 겸업 허용 토글.</summary>
+    public sealed class SetMultitaskCommand : ICommand
+    {
+        /// <summary>허용 여부.</summary>
+        public readonly bool Enabled;
+
+        /// <summary>값으로 만든다.</summary>
+        public SetMultitaskCommand(bool enabled) { Enabled = enabled; }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            if (s.Multitask == Enabled) return;
+            s.Multitask = Enabled;
+            foreach (var w in s.Workers) w.DecisionTimer = 0;
+        }
+    }
+
     /// <summary>디버그: 자재 더미에 자재를 바로 내린다 (주문·트럭 없이 흐름 확인용). 디버그 허용 시에만.</summary>
     public sealed class DebugAddMaterialCommand : ICommand
     {

@@ -168,6 +168,7 @@ docs/
   "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16,
   "endingYear": 20,
   "startCash": 8000, "startFactory": "tier1", "startWorkers": 3,
+  "startAssignments": ["st_cut", "st_edge", "st_pack"],
   "rentPerMonth": { "tier1": 600 },
   "bankruptcyMonths": 3,
   "currencySymbolKey": "ui.currency.symbol",
@@ -176,17 +177,20 @@ docs/
 ```
 
 `rngSeed` 0이면 새 게임마다 무작위 시드를 만들어 GameState에 저장한다.
+`startAssignments`는 시작 직원의 담당(스테이션 ID 또는 `"warehouse"`)이다. 개수가 `startWorkers`보다 적으면 나머지는 담당 없음. 시작 직원은 담당 자리에 서서 시작한다.
 
 ### processes.json
 
 ```json
 [
-  { "id": "cut",      "nameKey": "process.cut.name",      "hasMachine": true  },
-  { "id": "edge",     "nameKey": "process.edge.name",     "hasMachine": true  },
-  { "id": "assemble", "nameKey": "process.assemble.name", "hasMachine": false },
-  { "id": "pack",     "nameKey": "process.pack.name",     "hasMachine": false }
+  { "id": "cut",      "nameKey": "process.cut.name",      "hasMachine": true,  "doneStage": "cut"       },
+  { "id": "edge",     "nameKey": "process.edge.name",     "hasMachine": true,  "doneStage": "edged"     },
+  { "id": "assemble", "nameKey": "process.assemble.name", "hasMachine": false, "doneStage": "assembled" },
+  { "id": "pack",     "nameKey": "process.pack.name",     "hasMachine": false, "doneStage": "packed"    }
 ]
 ```
+
+`doneStage`는 이 공정을 마친 아이템의 단계 이름이다. 아이템 스프라이트 ID `item_{productId}_{stage}`에 쓰인다 (아직 공정을 하나도 안 거친 자재는 `raw`).
 
 ### products.json
 
@@ -262,10 +266,12 @@ docs/
   "candidatesPerMonth": 3,
   "walkSpeedBase": 1.6, "walkSpeedPerStamina": 1.2,
   "skillFactorMin": 0.6, "skillFactorRange": 0.8,
-  "helpThreshold": 3, "returnThreshold": 2,
+  "helpThreshold": 3, "returnThreshold": 2, "decisionInterval": 0.5,
   "namePoolKey": "names"
 }
 ```
+
+- `decisionInterval`: 직원 판단 주기(초). 7.3의 "0.5초마다"를 데이터로 뺐다.
 
 - 초기 경제 감각: 능력치 평균 40인 직원 3명의 월급 합 약 1,560 + 임대료 600 = 월 2,160 지출. 이 인원으로 한 달 약 20~25개를 만들면 하청 수입 약 3,000으로 소폭 흑자가 나는 것이 목표다. 디버그 오버레이로 확인하며 조정한다.
 - 능력치 4개(`craft` 손재주, `stamina` 체력, `sense` 감각, `sales` 영업)는 모두 0–100. M1에서는 `craft`와 `stamina`만 효과가 있다.
@@ -349,6 +355,13 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 5. 할 일이 없으면 담당 자리 근처에서 대기한다.
 
 이동: 그리드 A* (4방향, 대각선 없음). 속도(타일/초) = `walkSpeedBase + stamina/100 * walkSpeedPerStamina`.
+
+구현 세부 (M1.5에서 정함):
+- **일감 수** = 입력 버퍼 + 이동해 오는 중 + 처리 중(출력이 막혀 끝난 채 대기 중인 것은 제외).
+- **present**(겸업 점수용) = 그 스테이션에 자리를 잡은 직원 수(가는 중 포함). **required** = 처리 중 또는 다음 처리할 아이템의 `requiredWorkers`.
+- workSpot 하나에는 직원 한 명만 자리를 잡는다. 담당자가 돌아왔는데 자리가 없으면 돕던 직원의 자리를 넘겨받고, 그 직원은 바로 다시 판단한다.
+- 일감이 없는 담당 직원은 담당 스테이션의 빈 workSpot(지금 서 있는 자리 우선)에서 대기한다. 담당 없는 직원은 그 자리에 선다. 창고·출하 담당은 창고 workSpot에서 대기한다.
+- 작업 속도의 present(7.2)는 자리에 도착해 `Working`인 직원만 센다.
 
 ### 7.4 주문 제안과 주문
 

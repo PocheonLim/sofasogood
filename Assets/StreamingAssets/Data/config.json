@@ -4,6 +4,7 @@
   "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16,
   "endingYear": 20,
   "startCash": 8000, "startFactory": "tier1", "startWorkers": 3,
+  "startAssignments": ["st_cut", "st_edge", "st_pack"],
   "rentPerMonth": { "tier1": 600 },
   "bankruptcyMonths": 3,
   "currencySymbolKey": "ui.currency.symbol",

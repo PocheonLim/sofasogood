@@ -119,6 +119,18 @@ MonoBehaviour:
     m_Key: ui.factory.material_in_count
     m_Metadata:
       m_Items: []
+  - m_Id: 281559436644352
+    m_Key: ui.worker.label
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281559491170304
+    m_Key: ui.worker.unassigned
+    m_Metadata:
+      m_Items: []
+  - m_Id: 281559491170305
+    m_Key: ui.fx.processed
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

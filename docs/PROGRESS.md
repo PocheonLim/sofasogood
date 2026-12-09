@@ -5,7 +5,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 ## 현재 위치
 
 - 마일스톤: **M1 — 생산 프로토타입** (M1.1~M1.5 진행 후 멈춤)
-- 다음 작업: M1.5 직원 판단과 이동
+- 다음 작업: M1.6 제안·주문·트럭
 - 마지막 갱신: 2026-12-09
 
 ## 체크리스트
@@ -23,7 +23,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 - [x] M1.2 공장·스테이션 모델과 뷰
 - [x] M1.3 아이템 흐름
 - [x] M1.4 작업 속도
-- [ ] M1.5 직원 판단·이동
+- [x] M1.5 직원 판단·이동
 - [ ] M1.6 제안·주문·트럭
 - [ ] M1.7 돈·정산
 - [ ] M1.8 고장
@@ -56,6 +56,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 | 2026-12-09 | M1.2 공장·스테이션 모델과 뷰 | StationState·Item 모델, GridMap(스테이션·창고·자재 더미 칸 막음)·A*(4방향, 결정론), 아이소 블록 플레이스홀더, UI Toolkit 월드 라벨. GridMapTests 6개 통과 | 자재 더미 칸도 걷기 불가로 둠 (바뀐 결정 참고) |
 | 2026-12-09 | M1.3 아이템 흐름 | ProductionSystem(자재 더미 → 공정 → 창고, handoffSeconds 미끄러짐, 버퍼 용량, 픽업일 우선), ItemStackView(스택 최대 8개 + 개수, 이동 중 아이템). FlowTests 7개·PriorityTests 2개 통과 | 주문·트럭 전이라 DebugAddMaterialCommand(F10, factory_busy 시나리오)로 자재를 넣는다. processes.json에 doneStage 추가 |
 | 2026-12-09 | M1.4 작업 속도 | SPEC 7.2 속도식(staffFactor × skill, 고장 시 정지) ProductionSystem.SpeedFactor, 스테이션 진행 바(22×3px, 작업자 없음 회색·고장 빨강). StationSpeedTests 11개 통과 | 기계 없는 공정(조립·포장)은 Broken 무시 |
+| 2026-12-09 | M1.5 직원 판단·이동 | WorkerSystem(0.5초 판단: 담당 → 겸업 지원 → 대기, A* 이동), AssignWorker·SetMultitask 커맨드, 시작 직원 3명, WorkerView(상태별 색, 보간, 선택 고리·이름, +1), 클릭 배치. WorkerDecisionTests 17개 통과 | 도크 일(우선순위 1)은 M1.6에서 |
 
 ## 바뀐 결정
 
@@ -68,6 +69,12 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 - **문자열 원본 파일**: String Table 에셋(YAML)은 손으로 고치기 어려워서 `Localization/Source/ko.json`을 원본으로 두고 동기화한다. SPEC 10장 갱신.
 - **UI 테마는 Resources**: 코드로 만든 PanelSettings에 테마를 넣으려고 `UI/Resources/UI/DefaultTheme.tss`를 둔다.
 - **SpeedChanged 이벤트 추가**: SPEC의 M1 이벤트 목록에 없지만 배속 UI 갱신에 필요해서 추가.
+- **월드 텍스트는 TextMeshPro 대신 UI Toolkit 오버레이**(`WorldLabels`): 라벨·버퍼 개수·이름·"+1"을 같은 픽셀 폰트로 그린다. TMP 폰트 에셋을 따로 만들 필요가 없어서.
+- **자재 더미 칸은 걷기 불가**: 자재 받침대 블록이 서 있어서. 하역 자리(`materialIn.workSpots`)는 옆 칸이다.
+- **주문·트럭(M1.6) 전 자재 투입은 디버그 커맨드**: `DebugAddMaterialCommand`(가짜 주문 ID는 음수). 개발 빌드에서 F10, 캡처 시나리오 `factory_busy`·`bottleneck_edge`가 쓴다.
+- **데이터 키 추가**: processes.json `doneStage`, workers.json `decisionInterval`(0.5), config.json `startAssignments`(가공·엣지·포장). SPEC 6장 갱신.
+- **직원 판단 세부 규칙**(일감 수 정의, 자리 점유, 담당자 복귀 시 자리 넘겨받기)을 SPEC 7.3에 적음.
+- **현금 표시는 M1.1부터**: HUD 현금은 시작 자금 8,000 고정 (돈이 움직이는 건 M1.7).
 - **스모크 테스트의 "2개월"**: 달력은 M1.1이라 config 값으로 계산한 시뮬레이션 시간(2 × 28일 × 3.6초)만큼 16배속으로 돌린다. M1.1 이후 달력 기준으로 바꾼다.
 
 ## 질문 (사용자 확인 필요)

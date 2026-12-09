@@ -103,3 +103,8 @@
 .stack-count {
     color: rgb(255, 236, 190);
 }
+.worker-name {
+    color: rgb(255, 216, 80);
+    background-color: rgba(30, 24, 18, 0.75);
+    padding: 0 3px;
+}

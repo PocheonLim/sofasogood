@@ -135,6 +135,32 @@ namespace SofaSoGood.Unity.View
             return sprite;
         }
 
+        /// <summary>바닥에 깔리는 납작한 고리 (선택 표시). 피벗은 가운데. 흰색이라 color로 색을 입힌다.</summary>
+        public static Sprite FlatRing(int width, int thickness)
+        {
+            string key = "ring#" + width + "#" + thickness;
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+            int h = width / 2;
+            var tex = NewTexture(width, h);
+            var px = new Color32[width * h];
+            float rx = width * 0.5f, ry = h * 0.5f;
+            float irx = rx - thickness, iry = ry - thickness * 0.5f;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    float dx = x + 0.5f - rx, dy = y + 0.5f - ry;
+                    bool outer = dx * dx / (rx * rx) + dy * dy / (ry * ry) <= 1f;
+                    bool inner = dx * dx / (irx * irx) + dy * dy / (iry * iry) < 1f;
+                    px[y * width + x] = outer && !inner ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
+                }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            var sprite = Sprite.Create(tex, new Rect(0, 0, width, h), new Vector2(0.5f, 0.5f), PixelsPerUnit, 0, SpriteMeshType.FullRect);
+            sprite.name = "placeholder_" + key;
+            Cache[key] = sprite;
+            return sprite;
+        }
+
         /// <summary>테두리 있는 흰 사각형 (캐시). 색을 입히면 테두리는 같은 색의 어두운 톤이 된다. 상자가 겹쳐도 구분된다.</summary>
         public static Sprite OutlinedBox(int w, int h, Vector2 pivot)
         {

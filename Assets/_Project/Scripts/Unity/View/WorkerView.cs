@@ -1,0 +1,244 @@
+using System.Collections.Generic;
+using SofaSoGood.Core.Model;
+using SofaSoGood.Core.Sim;
+using SofaSoGood.Core.Systems;
+using SofaSoGood.Unity.Localization;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace SofaSoGood.Unity.View
+{
+    /// <summary>
+    /// 직원 원(상태별 색), 스텝 사이 보간, 선택 표시와 이름 라벨, 처리 완료 "+1" 떠오르기 (SPEC 8).
+    /// </summary>
+    public sealed class WorkerView : MonoBehaviour
+    {
+        const int BodyDiameterPx = 12;
+        const float FloatSeconds = 0.9f;
+        const float FloatRisePx = 14f;
+
+        static readonly Color WorkingColor = new Color32(0x5B, 0xB0, 0x5B, 0xFF);
+        static readonly Color WalkingColor = new Color32(0x5B, 0x8B, 0xD0, 0xFF);
+        static readonly Color IdleColor = new Color32(0x9A, 0x9A, 0x9A, 0xFF);
+        static readonly Color HelpingColor = new Color32(0xE0, 0x90, 0x40, 0xFF);
+        static readonly Color SelectColor = new Color32(0xFF, 0xD8, 0x50, 0xFF);
+
+        sealed class Body
+        {
+            public int WorkerId;
+            public Transform Root;
+            public SpriteRenderer Sprite;
+        }
+
+        sealed class Floater
+        {
+            public Transform Anchor;
+            public Label Label;
+            public float Age = -1;
+            public Vector3 Start;
+        }
+
+        readonly List<Body> _bodies = new List<Body>();
+        readonly List<Floater> _floaters = new List<Floater>();
+        Simulation _sim;
+        WorldLabels _labels;
+        System.Func<float> _alpha;
+        System.Func<IReadOnlyList<SimEvent>> _events;
+        SpriteRenderer _ring;
+        Transform _nameAnchor;
+        Label _nameLabel;
+        int _shownNameFor = -1;
+        string _shownAssignment;
+
+        /// <summary>선택된 직원 ID. 없으면 -1.</summary>
+        public int SelectedId { get; private set; } = -1;
+
+        /// <summary>뷰를 만든다. alpha는 스텝 보간 비율, events는 이번 프레임 SimEvent.</summary>
+        public static WorkerView Create(Transform parent, Simulation sim, WorldLabels labels, System.Func<float> alpha, System.Func<IReadOnlyList<SimEvent>> events)
+        {
+            var go = new GameObject("WorkerView");
+            go.transform.SetParent(parent, false);
+            var v = go.AddComponent<WorkerView>();
+            v._sim = sim;
+            v._labels = labels;
+            v._alpha = alpha;
+            v._events = events;
+            v._ring = new GameObject("select_ring").AddComponent<SpriteRenderer>();
+            v._ring.transform.SetParent(go.transform, false);
+            v._ring.sprite = PlaceholderSprites.FlatRing(20, 2);
+            v._ring.color = SelectColor;
+            v._ring.sortingOrder = SortOrders.Objects - 1;
+            v._ring.enabled = false;
+            v._nameAnchor = new GameObject("select_name").transform;
+            v._nameAnchor.SetParent(go.transform, false);
+            // 이름은 발밑 아래에 단다 (머리 위는 버퍼 상자·진행 바와 겹친다)
+            v._nameLabel = labels.Add(v._nameAnchor, new Vector3(0, -8f / PlaceholderSprites.PixelsPerUnit, 0), string.Empty, "worker-name");
+            v._nameLabel.style.translate = new Translate(Length.Percent(-50), 0);
+            v._nameLabel.style.display = DisplayStyle.None;
+            return v;
+        }
+
+        /// <summary>직원을 선택한다 (-1이면 해제).</summary>
+        public void Select(int workerId)
+        {
+            SelectedId = _sim.State.Worker(workerId) != null ? workerId : -1;
+            _shownNameFor = -2;
+        }
+
+        /// <summary>월드 좌표에서 가장 가까운(앞쪽) 직원 ID. 없으면 -1.</summary>
+        public int HitTest(Vector2 world)
+        {
+            float r = (BodyDiameterPx * 0.5f + 2f) / PlaceholderSprites.PixelsPerUnit;
+            int best = -1;
+            float bestY = float.MaxValue;
+            for (int i = 0; i < _bodies.Count; i++)
+            {
+                var b = _bodies[i];
+                Vector2 c = (Vector2)b.Root.position + new Vector2(0, BodyDiameterPx * 0.5f / PlaceholderSprites.PixelsPerUnit);
+                if ((world - c).sqrMagnitude > r * r) continue;
+                if (b.Root.position.y < bestY)
+                {
+                    bestY = b.Root.position.y;
+                    best = b.WorkerId;
+                }
+            }
+            return best;
+        }
+
+        void LateUpdate()
+        {
+            if (_sim == null) return;
+            var workers = _sim.State.Workers;
+            while (_bodies.Count < workers.Count) _bodies.Add(NewBody());
+            float a = Mathf.Clamp01(_alpha());
+            for (int i = 0; i < _bodies.Count; i++)
+            {
+                var b = _bodies[i];
+                bool on = i < workers.Count;
+                if (b.Root.gameObject.activeSelf != on) b.Root.gameObject.SetActive(on);
+                if (!on) continue;
+                var w = workers[i];
+                b.WorkerId = w.Id;
+                float gx = Mathf.Lerp((float)w.PrevX, (float)w.X, a);
+                float gy = Mathf.Lerp((float)w.PrevY, (float)w.Y, a);
+                b.Root.localPosition = IsoMapper.GridToWorld(gx, gy);
+                b.Sprite.color = ColorFor(w);
+            }
+            UpdateSelection(workers);
+            SpawnFloaters();
+            UpdateFloaters();
+        }
+
+        static Color ColorFor(Worker w)
+        {
+            switch (w.State)
+            {
+                case WorkerState.Working: return w.Helping ? HelpingColor : WorkingColor;
+                case WorkerState.Walking: return WalkingColor;
+                default: return IdleColor;
+            }
+        }
+
+        void UpdateSelection(List<Worker> workers)
+        {
+            Body sel = null;
+            Worker sw = null;
+            for (int i = 0; i < workers.Count && i < _bodies.Count; i++)
+                if (workers[i].Id == SelectedId) { sel = _bodies[i]; sw = workers[i]; }
+            bool on = sel != null;
+            if (_ring.enabled != on) _ring.enabled = on;
+            if (!on)
+            {
+                if (_shownNameFor != -1) { _nameLabel.style.display = DisplayStyle.None; _shownNameFor = -1; }
+                SelectedId = -1;
+                return;
+            }
+            _ring.transform.position = sel.Root.position;
+            _nameAnchor.position = sel.Root.position;
+            if (_shownNameFor != sw.Id || _shownAssignment != sw.Assignment)
+            {
+                _shownNameFor = sw.Id;
+                _shownAssignment = sw.Assignment;
+                _nameLabel.text = Loc.Get("ui.worker.label", sw.Name, AssignmentName(sw.Assignment));
+                _nameLabel.style.display = DisplayStyle.Flex;
+            }
+        }
+
+        string AssignmentName(string assignment)
+        {
+            if (assignment == null) return Loc.Get("ui.worker.unassigned");
+            if (assignment == Worker.WarehouseAssignment) return Loc.Get("ui.factory.warehouse");
+            var st = WorkerOps.FindStation(_sim.Factory, assignment);
+            return st != null ? Loc.Get(_sim.Data.Process(st.Process).NameKey) : assignment;
+        }
+
+        void SpawnFloaters()
+        {
+            var events = _events();
+            if (events == null) return;
+            for (int i = 0; i < events.Count; i++)
+            {
+                if (!(events[i] is ItemProcessed p)) continue;
+                var body = FirstWorkerAt(p.StationId);
+                if (body == null) continue;
+                var f = GetFloater();
+                f.Start = body.Root.position + new Vector3(0, (BodyDiameterPx + 4f) / PlaceholderSprites.PixelsPerUnit, 0);
+                f.Anchor.position = f.Start;
+                f.Age = 0;
+                f.Label.style.display = DisplayStyle.Flex;
+                f.Label.style.opacity = 1;
+            }
+        }
+
+        Body FirstWorkerAt(string stationId)
+        {
+            var workers = _sim.State.Workers;
+            for (int i = 0; i < workers.Count && i < _bodies.Count; i++)
+                if (workers[i].IsWorkingAt(stationId)) return _bodies[i];
+            return null;
+        }
+
+        void UpdateFloaters()
+        {
+            float dt = Time.deltaTime;
+            for (int i = 0; i < _floaters.Count; i++)
+            {
+                var f = _floaters[i];
+                if (f.Age < 0) continue;
+                f.Age += dt;
+                if (f.Age >= FloatSeconds)
+                {
+                    f.Age = -1;
+                    f.Label.style.display = DisplayStyle.None;
+                    continue;
+                }
+                float t = f.Age / FloatSeconds;
+                f.Anchor.position = f.Start + new Vector3(0, Mathf.Round(t * FloatRisePx) / PlaceholderSprites.PixelsPerUnit, 0);
+                f.Label.style.opacity = t < 0.6f ? 1f : 1f - (t - 0.6f) / 0.4f;
+            }
+        }
+
+        Floater GetFloater()
+        {
+            for (int i = 0; i < _floaters.Count; i++) if (_floaters[i].Age < 0) return _floaters[i];
+            var anchor = new GameObject("float").transform;
+            anchor.SetParent(transform, false);
+            var label = _labels.Add(anchor, Vector3.zero, Loc.Get("ui.fx.processed"), "float-text");
+            label.style.display = DisplayStyle.None;
+            var f = new Floater { Anchor = anchor, Label = label };
+            _floaters.Add(f);
+            return f;
+        }
+
+        Body NewBody()
+        {
+            var go = new GameObject("worker");
+            go.transform.SetParent(transform, false);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = SpriteCatalog.Get("char_worker", () => PlaceholderSprites.Circle(BodyDiameterPx));
+            sr.sortingOrder = SortOrders.Objects;
+            sr.spriteSortPoint = SpriteSortPoint.Pivot;
+            return new Body { Root = go.transform, Sprite = sr, WorkerId = -1 };
+        }
+    }
+}

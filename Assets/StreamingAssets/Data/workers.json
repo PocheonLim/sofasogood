@@ -5,6 +5,6 @@
   "candidatesPerMonth": 3,
   "walkSpeedBase": 1.6, "walkSpeedPerStamina": 1.2,
   "skillFactorMin": 0.6, "skillFactorRange": 0.8,
-  "helpThreshold": 3, "returnThreshold": 2,
+  "helpThreshold": 3, "returnThreshold": 2, "decisionInterval": 0.5,
   "namePoolKey": "names"
 }

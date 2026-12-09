@@ -20,6 +20,9 @@ namespace SofaSoGood.Core.Data
         public int StartCash;
         public string StartFactory;
         public int StartWorkers;
+
+        /// <summary>시작 직원의 담당 (스테이션 ID 또는 "warehouse"). 개수가 모자라면 나머지는 담당 없음.</summary>
+        public string[] StartAssignments;
         public Dictionary<string, int> RentPerMonth;
         public int BankruptcyMonths;
         public string CurrencySymbolKey;
@@ -133,6 +136,9 @@ namespace SofaSoGood.Core.Data
         public double SkillFactorRange;
         public int HelpThreshold;
         public int ReturnThreshold;
+
+        /// <summary>직원 판단 주기(초).</summary>
+        public double DecisionInterval;
         public string NamePoolKey;
     }
 

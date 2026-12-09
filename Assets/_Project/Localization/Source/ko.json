@@ -25,7 +25,10 @@
     "ui.factory.warehouse": "창고",
     "ui.factory.material_in": "자재",
     "ui.factory.warehouse_count": "창고 {0}/{1}",
-    "ui.factory.material_in_count": "자재 {0}/{1}"
+    "ui.factory.material_in_count": "자재 {0}/{1}",
+    "ui.worker.label": "{0} · {1}",
+    "ui.worker.unassigned": "담당 없음",
+    "ui.fx.processed": "+1"
   },
   "Game": {
     "process.cut.name": "가공",
