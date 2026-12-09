@@ -33,6 +33,9 @@ namespace SofaSoGood.Core.Data
         public string Id;
         public string NameKey;
         public bool HasMachine;
+
+        /// <summary>이 공정을 마친 아이템의 단계 이름 (스프라이트 ID item_{productId}_{doneStage}).</summary>
+        public string DoneStage;
     }
 
     /// <summary>제품 경로의 한 단계.</summary>

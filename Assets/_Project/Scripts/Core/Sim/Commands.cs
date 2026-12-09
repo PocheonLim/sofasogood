@@ -1,3 +1,5 @@
+using SofaSoGood.Core.Systems;
+
 namespace SofaSoGood.Core.Sim
 {
     /// <summary>GameState를 바꾸는 유일한 경로. 다음 스텝 시작에 처리된다.</summary>
@@ -23,6 +25,38 @@ namespace SofaSoGood.Core.Sim
             if (s.SpeedIndex == SpeedIndex) return;
             s.SpeedIndex = SpeedIndex;
             ctx.Events.Emit(new SpeedChanged(SpeedIndex));
+        }
+    }
+
+    /// <summary>디버그: 자재 더미에 자재를 바로 내린다 (주문·트럭 없이 흐름 확인용). 디버그 허용 시에만.</summary>
+    public sealed class DebugAddMaterialCommand : ICommand
+    {
+        /// <summary>제품 ID.</summary>
+        public readonly string ProductId;
+
+        /// <summary>수량.</summary>
+        public readonly int Qty;
+
+        /// <summary>픽업일 (누적 일수).</summary>
+        public readonly double PickupDay;
+
+        /// <summary>주문 ID (가짜 주문이면 음수).</summary>
+        public readonly int OrderId;
+
+        /// <summary>자재 정보로 만든다.</summary>
+        public DebugAddMaterialCommand(string productId, int qty, double pickupDay, int orderId = -1)
+        {
+            ProductId = productId;
+            Qty = qty;
+            PickupDay = pickupDay;
+            OrderId = orderId;
+        }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            if (!ctx.AllowDebug || ctx.Data.Product(ProductId) == null || Qty <= 0) return;
+            ProductionOps.AddMaterial(s, ctx.Factory, OrderId, ProductId, Qty, PickupDay);
         }
     }
 }

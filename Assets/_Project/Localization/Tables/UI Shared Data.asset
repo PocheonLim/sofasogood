@@ -111,6 +111,14 @@ MonoBehaviour:
     m_Key: ui.factory.material_in
     m_Metadata:
       m_Items: []
+  - m_Id: 279315362369536
+    m_Key: ui.factory.warehouse_count
+    m_Metadata:
+      m_Items: []
+  - m_Id: 279315425284096
+    m_Key: ui.factory.material_in_count
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

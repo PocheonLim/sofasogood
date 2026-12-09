@@ -49,7 +49,8 @@ namespace SofaSoGood.Unity.View
             {
                 var e = _entries[i];
                 bool visible = e.Anchor != null && e.Anchor.gameObject.activeInHierarchy;
-                e.Label.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                // display는 라벨 주인이 내용에 따라 켜고 끈다. 여기서는 앵커가 꺼졌을 때만 숨긴다.
+                e.Label.style.visibility = visible ? Visibility.Visible : Visibility.Hidden;
                 if (!visible) continue;
                 var p = _ui.WorldToPanel(_camera, e.Anchor.position + e.Offset);
                 e.Label.style.left = Mathf.Round(p.x);

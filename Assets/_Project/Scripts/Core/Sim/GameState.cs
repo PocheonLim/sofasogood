@@ -53,6 +53,12 @@ namespace SofaSoGood.Core.Sim
         /// <summary>창고로 이동 중인 아이템 수.</summary>
         public int WarehouseIncoming;
 
+        /// <summary>직원 목록.</summary>
+        public List<Worker> Workers = new List<Worker>();
+
+        /// <summary>다음 직원 ID.</summary>
+        public int NextWorkerId = 1;
+
         /// <summary>ID로 스테이션을 찾는다. 없으면 null.</summary>
         public StationState Station(string id)
         {

@@ -100,3 +100,6 @@
     padding: 0;
     margin: 0;
 }
+.stack-count {
+    color: rgb(255, 236, 190);
+}

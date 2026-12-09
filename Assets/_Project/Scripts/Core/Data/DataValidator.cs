@@ -82,6 +82,7 @@ namespace SofaSoGood.Core.Data
                 var p = d.Processes[i];
                 if (!CheckId(e, F, $"[{i}]", p?.Id, ids)) continue;
                 RequireKey(e, F, $"[{p.Id}].nameKey", p.NameKey);
+                RequireKey(e, F, $"[{p.Id}].doneStage", p.DoneStage);
             }
         }
 

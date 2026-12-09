@@ -28,6 +28,19 @@ namespace SofaSoGood.Core.Sim
         public DayStarted(CalendarDate date) { Date = date; }
     }
 
+    /// <summary>스테이션이 아이템 하나의 공정을 마쳤음 (머리 위 "+1" 연출).</summary>
+    public sealed class ItemProcessed : SimEvent
+    {
+        /// <summary>스테이션 ID.</summary>
+        public readonly string StationId;
+
+        /// <summary>아이템 ID.</summary>
+        public readonly int ItemId;
+
+        /// <summary>스테이션과 아이템으로 만든다.</summary>
+        public ItemProcessed(string stationId, int itemId) { StationId = stationId; ItemId = itemId; }
+    }
+
     /// <summary>시스템이 이벤트를 내보내는 곳.</summary>
     public interface IEventSink
     {

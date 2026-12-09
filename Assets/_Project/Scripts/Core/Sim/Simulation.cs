@@ -43,6 +43,8 @@ namespace SofaSoGood.Core.Sim
             _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events, Factory = factory, Map = map, PathFinder = new Path.AStar(map) };
             // Step 순서는 SPEC 3장
             _systems.Add(new ClockSystem());
+            // OfferSystem, TruckSystem (M1.6)
+            _systems.Add(new ProductionSystem());
         }
 
         /// <summary>새 게임 상태를 만든다. 시드는 config.rngSeed, 그것이 0이면 entropySeed를 쓴다.</summary>

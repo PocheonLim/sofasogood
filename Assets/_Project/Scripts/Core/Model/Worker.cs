@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using SofaSoGood.Core.Data;
+
+namespace SofaSoGood.Core.Model
+{
+    /// <summary>직원 상태 (SPEC 7.3).</summary>
+    public enum WorkerState
+    {
+        /// <summary>대기.</summary>
+        Idle,
+        /// <summary>이동 중.</summary>
+        Walking,
+        /// <summary>스테이션에서 작업 중.</summary>
+        Working,
+        /// <summary>자재 하역 중 (M1.6).</summary>
+        Unloading,
+        /// <summary>상차 중 (M1.6).</summary>
+        Loading,
+    }
+
+    /// <summary>직원 한 명.</summary>
+    [Serializable]
+    public sealed class Worker
+    {
+        /// <summary>창고·출하 담당을 뜻하는 Assignment 값.</summary>
+        public const string WarehouseAssignment = "warehouse";
+
+        /// <summary>고유 ID.</summary>
+        public int Id;
+
+        /// <summary>이름.</summary>
+        public string Name;
+
+        /// <summary>손재주 0~100 (작업 속도).</summary>
+        public int Craft;
+
+        /// <summary>체력 0~100 (걷기 속도).</summary>
+        public int Stamina;
+
+        /// <summary>감각 0~100 (M5).</summary>
+        public int Sense;
+
+        /// <summary>영업 0~100 (M5).</summary>
+        public int Sales;
+
+        /// <summary>담당: 스테이션 ID, "warehouse", 또는 null(담당 없음).</summary>
+        public string Assignment;
+
+        /// <summary>현재 상태.</summary>
+        public WorkerState State;
+
+        /// <summary>현재 위치 (타일 좌표, 이동 중에는 실수).</summary>
+        public double X;
+
+        /// <summary>현재 위치 (타일 좌표, 이동 중에는 실수).</summary>
+        public double Y;
+
+        /// <summary>직전 스텝 위치 (View 보간용).</summary>
+        public double PrevX;
+
+        /// <summary>직전 스텝 위치 (View 보간용).</summary>
+        public double PrevY;
+
+        /// <summary>가는 중이거나 일하는 스테이션 ID. 없으면 null.</summary>
+        public string TargetStation;
+
+        /// <summary>가는 중이거나 서 있는 workSpot.</summary>
+        public GridPos TargetSpot;
+
+        /// <summary>TargetSpot이 유효한지.</summary>
+        public bool HasTargetSpot;
+
+        /// <summary>남의 스테이션을 돕는 중인지 (겸업).</summary>
+        public bool Helping;
+
+        /// <summary>남은 경로 (다음 칸부터).</summary>
+        public List<GridPos> Path = new List<GridPos>();
+
+        /// <summary>다음 판단까지 남은 시간(초).</summary>
+        public double DecisionTimer;
+
+        /// <summary>지금 서 있는 칸 (반올림).</summary>
+        public GridPos Tile => new GridPos((int)Math.Round(X), (int)Math.Round(Y));
+
+        /// <summary>stationId에서 실제로 작업 중인지 (자리에 도착해 Working 상태).</summary>
+        public bool IsWorkingAt(string stationId) => State == WorkerState.Working && TargetStation == stationId;
+    }
+}

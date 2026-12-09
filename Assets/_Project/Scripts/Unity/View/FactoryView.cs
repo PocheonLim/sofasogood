@@ -28,6 +28,12 @@ namespace SofaSoGood.Unity.View
         /// <summary>자재 반입구 오브젝트.</summary>
         public Transform MaterialIn { get; private set; }
 
+        /// <summary>창고 라벨 (재고 수를 함께 표시).</summary>
+        public UnityEngine.UIElements.Label WarehouseLabel { get; private set; }
+
+        /// <summary>자재 반입구 라벨 (자재 수를 함께 표시).</summary>
+        public UnityEngine.UIElements.Label MaterialInLabel { get; private set; }
+
         /// <summary>공장 뷰를 만들고 바닥 타일·설비를 깐다.</summary>
         public static FactoryView Create(Transform parent, FactoryDef factory, DataSet data, WorldLabels labels)
         {
@@ -64,12 +70,12 @@ namespace SofaSoGood.Unity.View
 
             var wh = factory.Warehouse;
             Warehouse = MakeBlock("warehouse", "area_warehouse", wh.Pos, wh.Footprint, WarehouseHeightPx);
-            labels?.Add(Warehouse, new Vector3(0, (WarehouseHeightPx + 22f) / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get("ui.factory.warehouse"));
+            WarehouseLabel = labels?.Add(Warehouse, new Vector3(0, (WarehouseHeightPx + 30f) / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get("ui.factory.warehouse"));
 
             // 자재 반입구: 얇은 받침대 위에 자재 더미가 쌓인다 (ItemStackView)
             MaterialIn = MakeBlock("material_in", "area_material_in", factory.MaterialIn.Pos, new GridPos(1, 1), MaterialPadHeightPx);
             var mi = MaterialIn;
-            labels?.Add(mi, new Vector3(0, (MaterialPadHeightPx + 22f) / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get("ui.factory.material_in"));
+            MaterialInLabel = labels?.Add(mi, new Vector3(0, (MaterialPadHeightPx + 46f) / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get("ui.factory.material_in"));
         }
 
         Transform MakeBlock(string name, string spriteId, GridPos pos, GridPos size, int heightPx)

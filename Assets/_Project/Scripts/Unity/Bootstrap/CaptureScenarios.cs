@@ -26,6 +26,9 @@ namespace SofaSoGood.Unity.Bootstrap
 
         /// <summary>데이터 소스를 바꿔치기한다 (오류 화면 확인 등).</summary>
         public Func<IDataSource, IDataSource> ConfigureData;
+
+        /// <summary>새 게임 직후 시작 상태를 꾸민다 (디버그 커맨드를 넣는다).</summary>
+        public Action<Core.Sim.Simulation> Setup;
     }
 
     /// <summary>캡처 시나리오 등록부. 새 시나리오는 여기에 추가한다.</summary>
@@ -37,6 +40,7 @@ namespace SofaSoGood.Unity.Bootstrap
         {
             Add(new CaptureScenario { Id = "factory_idle" });
             Add(new CaptureScenario { Id = "factory_zoomout", ZoomIndex = 1 });
+            Add(new CaptureScenario { Id = "factory_busy", Setup = DebugScenarios.AddSampleOrders });
             Add(new CaptureScenario
             {
                 Id = "data_error",

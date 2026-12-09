@@ -41,6 +41,9 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>월드 라벨 층.</summary>
         public WorldLabels Labels { get; private set; }
 
+        /// <summary>아이템 상자 뷰.</summary>
+        public ItemStackView Items { get; private set; }
+
         /// <summary>바닥 뷰.</summary>
         public FactoryView FactoryView { get; private set; }
 
@@ -103,6 +106,8 @@ namespace SofaSoGood.Unity.Bootstrap
             CameraController = CameraController.Create(transform, factory.GridW, factory.GridH);
             Labels = WorldLabels.Create(transform, UI, CameraController.Camera);
             FactoryView = FactoryView.Create(transform, factory, data, Labels);
+            Items = ItemStackView.Create(transform, Simulation, FactoryView, Labels);
+            Scenario?.Setup?.Invoke(Simulation);
             if (Scenario != null) CameraController.SetZoom(Scenario.ZoomIndex);
             CameraController.PointerBlocked = UI.IsPointerOverUI;
             Hud = new HudController(UI, Simulation, CameraController);
@@ -140,6 +145,7 @@ namespace SofaSoGood.Unity.Bootstrap
             else if (kb.digit2Key.wasPressedThisFrame) RequestSpeed(2);
             else if (kb.digit3Key.wasPressedThisFrame) RequestSpeed(3);
             else if (kb.f9Key.wasPressedThisFrame && Simulation.AllowDebug) RequestSpeed(SpeedTable.DebugIndex(cfg));
+            else if (kb.f10Key.wasPressedThisFrame && Simulation.AllowDebug) DebugScenarios.AddSampleOrders(Simulation);
         }
 
         /// <summary>배속 변경 커맨드를 넣는다.</summary>

@@ -49,6 +49,10 @@ namespace SofaSoGood.Unity.View
                 case "area_warehouse": return Hex(0x6E5844);
                 case "area_material_in": return Hex(0x9C8B6E);
                 case "item_raw": return Hex(0xE8D8B0);
+                case "item_cut": return Hex(0xE2C08D);
+                case "item_edged": return Hex(0xD8AE6E);
+                case "item_assembled": return Hex(0x9C6B43);
+                case "item_packed": return Hex(0xC9A46C);
                 case "truck_material": return Hex(0xF0F0F0);
                 case "truck_pickup": return Hex(0x2E3E6E);
                 case "fx_smoke": return Hex(0xB0B0B0);
@@ -126,6 +130,26 @@ namespace SofaSoGood.Unity.View
             tex.SetPixels32(px);
             tex.Apply(false, true);
             var sprite = Sprite.Create(tex, new Rect(0, 0, diameter, diameter), new Vector2(0.5f, 0f), PixelsPerUnit, 0, SpriteMeshType.FullRect);
+            sprite.name = "placeholder_" + key;
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        /// <summary>테두리 있는 흰 사각형 (캐시). 색을 입히면 테두리는 같은 색의 어두운 톤이 된다. 상자가 겹쳐도 구분된다.</summary>
+        public static Sprite OutlinedBox(int w, int h, Vector2 pivot)
+        {
+            string key = $"obox#{w}x{h}#{pivot.x}:{pivot.y}";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+            var tex = NewTexture(w, h);
+            var px = new Color32[w * h];
+            var border = new Color32(140, 140, 140, 255);
+            var fill = new Color32(255, 255, 255, 255);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    px[y * w + x] = (x == 0 || y == 0 || x == w - 1 || y == h - 1) ? border : fill;
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), pivot, PixelsPerUnit, 0, SpriteMeshType.FullRect);
             sprite.name = "placeholder_" + key;
             Cache[key] = sprite;
             return sprite;
