@@ -23,5 +23,14 @@ namespace SofaSoGood.Core.Sim
 
         /// <summary>시작 공장 ID.</summary>
         public string FactoryId;
+
+        /// <summary>누적 일수 (실수, 0 = 1년차 1월 1주 1일 시작).</summary>
+        public double TotalDays;
+
+        /// <summary>회사명 (플레이어 입력, 기본값은 UI가 Localization에서 넣는다).</summary>
+        public string CompanyName;
+
+        /// <summary>현금.</summary>
+        public long Cash;
     }
 }

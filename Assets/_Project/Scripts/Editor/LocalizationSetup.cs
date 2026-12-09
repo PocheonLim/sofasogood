@@ -78,8 +78,8 @@ namespace SofaSoGood.Editor
             AssetDatabase.SaveAssets();
         }
 
-        /// <summary>원본 파일 형식: { "UI": { key: value }, "Game": { key: value } }.</summary>
-        static void SyncLocale(string code)
+        /// <summary>원본 파일 형식: { "UI": { key: value }, "Game": { key: value } }. 테이블이 없으면 아무것도 하지 않는다.</summary>
+        public static void SyncLocale(string code)
         {
             string file = $"{SourceDir}/{code}.json";
             if (!File.Exists(file)) return;
@@ -92,6 +92,7 @@ namespace SofaSoGood.Editor
                 foreach (var k in entries.Keys)
                     if (!allKeys.Add(k)) Debug.LogError($"[Localization] 키가 두 테이블에 중복됨: {k}");
                 var col = LocalizationEditorSettings.GetStringTableCollection(name);
+                if (col == null) continue;
                 var table = col.GetTable(new LocaleIdentifier(code)) as StringTable;
                 if (table == null) continue;
                 var shared = col.SharedData;

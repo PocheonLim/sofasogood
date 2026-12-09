@@ -1,0 +1,16 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="hud" class="hud">
+        <ui:Label name="company" class="hud-company" />
+        <ui:Label name="date" class="hud-text" />
+        <ui:VisualElement name="cash-box" class="hud-cash">
+            <ui:VisualElement name="coin-icon" class="coin-icon" />
+            <ui:Label name="cash" class="hud-text" />
+        </ui:VisualElement>
+        <ui:VisualElement class="hud-spacer" />
+        <ui:VisualElement name="speeds" class="hud-group" />
+        <ui:VisualElement name="zoom" class="hud-group">
+            <ui:Button name="zoom-in" class="hud-btn" />
+            <ui:Button name="zoom-out" class="hud-btn" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

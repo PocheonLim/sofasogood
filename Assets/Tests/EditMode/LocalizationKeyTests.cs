@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using SofaSoGood.Core.Data;
@@ -37,6 +38,18 @@ namespace SofaSoGood.Tests
             foreach (var f in d.Factories) Check(f.NameKey);
             foreach (var c in d.Clients) Check(c.NameKey);
             Check(d.Config.CurrencySymbolKey);
+            Assert.IsEmpty(missing, string.Join(", ", missing));
+        }
+
+        [Test]
+        public void KeysUsedInCode_Exist()
+        {
+            var keys = LoadKeys();
+            var missing = new List<string>();
+            var rx = new Regex("Loc\\.Get\\(\\s*\"([a-z0-9_.]+)\"");
+            foreach (var file in Directory.GetFiles("Assets/_Project/Scripts", "*.cs", SearchOption.AllDirectories))
+                foreach (Match m in rx.Matches(File.ReadAllText(file)))
+                    if (!keys.Contains(m.Groups[1].Value)) missing.Add($"{m.Groups[1].Value} ({Path.GetFileName(file)})");
             Assert.IsEmpty(missing, string.Join(", ", missing));
         }
 

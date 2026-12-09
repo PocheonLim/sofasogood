@@ -19,6 +19,25 @@ namespace SofaSoGood.Core.Sim
 
         /// <summary>디버그 커맨드 허용 여부 (개발 빌드·에디터).</summary>
         public bool AllowDebug;
+
+        /// <summary>이번 스텝에 넘은 달력 경계 (ClockSystem이 매 스텝 채운다).</summary>
+        public CalendarBoundary Boundary;
+    }
+
+    /// <summary>한 스텝 동안 넘은 달력 경계.</summary>
+    public struct CalendarBoundary
+    {
+        /// <summary>새 날이 시작됐다.</summary>
+        public bool DayStarted;
+
+        /// <summary>새 주가 시작됐다.</summary>
+        public bool WeekStarted;
+
+        /// <summary>새 달이 시작됐다 (= 지난달이 끝났다).</summary>
+        public bool MonthStarted;
+
+        /// <summary>새 해가 시작됐다.</summary>
+        public bool YearStarted;
     }
 
     /// <summary>Simulation.Step 안에서 순서대로 도는 시스템.</summary>

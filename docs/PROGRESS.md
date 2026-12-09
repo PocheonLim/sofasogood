@@ -4,9 +4,9 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 
 ## 현재 위치
 
-- 마일스톤: **M0 완료** → 다음은 **M1 — 생산 프로토타입**
-- 다음 작업: M1.1 시계·달력 (사용자 확인 후 시작)
-- 마지막 갱신: 2026-12-08 (M0 완료)
+- 마일스톤: **M1 — 생산 프로토타입** (M1.1~M1.5 진행 후 멈춤)
+- 다음 작업: M1.2 공장·스테이션 모델과 뷰
+- 마지막 갱신: 2026-12-09
 
 ## 체크리스트
 
@@ -19,7 +19,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 - [x] M0.6 테스트 스크립트
 
 ### M1 — 생산 프로토타입
-- [ ] M1.1 시계·달력
+- [x] M1.1 시계·달력
 - [ ] M1.2 공장·스테이션 모델과 뷰
 - [ ] M1.3 아이템 흐름
 - [ ] M1.4 작업 속도
@@ -52,6 +52,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 | 2026-12-08 | M0.4 카메라·아이소 그리드 | Pixel Perfect Camera, 기본 배율 floor(h/360), 축소 1단계, 휠 줌, 드래그 이동(4px 임계), 그리드 범위 제한. 10×7 체크 바닥 | `capture factory_idle`(3배), `factory_zoomout`(2배) 확인 |
 | 2026-12-08 | M0.5 데이터 로딩·검증 | 6장 JSON 9개 + `names_ko.json`. `DataLoader`(모르는 필드도 오류), `DataValidator`(중복 ID, 참조, 범위, 그리드 밖, 칸 겹침, workSpot, 인원 감당 스테이션). 실패 시 UI Toolkit 오류 화면 | `capture data_error` 확인 |
 | 2026-12-08 | M0.6 CLI 스크립트 | `compile`·`test`·`capture`·`build`의 `.sh`·`.ps1` 모두 실행 확인. 공통 로그 요약은 `_common.*` | EditMode 60개 통과, PlayMode 스모크 통과, Windows 빌드 성공, 빌드된 플레이어로도 캡처 확인 |
+| 2026-12-09 | M1.1 시계·달력 | Calendar(1년차 1월 1주 1일 시작, 28일=1달), ClockSystem(경계 플래그 + DayStarted), HUD(회사명·날짜·현금·배속·줌, UXML/USS). CalendarTests 7개 통과 | 현금 표시: ui.currency.amount = 임시 기호 ◎ + 숫자. icon_coin 아트가 생기면 기호 대신 아이콘 |
 
 ## 바뀐 결정
 
@@ -68,10 +69,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 
 ## 질문 (사용자 확인 필요)
 
-1. **화폐 기호**: GDD는 "가상 화폐 단위와 동전 아이콘"이라고만 한다. 지금은 `ui.currency.symbol` = `G`(임시). 단위 이름을 정해 주면 바꾼다.
-2. **도트 폰트**: SPEC은 12px 도트 폰트를 요구하지만 폰트 파일이 없다. 지금은 OS의 맑은 고딕을 런타임에 불러 쓴다. 한글이 되는 무료 도트 폰트(OFL 등)를 쓸지, 어떤 걸 쓸지 정해 주면 `Fonts/`에 넣는다 (외부 에셋이라 확인 필요).
-3. **템플릿 기본 패키지 정리**: Visual Scripting, Multiplayer Center, Version Control(collab-proxy), `com.unity.pipeline`이 템플릿에 들어 있다. 쓰지 않으니 빼도 될지.
-4. **.vsconfig**: 커밋 지시 목록에 없어서 커밋하지 않았다 (Visual Studio 권장 구성요소 파일). 저장소에 넣을지.
+(2026-12-09 M0 질문 4개 답변 받음: 화폐 = 동전 아이콘 + 숫자(아이콘 전까지 임시 기호, Loc 키), 폰트 = Fusion Pixel 12px Proportional KR, 템플릿 패키지 4개 제거, .vsconfig 커밋)
 
 ## 아이디어 (현재 범위 밖)
 

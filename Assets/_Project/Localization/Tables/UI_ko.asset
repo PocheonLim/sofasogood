@@ -19,7 +19,7 @@ MonoBehaviour:
     m_Items: []
   m_TableData:
   - m_Id: 4164177920
-    m_Localized: G
+    m_Localized: "\u25CE"
     m_Metadata:
       m_Items: []
   - m_Id: 4231286784
@@ -83,6 +83,34 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 4239675402
     m_Localized: "[{0}] {1}: \uC9C0\uC6D0\uD558\uC9C0 \uC54A\uB294 \uAC12 '{2}'"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305445933056
+    m_Localized: '{0}{1}'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847616
+    m_Localized: "{0}\uB144\uCC28 {1}\uC6D4 {2}\uC8FC"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847617
+    m_Localized: "\uC815\uC9C0"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847618
+    m_Localized: "{0}\uBC30"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847619
+    m_Localized: +
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847620
+    m_Localized: '-'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847621
+    m_Localized: "\uC0C8\uC2F9 \uAC00\uAD6C"
     m_Metadata:
       m_Items: []
   references:

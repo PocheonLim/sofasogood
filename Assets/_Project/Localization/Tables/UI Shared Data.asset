@@ -75,6 +75,34 @@ MonoBehaviour:
     m_Key: data.error.unsupported
     m_Metadata:
       m_Items: []
+  - m_Id: 276305445933056
+    m_Key: ui.currency.amount
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847616
+    m_Key: ui.hud.date
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847617
+    m_Key: ui.hud.speed.pause
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847618
+    m_Key: ui.hud.speed.multiplier
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847619
+    m_Key: ui.hud.zoom.in
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847620
+    m_Key: ui.hud.zoom.out
+    m_Metadata:
+      m_Items: []
+  - m_Id: 276305508847621
+    m_Key: ui.newgame.default_company
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

@@ -1,6 +1,6 @@
 {
   "UI": {
-    "ui.currency.symbol": "G",
+    "ui.currency.symbol": "◎",
     "ui.error.data.title": "데이터 파일에 문제가 있습니다",
     "ui.error.data.hint": "StreamingAssets/Data 폴더의 JSON 파일에서 오류 {0}건을 찾았습니다. 아래 항목을 고친 뒤 다시 실행하세요.",
     "ui.error.data.more": "… 외 {0}건",
@@ -14,7 +14,14 @@
     "data.error.bad_range": "[{0}] {1}: 범위가 잘못되었습니다 {2}",
     "data.error.out_of_grid": "[{0}] {1}: 그리드 밖 좌표 {2}",
     "data.error.overlap": "[{0}] {1}: 칸이 겹칩니다 {2}",
-    "data.error.unsupported": "[{0}] {1}: 지원하지 않는 값 '{2}'"
+    "data.error.unsupported": "[{0}] {1}: 지원하지 않는 값 '{2}'",
+    "ui.currency.amount": "{0}{1}",
+    "ui.hud.date": "{0}년차 {1}월 {2}주",
+    "ui.hud.speed.pause": "정지",
+    "ui.hud.speed.multiplier": "{0}배",
+    "ui.hud.zoom.in": "+",
+    "ui.hud.zoom.out": "-",
+    "ui.newgame.default_company": "새싹 가구"
   },
   "Game": {
     "process.cut.name": "가공",

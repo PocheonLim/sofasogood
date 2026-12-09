@@ -35,6 +35,9 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>UI 루트.</summary>
         public UIRoot UI { get; private set; }
 
+        /// <summary>상단 HUD.</summary>
+        public HudController Hud { get; private set; }
+
         /// <summary>바닥 뷰.</summary>
         public FactoryView FactoryView { get; private set; }
 
@@ -87,7 +90,7 @@ namespace SofaSoGood.Unity.Bootstrap
         void StartGame(DataSet data)
         {
             ulong entropy = Scenario != null ? Scenario.Seed : (ulong)DateTime.UtcNow.Ticks;
-            var state = Simulation.NewGame(data, entropy);
+            var state = Simulation.NewGame(data, entropy, Loc.Get("ui.newgame.default_company"));
             if (Scenario != null) state.SpeedIndex = Scenario.SpeedIndex;
             Simulation = new Simulation(data, state) { AllowDebug = Debug.isDebugBuild };
             _runner = new FixedStepRunner(data.Config.SimStep, data.Config.MaxStepsPerFrame);
@@ -97,6 +100,8 @@ namespace SofaSoGood.Unity.Bootstrap
             FactoryView = FactoryView.Create(transform, factory);
             CameraController = CameraController.Create(transform, factory.GridW, factory.GridH);
             if (Scenario != null) CameraController.SetZoom(Scenario.ZoomIndex);
+            CameraController.PointerBlocked = UI.IsPointerOverUI;
+            Hud = new HudController(UI, Simulation, CameraController);
         }
 
         void Update()
@@ -114,6 +119,7 @@ namespace SofaSoGood.Unity.Bootstrap
             for (int i = 0; i < steps; i++) Simulation.Step(dt);
             LastFrameSteps = steps;
             Simulation.DrainEvents(_events);
+            Hud.Refresh();
         }
 
         void HandleInput()

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using SofaSoGood.Core.Data;
+using SofaSoGood.Core.Model;
+using SofaSoGood.Core.Systems;
 
 namespace SofaSoGood.Core.Sim
 {
@@ -31,11 +33,12 @@ namespace SofaSoGood.Core.Sim
             Data = data ?? throw new ArgumentNullException(nameof(data));
             State = state ?? throw new ArgumentNullException(nameof(state));
             _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events };
-            // Step 순서는 SPEC 3장. 시스템은 M1에서 여기 추가한다.
+            // Step 순서는 SPEC 3장
+            _systems.Add(new ClockSystem());
         }
 
         /// <summary>새 게임 상태를 만든다. 시드는 config.rngSeed, 그것이 0이면 entropySeed를 쓴다.</summary>
-        public static GameState NewGame(DataSet data, ulong entropySeed)
+        public static GameState NewGame(DataSet data, ulong entropySeed, string companyName = null)
         {
             ulong seed = data.Config.RngSeed != 0 ? data.Config.RngSeed : entropySeed;
             return new GameState
@@ -44,8 +47,13 @@ namespace SofaSoGood.Core.Sim
                 Rng = Rng.CreateState(seed),
                 SpeedIndex = data.Config.DefaultSpeedIndex,
                 FactoryId = data.Config.StartFactory,
+                CompanyName = companyName,
+                Cash = data.Config.StartCash,
             };
         }
+
+        /// <summary>현재 달력 날짜.</summary>
+        public CalendarDate Date => Calendar.FromTotalDays(Data.Config, State.TotalDays);
 
         /// <summary>현재 배속 배율.</summary>
         public double SpeedMultiplier => SpeedTable.Multiplier(Data.Config, State.SpeedIndex);

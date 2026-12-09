@@ -40,8 +40,14 @@ namespace SofaSoGood.Unity.View
         /// <summary>현재 정수 배율 (화면 px / 월드 px).</summary>
         public int PixelScale => ScaleFor(RenderHeight, _zoomIndex);
 
-        /// <summary>이번 프레임에 드래그 중인지 (M1 클릭 판정에서 무시하기 위함).</summary>
+        /// <summary>이번 프레임에 드래그 중인지 (클릭 판정에서 무시하기 위함).</summary>
         public bool IsDragging => _dragging;
+
+        /// <summary>마지막 누름이 드래그로 끝났는지 (버튼을 뗀 프레임의 클릭 판정용).</summary>
+        public bool LastPressWasDrag { get; private set; }
+
+        /// <summary>화면 좌표가 UI 위면 true를 돌려주는 판정 (UI 위에서 시작한 누름은 드래그하지 않는다).</summary>
+        public System.Func<Vector2, bool> PointerBlocked;
 
         /// <summary>카메라를 만들고 그리드 중앙을 비춘다.</summary>
         public static CameraController Create(Transform parent, int gridW, int gridH)
@@ -108,6 +114,7 @@ namespace SofaSoGood.Unity.View
             if (mouse == null) return;
 
             float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0 && PointerBlocked != null && PointerBlocked(mouse.position.ReadValue())) scroll = 0;
             if (scroll > 0.01f) SetZoom(0);
             else if (scroll < -0.01f) SetZoom(1);
 
@@ -115,14 +122,20 @@ namespace SofaSoGood.Unity.View
             bool down = mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed;
             if (down && !_pressing)
             {
+                if (PointerBlocked != null && PointerBlocked(pos)) return;
                 _pressing = true;
                 _dragging = false;
+                LastPressWasDrag = false;
                 _pressPos = pos;
                 _lastMousePos = pos;
             }
             else if (down && _pressing)
             {
-                if (!_dragging && (pos - _pressPos).sqrMagnitude >= DragThresholdPx * DragThresholdPx) _dragging = true;
+                if (!_dragging && (pos - _pressPos).sqrMagnitude >= DragThresholdPx * DragThresholdPx)
+                {
+                    _dragging = true;
+                    LastPressWasDrag = true;
+                }
                 if (_dragging)
                 {
                     Vector2 deltaPx = pos - _lastMousePos;

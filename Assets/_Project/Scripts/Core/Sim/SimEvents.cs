@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SofaSoGood.Core.Model;
 
 namespace SofaSoGood.Core.Sim
 {
@@ -15,6 +16,16 @@ namespace SofaSoGood.Core.Sim
 
         /// <summary>새 배속 인덱스로 만든다.</summary>
         public SpeedChanged(int speedIndex) { SpeedIndex = speedIndex; }
+    }
+
+    /// <summary>새 날이 시작됨.</summary>
+    public sealed class DayStarted : SimEvent
+    {
+        /// <summary>시작된 날.</summary>
+        public readonly CalendarDate Date;
+
+        /// <summary>날짜로 만든다.</summary>
+        public DayStarted(CalendarDate date) { Date = date; }
     }
 
     /// <summary>시스템이 이벤트를 내보내는 곳.</summary>

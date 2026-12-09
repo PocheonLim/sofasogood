@@ -18,6 +18,9 @@ namespace SofaSoGood.Unity.UI
         /// <summary>Resources 안의 기본 테마 경로.</summary>
         public const string ThemeResourcePath = "UI/DefaultTheme";
 
+        /// <summary>Resources 안의 공통 스타일시트 경로.</summary>
+        public const string CommonStylePath = "UI/Common";
+
         /// <summary>기본 도트 폰트 (Fusion Pixel 12px Proportional, KR). Resources 기준 경로.</summary>
         public const string FontResourcePath = "FusionPixel12/fusion-pixel-12px-proportional-ko";
 
@@ -43,6 +46,26 @@ namespace SofaSoGood.Unity.UI
         /// <summary>패널 설정.</summary>
         public PanelSettings Panel => _panel;
 
+        /// <summary>월드 위치를 따라가는 라벨·떠오르는 글자를 담는 층 (HUD 아래).</summary>
+        public VisualElement WorldLayer { get; private set; }
+
+        /// <summary>화면 좌표(좌하단 원점, Input System 기준)가 클릭 가능한 UI 위에 있는지.</summary>
+        public bool IsPointerOverUI(Vector2 screenPos)
+        {
+            var panel = Root?.panel;
+            if (panel == null) return false;
+            var p = RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screenPos.x, Screen.height - screenPos.y));
+            var picked = panel.Pick(p);
+            return picked != null && picked != Root && picked != WorldLayer;
+        }
+
+        /// <summary>월드 좌표 → 패널 좌표.</summary>
+        public Vector2 WorldToPanel(Camera cam, Vector3 world)
+        {
+            var panel = Root.panel;
+            return panel == null ? Vector2.zero : RuntimePanelUtils.CameraTransformWorldToPanel(panel, world, cam);
+        }
+
         /// <summary>UI 루트를 만든다.</summary>
         public static UIRoot Create(Transform parent)
         {
@@ -63,6 +86,12 @@ namespace SofaSoGood.Unity.UI
             ui._document = doc;
             ui.ApplyScale();
             ui.ApplyFont();
+            var common = Resources.Load<StyleSheet>(CommonStylePath);
+            if (common != null) ui.Root.styleSheets.Add(common);
+            ui.Root.pickingMode = PickingMode.Ignore;
+            ui.WorldLayer = new VisualElement { name = "world-layer", pickingMode = PickingMode.Ignore };
+            ui.WorldLayer.AddToClassList("world-layer");
+            ui.Root.Add(ui.WorldLayer);
             return ui;
         }
 
