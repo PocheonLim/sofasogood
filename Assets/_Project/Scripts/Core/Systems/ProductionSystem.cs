@@ -93,15 +93,36 @@ namespace SofaSoGood.Core.Systems
             return best;
         }
 
-        /// <summary>이번 스텝의 진행량. 작업 중인 직원이 없거나 고장이면 0.</summary>
+        /// <summary>이번 스텝의 진행량 (SPEC 7.2). 작업 중인 직원이 없거나 기계 공정이 고장이면 0.</summary>
         public static double ProgressPerStep(GameState s, StepContext ctx, StationState st, RouteStepDef step)
         {
             if (st.Broken && ctx.Data.Process(st.Process).HasMachine) return 0;
-            int present = 0;
+            int present = 0, craftSum = 0;
             for (int i = 0; i < s.Workers.Count; i++)
-                if (s.Workers[i].IsWorkingAt(st.Id)) present++;
+            {
+                var w = s.Workers[i];
+                if (!w.IsWorkingAt(st.Id)) continue;
+                present++;
+                craftSum += w.Craft;
+            }
             if (present == 0) return 0;
-            return ctx.Dt / step.BaseTime;
+            double rate = SpeedFactor(present, step.RequiredWorkers, (double)craftSum / present, ctx.Data.Balance, ctx.Data.Workers);
+            return ctx.Dt * rate / step.BaseTime;
+        }
+
+        /// <summary>
+        /// 작업 속도 배율 = staffFactor × skill (SPEC 7.2).
+        /// 인원 부족: 1 / understaffMultiplier^(required − present), 초과: 1 + overstaffBonusPerWorker × (present − required).
+        /// skill = skillFactorMin + 평균 craft / 100 × skillFactorRange.
+        /// </summary>
+        public static double SpeedFactor(int present, int required, double avgCraft, BalanceDef b, WorkersDef w)
+        {
+            if (present <= 0) return 0;
+            double staff = present < required
+                ? 1.0 / Math.Pow(b.UnderstaffMultiplier, required - present)
+                : 1.0 + b.OverstaffBonusPerWorker * (present - required);
+            double skill = w.SkillFactorMin + avgCraft / 100.0 * w.SkillFactorRange;
+            return staff * skill;
         }
 
         static void HandOffOutput(GameState s, StepContext ctx, StationState st)

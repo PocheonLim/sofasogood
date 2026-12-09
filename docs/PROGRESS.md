@@ -5,7 +5,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 ## 현재 위치
 
 - 마일스톤: **M1 — 생산 프로토타입** (M1.1~M1.5 진행 후 멈춤)
-- 다음 작업: M1.4 작업 속도
+- 다음 작업: M1.5 직원 판단과 이동
 - 마지막 갱신: 2026-12-09
 
 ## 체크리스트
@@ -22,7 +22,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 - [x] M1.1 시계·달력
 - [x] M1.2 공장·스테이션 모델과 뷰
 - [x] M1.3 아이템 흐름
-- [ ] M1.4 작업 속도
+- [x] M1.4 작업 속도
 - [ ] M1.5 직원 판단·이동
 - [ ] M1.6 제안·주문·트럭
 - [ ] M1.7 돈·정산
@@ -55,6 +55,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 | 2026-12-09 | M1.1 시계·달력 | Calendar(1년차 1월 1주 1일 시작, 28일=1달), ClockSystem(경계 플래그 + DayStarted), HUD(회사명·날짜·현금·배속·줌, UXML/USS). CalendarTests 7개 통과 | 현금 표시: ui.currency.amount = 임시 기호 ◎ + 숫자. icon_coin 아트가 생기면 기호 대신 아이콘 |
 | 2026-12-09 | M1.2 공장·스테이션 모델과 뷰 | StationState·Item 모델, GridMap(스테이션·창고·자재 더미 칸 막음)·A*(4방향, 결정론), 아이소 블록 플레이스홀더, UI Toolkit 월드 라벨. GridMapTests 6개 통과 | 자재 더미 칸도 걷기 불가로 둠 (바뀐 결정 참고) |
 | 2026-12-09 | M1.3 아이템 흐름 | ProductionSystem(자재 더미 → 공정 → 창고, handoffSeconds 미끄러짐, 버퍼 용량, 픽업일 우선), ItemStackView(스택 최대 8개 + 개수, 이동 중 아이템). FlowTests 7개·PriorityTests 2개 통과 | 주문·트럭 전이라 DebugAddMaterialCommand(F10, factory_busy 시나리오)로 자재를 넣는다. processes.json에 doneStage 추가 |
+| 2026-12-09 | M1.4 작업 속도 | SPEC 7.2 속도식(staffFactor × skill, 고장 시 정지) ProductionSystem.SpeedFactor, 스테이션 진행 바(22×3px, 작업자 없음 회색·고장 빨강). StationSpeedTests 11개 통과 | 기계 없는 공정(조립·포장)은 Broken 무시 |
 
 ## 바뀐 결정
 

@@ -107,6 +107,7 @@ namespace SofaSoGood.Unity.Bootstrap
             Labels = WorldLabels.Create(transform, UI, CameraController.Camera);
             FactoryView = FactoryView.Create(transform, factory, data, Labels);
             Items = ItemStackView.Create(transform, Simulation, FactoryView, Labels);
+            StationBarsView.Create(transform, Simulation, FactoryView);
             Scenario?.Setup?.Invoke(Simulation);
             if (Scenario != null) CameraController.SetZoom(Scenario.ZoomIndex);
             CameraController.PointerBlocked = UI.IsPointerOverUI;
