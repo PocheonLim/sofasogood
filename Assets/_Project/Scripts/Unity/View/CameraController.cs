@@ -19,6 +19,9 @@ namespace SofaSoGood.Unity.View
         /// <summary>카메라 중심이 그리드 경계 밖으로 나갈 수 있는 여유(유닛).</summary>
         public const float BoundsMargin = 1f;
 
+        /// <summary>시작 화면에서 맵을 아래로 내리는 양(월드 픽셀). HUD 줄과 그 아래 라벨 높이.</summary>
+        public const int StartHudOffsetPx = 16;
+
         Camera _camera;
         PixelPerfectCamera _ppc;
         Rect _bounds;
@@ -70,7 +73,8 @@ namespace SofaSoGood.Unity.View
             cc._camera = cam;
             cc._ppc = ppc;
             cc._bounds = IsoMapper.GridBounds(gridW, gridH);
-            cc._center = cc._bounds.center;
+            // 처음 화면은 맵을 HUD 높이만큼 아래로 내린다 (맨 위 파렛트 개수 라벨이 HUD에 가리지 않게)
+            cc._center = cc._bounds.center + new Vector2(0, StartHudOffsetPx / (float)PlaceholderSprites.PixelsPerUnit);
             cc.ApplyResolution(true);
             cc.ApplyPosition();
             return cc;

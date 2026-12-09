@@ -83,6 +83,13 @@ namespace SofaSoGood.Unity.Bootstrap
             });
             Add(new CaptureScenario
             {
+                Id = "ui_shipping",
+                Setup = DebugScenarios.AddSampleOrders,
+                ViewSetup = boot => boot.Shipping.Open(),
+                ShotSeconds = new[] { 3f },
+            });
+            Add(new CaptureScenario
+            {
                 Id = "data_error",
                 ExpectDataErrors = true,
                 ConfigureData = src => new OverrideDataSource(src)

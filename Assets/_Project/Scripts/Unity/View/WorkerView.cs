@@ -155,7 +155,8 @@ namespace SofaSoGood.Unity.View
             b.Box.transform.localPosition = new Vector3(off.x, off.y + (float)(BodyDiameterPx + CarryBoxRaisePx - CarryBoxH) / PlaceholderSprites.PixelsPerUnit, 0);
         }
 
-        static Color ColorFor(Worker w)
+        /// <summary>직원 상태 색 (출하 담당 초상도 같은 색을 쓴다).</summary>
+        public static Color ColorFor(Worker w)
         {
             switch (w.State)
             {

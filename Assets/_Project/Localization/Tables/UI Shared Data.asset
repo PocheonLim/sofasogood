@@ -187,6 +187,22 @@ MonoBehaviour:
     m_Key: ui.debug.block.pair_wait
     m_Metadata:
       m_Items: []
+  - m_Id: 385363192598528
+    m_Key: ui.shipping.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 385363255513088
+    m_Key: ui.shipping.empty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 385363259707392
+    m_Key: ui.shipping.pick_title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 385363259707393
+    m_Key: ui.common.close
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

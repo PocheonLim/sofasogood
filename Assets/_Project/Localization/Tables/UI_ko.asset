@@ -210,6 +210,22 @@ MonoBehaviour:
     m_Localized: "2\uC778 \uC6B4\uBC18 \uC9DD \uAE30\uB2E4\uB9BC"
     m_Metadata:
       m_Items: []
+  - m_Id: 385363192598528
+    m_Localized: "\uCD9C\uD558"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 385363255513088
+    m_Localized: "\uBE44\uC5B4 \uC788\uC74C"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 385363259707392
+    m_Localized: "\uC7AC\uACE0\xB7\uCD9C\uD558 \uB2F4\uB2F9 \uACE0\uB974\uAE30"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 385363259707393
+    m_Localized: "\uB2EB\uAE30"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []
