@@ -167,6 +167,7 @@ namespace SofaSoGood.Unity.View
         /// <summary>대차 위치: 자리 위, 또는 끄는 직원 뒤 (이동 방향 반대쪽).</summary>
         Vector2 CartPosition(GameState s, Cart c, Pile pile, float a)
         {
+            if (c.HaulerId < 0 && c.Parked) return IsoMapper.GridToWorld(c.ParkPos.X, c.ParkPos.Y); // 교체 중 바닥에 세운 대차
             if (c.HaulerId < 0)
             {
                 var sp = _sim.Spots.Get(c.SpotId);

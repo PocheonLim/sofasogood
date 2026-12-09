@@ -32,6 +32,27 @@ namespace SofaSoGood.Unity.View
             public Transform Root;
             public SpriteRenderer Sprite;
             public SpriteRenderer Box; // 손으로 들고 있는 조립품
+            public SpriteRenderer Face; // 바라보는 쪽 표시 점
+            int _fx = 99, _fy = 99;
+            /// <summary>방향이 바뀌었을 때만 true.</summary>
+            public bool SetFace(int fx, int fy) { if (fx == _fx && fy == _fy) return false; _fx = fx; _fy = fy; return true; }
+        }
+
+        const int FaceDotPx = 3;
+        const float FaceOffsetTiles = 0.22f;
+        static readonly Color FaceColor = new Color32(0x2A, 0x22, 0x1C, 0xFF);
+        readonly Dictionary<int, Sprite> _faceSprites = new Dictionary<int, Sprite>();
+
+        /// <summary>바라보는 방향(fx, fy) 쪽으로 몸 가운데에서 비켜난 점. 피벗을 옮겨 정렬점은 몸과 같게 둔다.</summary>
+        Sprite FaceSprite(int fx, int fy)
+        {
+            int key = (fx + 1) * 3 + (fy + 1);
+            if (_faceSprites.TryGetValue(key, out var sp)) return sp;
+            var off = (IsoMapper.GridToWorld(fx * FaceOffsetTiles, fy * FaceOffsetTiles) - IsoMapper.GridToWorld(0, 0)) * PlaceholderSprites.PixelsPerUnit;
+            float cy = BodyDiameterPx * 0.5f - FaceDotPx * 0.5f + off.y;
+            sp = PlaceholderSprites.WhiteBox(FaceDotPx, FaceDotPx, new Vector2(0.5f - off.x / FaceDotPx, -cy / FaceDotPx));
+            _faceSprites[key] = sp;
+            return sp;
         }
 
         sealed class Floater
@@ -132,6 +153,7 @@ namespace SofaSoGood.Unity.View
                 if (follower) gx += PairSideTiles;
                 b.Root.localPosition = IsoMapper.GridToWorld(gx, gy);
                 b.Sprite.color = ColorFor(w);
+                if (b.SetFace(w.FaceX, w.FaceY)) b.Face.sprite = FaceSprite(w.FaceX, w.FaceY);
                 UpdateCarryBox(b, w);
             }
             UpdateSelection(workers);
@@ -281,7 +303,14 @@ namespace SofaSoGood.Unity.View
             box.enabled = false;
             // 상자는 몸보다 앞에 보이게 같은 정렬점에서 살짝 위로 (Pivot 정렬이라 y가 같으면 순서로)
             box.spriteSortPoint = SpriteSortPoint.Pivot;
-            return new Body { Root = go.transform, Sprite = sr, Box = box, WorkerId = -1 };
+            var face = new GameObject("face").AddComponent<SpriteRenderer>();
+            face.transform.SetParent(go.transform, false);
+            face.transform.localPosition = new Vector3(0, -0.001f, 0); // 몸보다 앞에 그려지게
+            face.sortingOrder = SortOrders.Objects;
+            face.sortingLayerID = sr.sortingLayerID;
+            face.spriteSortPoint = SpriteSortPoint.Pivot;
+            face.color = FaceColor;
+            return new Body { Root = go.transform, Sprite = sr, Box = box, Face = face, WorkerId = -1 };
         }
     }
 }

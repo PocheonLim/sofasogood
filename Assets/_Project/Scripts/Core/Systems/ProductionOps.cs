@@ -58,6 +58,22 @@ namespace SofaSoGood.Core.Systems
             return null;
         }
 
+        /// <summary>
+        /// 완료 대차가 다음 아이템(next, 같은 품목으로 처리될 아이템)을 받을 수 없는 사유. 받을 수 있거나 대차 스테이션이 아니면 null.
+        /// 상태를 바꾸지 않는다 (판단에서도 부른다).
+        /// </summary>
+        public static string OutputBlock(GameState s, SpotTable spots, int index, Item next)
+        {
+            if (spots.StationDrops[index].Count > 0) return null;
+            var outSpot = spots.StationOut[index];
+            if (outSpot == null) return null;
+            var c = s.CartAt(outSpot.Id);
+            if (c == null) return StationBlock.NoOutputCart;
+            if (c.Items.Count > 0 && next != null && c.ProductId != next.ProductId) return StationBlock.OutputClosed;
+            if (c.Closed) return StationBlock.OutputFull;
+            return null;
+        }
+
         /// <summary>대차에 싣는다 (CanLoad 확인 뒤). 한도에 닿으면 닫는다.</summary>
         public static void LoadOnto(GameState s, DataSet data, Cart c, Item it)
         {

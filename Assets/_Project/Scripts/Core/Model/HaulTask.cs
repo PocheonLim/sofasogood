@@ -1,11 +1,12 @@
 using System;
+using SofaSoGood.Core.Data;
 
 namespace SofaSoGood.Core.Model
 {
     /// <summary>운반 일 종류 (M1.5R).</summary>
     public enum HaulKind
     {
-        /// <summary>당겨 오기: 앞 공정 완료 대차를 투입 자리로 (빈 투입 대차가 있으면 교환).</summary>
+        /// <summary>배달: 채운 대차를 다음 공정 투입 자리로 (빈 투입 대차가 있으면 교체 순서, M1R 2.3).</summary>
         Pull,
         /// <summary>자재 싣기: 파렛트 자재를 자재 적재 대차로.</summary>
         LoadMaterial,
@@ -28,10 +29,24 @@ namespace SofaSoGood.Core.Model
         GoToFirst,
         /// <summary>처음 대차에 붙는 중 (cartAttachSeconds).</summary>
         AttachFirst,
-        /// <summary>빈 투입 대차를 끌고 앞 공정 완료 자리로 간다 (교환).</summary>
-        HaulToSource,
-        /// <summary>빈 대차를 두고 찬 대차에 붙는 중 (cartAttachSeconds).</summary>
-        Swap,
+        /// <summary>교체: 찬 대차를 끌고 투입 자리 옆 칸으로 간다.</summary>
+        HaulToPark,
+        /// <summary>교체: 찬 대차를 옆 칸에 세우는 중 (cartAttachSeconds).</summary>
+        Park,
+        /// <summary>교체: 투입 자리의 빈 대차로 걸어간다.</summary>
+        GoToEmpty,
+        /// <summary>교체: 빈 대차에 붙는 중 (cartAttachSeconds).</summary>
+        AttachEmpty,
+        /// <summary>교체: 빈 대차를 반납 자리로 끌고 간다.</summary>
+        HaulEmpty,
+        /// <summary>교체: 세워 둔 찬 대차로 걸어간다.</summary>
+        GoToParked,
+        /// <summary>교체: 세워 둔 찬 대차에 다시 붙는 중 (cartAttachSeconds).</summary>
+        AttachParked,
+        /// <summary>바닥에 내릴 출고 칸 옆으로 대차를 끌고 간다.</summary>
+        HaulToStack,
+        /// <summary>옆 칸을 찾지 못해 찬 대차를 끈 채 기다린다 (판단 주기마다 다시 찾는다).</summary>
+        WaitPark,
         /// <summary>대차를 끌고 목표 자리로 간다.</summary>
         HaulToTarget,
         /// <summary>대차를 놓을 자리가 없어 끈 채 기다린다 (교착 방지 2).</summary>
@@ -74,8 +89,29 @@ namespace SofaSoGood.Core.Model
         /// <summary>옮길 대차가 있는 자리.</summary>
         public string SourceSpot;
 
-        /// <summary>대차를 놓을 자리 (예약).</summary>
+        /// <summary>대차를 놓을 자리 (예약). 바닥 칸에 세우는 반납이면 null (ParkPos).</summary>
         public string TargetSpot;
+
+        /// <summary>교체 때 빈 대차를 가져다 둘 반납 자리 (예약). 정하기 전이면 null.</summary>
+        public string ReturnSpot;
+
+        /// <summary>대차를 세워 둘 바닥 칸 (교체의 찬 대차, 또는 놓을 자리가 없는 빈 대차).</summary>
+        public GridPos ParkPos;
+
+        /// <summary>ParkPos가 유효한지 (예약).</summary>
+        public bool HasPark;
+
+        /// <summary>교체 때 빈 대차를 둘 반납 자리가 없어 세울 바닥 칸 (예약).</summary>
+        public GridPos ReturnPark;
+
+        /// <summary>ReturnPark가 유효한지.</summary>
+        public bool HasReturnPark;
+
+        /// <summary>바닥에 내릴 출고 칸 (Unstack 중).</summary>
+        public string StackSpot;
+
+        /// <summary>바닥에 더 내릴 수 없어 대차째 목표 칸에 두러 가는 중인지.</summary>
+        public bool PlaceOnly;
 
         /// <summary>진행 단계.</summary>
         public HaulPhase Phase;
@@ -94,5 +130,8 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>들고 다니는 일인지 (Carry, PairCarry).</summary>
         public bool IsCarry => Kind == HaulKind.Carry || Kind == HaulKind.PairCarry;
+
+        /// <summary>아직 아무것도 옮기지 않아 놓아도 되는 단계인지 (담당 변경 시).</summary>
+        public bool CanAbandon => Phase == HaulPhase.GoToFirst || Phase == HaulPhase.AttachFirst || Phase == HaulPhase.GoToLoad || Phase == HaulPhase.Loading || Phase == HaulPhase.GoToPick;
     }
 }

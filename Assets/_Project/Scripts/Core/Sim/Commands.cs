@@ -47,12 +47,15 @@ namespace SofaSoGood.Core.Sim
             if (w == null) return;
             if (Assignment != null && Assignment != Model.Worker.ShippingAssignment && WorkerOps.StationIndex(ctx.Factory, Assignment) < 0) return;
             w.Assignment = Assignment;
-            // 대차를 끌기 전이면 운반 일을 놓는다. 끄는 중이면 그 운반은 끝까지 한다 (M1.5R 4장 0번, 단순화).
-            if (w.Task != null && w.Task.Attached < 0 && (!w.Task.IsCarry || w.Task.Phase == Model.HaulPhase.GoToPick))
+            // 아직 아무것도 옮기지 않았으면 운반 일을 놓는다. 옮기기 시작했으면 그 운반은 끝까지 한다 (M1.5R 4장 0번, 단순화).
+            if (w.Task != null && w.Task.CanAbandon)
             {
                 Systems.Logistics.Release(s, w);
                 w.HasTargetSpot = false;
             }
+            // 담당이 바뀌면 채우던 대차는 다른 직원도 배달할 수 있다 (새 담당 일 때문에 대차가 묶이지 않게)
+            foreach (var c in s.Carts) if (c.FilledBy == w.Id) c.FilledBy = -1;
+            w.CommitItem = -1;
             w.DecisionTimer = 0; // 이번 스텝에 바로 다시 판단
         }
     }

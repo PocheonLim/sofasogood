@@ -71,6 +71,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>마지막 정체 경고 사유 (StallReasons). 진행이 다시 생기면 null.</summary>
         public string StallReason;
 
+        /// <summary>포장 운반 알림을 마지막으로 낸 날 (누적 일수). 없으면 큰 음수.</summary>
+        public double LastPackHaulNoticeDay = -1e9;
+
         /// <summary>직원 목록.</summary>
         public List<Worker> Workers = new List<Worker>();
 
@@ -99,6 +102,13 @@ namespace SofaSoGood.Core.Sim
         {
             if (spotId == null) return null;
             for (int i = 0; i < Carts.Count; i++) if (Carts[i].SpotId == spotId) return Carts[i];
+            return null;
+        }
+
+        /// <summary>그 바닥 칸에 세워 둔 대차. 없으면 null.</summary>
+        public Cart CartParkedAt(Data.GridPos p)
+        {
+            for (int i = 0; i < Carts.Count; i++) if (Carts[i].Parked && Carts[i].ParkPos.Equals(p)) return Carts[i];
             return null;
         }
 

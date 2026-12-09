@@ -146,16 +146,55 @@ docs/
 
 | 키 (config.json) | 초기값 | 의미 |
 | --- | --- | --- |
-| `secondsPerDay` | 3.6 | 1배속에서 하루 길이(초) |
+| `secondsPerDay` | 10 | 1배속에서 하루 길이(초). M1.6R: 3.6 → 10 (공정이 보이는 속도에 맞춤) |
 | `daysPerWeek` | 7 | |
 | `weeksPerMonth` | 4 | 한 달 = 28일 |
-| `monthsPerYear` | 12 | 1년 ≈ 1배속 20분 |
+| `monthsPerYear` | 12 | 1년 = 336일 ≈ 1배속 56분 |
 | `simStep` | 0.05 | 고정 스텝(초) |
 | `maxStepsPerFrame` | 64 | 한 프레임 최대 스텝 수 (넘는 시간은 버림) |
 | `speeds` | [0, 1, 2, 4] | 배속 단계. 인덱스로 지정 |
 | `defaultSpeedIndex` | 1 | 새 게임 시작 배속 인덱스 |
 | `debugSpeed` | 16 | 디버그 배속. 인덱스 = `speeds.length` (디버그 빌드·에디터에서만 허용) |
 | `endingYear` | 20 | 20년차 말 엔딩 (M6) |
+
+### 5.1 경제 기준 (M1.6R)
+
+하루가 10초가 되면서 한 달(280초) 생산량이 약 3배가 되었다. 일 단위 값과 단가를 아래 측정과 식으로 다시 맞췄다. 측정은 `LogisticsSoakTests`(출력만 하는 리포트 테스트)로 한다.
+
+**측정 (시작 4명: 가공·엣지·조립·포장, 겸업 켬)**
+- 포화 월 생산량 (`Saturated_MonthlyOutput_Report`): 파렛트 자리를 거래처 품목 비율의 자재로 늘 채운 채 2~3개월째를 잰다. 시드 5개의 평균은 **월 25.3개**(21.5~28.5)이고, 품목 비율은 협탁 23% · 책장 66% · 침대 헤드 12%다. 같은 방식으로 3명은 19.4개, 5명(+출하)은 27.6개.
+- 주문 하나 처리 시간 (`OrderLatency_Report`, 빈 공장 기준이며 자재 트럭 1일은 빠짐):
+
+  | 품목 | 4개 | 8개 | 12개 |
+  | --- | --- | --- | --- |
+  | 협탁 | 9일 | 13일 | 16일 |
+  | 책장 | 10.5일 | 14.5일 | 18.5일 |
+  | 침대 헤드 | 13일 | 20.5일 | 28일 |
+
+**제안 공급** = 월 제안 수 × 평균 수량 = (28 / `meanDaysBetweenOffers`) × 평균 qty
+- 목표: 포화 생산량의 1.2~1.5배 (30~38개/월). 골라 받는 재미를 위해서다.
+- 평균 qty = (client_a [4,10] 평균 7 + client_b [3,8] 평균 5.5) / 2 = 6.25.
+- `meanDaysBetweenOffers` 5.5 → 월 5.1건 × 6.25 = **월 약 32개 (1.26배)**.
+- `offerExpireDays` 4 = 1배속 40초로, 읽고 고를 시간이다. 이 간격에서 열린 제안은 평균 1건 남짓이라 `maxOpenOffers` 4에 거의 닿지 않는다.
+
+**납기** ("적당히 서두르면 맞출 수 있는" 정도)
+- 기준: 납기 ≥ 자재 트럭 1일 + 빈 공장 처리 시간(최대 수량) + 앞 주문 대기 몇 일.
+- client_a(협탁·책장, 최대 10개): 처리 약 15~16일 → `leadDays` [18, 26].
+- client_b(책장·침대 헤드, 최대 8개; 침대 8개 ≈ 20.5일): `leadDays` [22, 32].
+- 그래서 한 번에 2~3건을 동시에 받으면 순서를 정해 서둘러야 하고, 그 이상 받으면 늦는다.
+
+**단가** = 월 지출 × 목표 배율 / (포화 생산량 × 평균 feeMultiplier)
+- 월 지출 = 월급 4명 + 임대료. 월급 1명 = `salaryBase` 200 + 능력치 합 평균 160 × 2 = 520이므로, 520 × 4 + 600 = **2,680**.
+- 목표 매출 = 2,680 × 1.15~1.25 = 3,080~3,350 (중앙 3,220).
+- 평균 단가 = 3,220 / (25.3 × 1.05) ≈ **121**. 1.05는 client_b(×1.1)의 비중을 반영한 평균 배율이다.
+- 품목 사이의 비율(이전 단가의 비율, 작업 시간에 비례)을 유지해 범위를 정했다: 협탁 [85,105] · 책장 [110,130] · 침대 헤드 [170,210].
+- 검산: 0.23×95 + 0.66×120 + 0.12×190 ≈ 123 → 123 × 1.05 × 25.3 ≈ **3,260 = 지출의 1.22배**.
+- M1.5R.8의 "+60"은 이 계산으로 대체했다.
+
+**고장·트럭** (한 달 = 28일은 그대로이므로 일 단위 확률은 월 빈도로 본다)
+- `dailyChancePerMachine` 0.01: 기계 2대(가공·엣지) × 28일 × 0.01 ≈ 월 0.56회.
+- 수리는 `techArrivalDays` 0.5 + `repairDays` 1.0 = 1.5일(15초)로, 약 1~2개 분량이 밀린다. `repairCost` 300 ≈ 월 매출의 9%.
+- 트럭 `pickupWaitDays` 1.0(10초)은 12개 상차 7.2초를 담을 수 있어 그대로 두었다. `materialTruckDelayDays` 1과 `retryTruckEveryDays` 1도 그대로다.
 
 모든 작업 시간(`baseTime`)은 **1배속 기준 초**다. 날짜는 `Calendar { year, month, week, day }`와 누적 일수 `totalDays`(실수)로 관리한다. HUD 표기: `1년차 3월 2주`.
 
@@ -167,7 +206,7 @@ docs/
 
 ```json
 {
-  "secondsPerDay": 3.6, "daysPerWeek": 7, "weeksPerMonth": 4, "monthsPerYear": 12,
+  "secondsPerDay": 10, "daysPerWeek": 7, "weeksPerMonth": 4, "monthsPerYear": 12,
   "simStep": 0.05, "maxStepsPerFrame": 64,
   "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16,
   "endingYear": 20,
@@ -176,9 +215,12 @@ docs/
   "rentPerMonth": { "tier1": 600 },
   "bankruptcyMonths": 3,
   "currencySymbolKey": "ui.currency.symbol",
+  "noticeSeconds": 6,
   "rngSeed": 0
 }
 ```
+
+`noticeSeconds`: HUD 알림 토스트(`Notice` 이벤트)가 떠 있는 실제 초 (M1.6R).
 
 `rngSeed` 0이면 새 게임마다 무작위 시드를 만들어 GameState에 저장한다.
 `startAssignments`는 시작 직원의 담당(스테이션 ID 또는 `"warehouse"`)이다. 개수가 `startWorkers`보다 적으면 나머지는 담당 없음. 시작 직원은 담당 자리에 서서 시작한다.
@@ -202,42 +244,43 @@ docs/
 [
   {
     "id": "nightstand", "nameKey": "product.nightstand.name", "size": "small",
-    "palletCap": 20, "cartCap": { "raw": 12, "cut": 12, "edged": 12, "packed": 12 }, "floorStackCap": 16,
+    "palletCap": 20, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 6 }, "floorStackCap": 16,
     "route": [
       { "process": "cut",      "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 3.0, "requiredWorkers": 1 },
       { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "pack",     "baseTime": 2.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [160, 190]
+    "subcontractFee": [85, 105]
   },
   {
     "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
-    "palletCap": 20, "cartCap": { "raw": 10, "cut": 10, "edged": 10, "packed": 10 }, "floorStackCap": 12,
+    "palletCap": 20, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 5 }, "floorStackCap": 12,
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "pack",     "baseTime": 2.5, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [200, 240]
+    "subcontractFee": [110, 130]
   },
   {
     "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
-    "palletCap": 10, "cartCap": { "raw": 6, "cut": 6, "edged": 6, "packed": 8 }, "floorStackCap": 10,
+    "palletCap": 10, "cartCap": { "raw": 2, "cut": 2, "edged": 2, "packed": 3 }, "floorStackCap": 10,
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 6.0, "requiredWorkers": 2 },
       { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
       { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [320, 380]
+    "subcontractFee": [170, 210]
   }
 ]
 ```
 
 - `palletCap`: 자재 파렛트 하나에 실리는 수. `cartCap[stage]`: 대차 하나의 적재 한도 (`raw`와 대차로 내보내는 공정의 `doneStage`마다 필요, 검증함). `floorStackCap`: 출고 영역 바닥 더미 하나의 한도 (M1.5R.6).
 - 대차에는 **한 품목만** 싣는다 (7.1).
+- M1.6R: 대차를 작게(협탁·책장 4, 침대 헤드 2, 포장품은 조금 크게) 해서 공정 사이로 물건이 자주 흐르게 했다. "앞 공정이 쉬면 덜 찬 대차도 가져온다" 규칙은 그대로다.
 
 ### factories.json (M1.5R)
 
@@ -292,13 +335,16 @@ docs/
   "walkSpeedBase": 1.6, "walkSpeedPerStamina": 1.2,
   "skillFactorMin": 0.6, "skillFactorRange": 0.8,
   "helpThreshold": 3, "returnThreshold": 2, "decisionInterval": 0.5,
+  "firstMonthStaminaMin": 60,
   "namePoolKey": "names"
 }
 ```
 
+- `firstMonthStaminaMin`: 첫 달 지원자 중 1명은 stamina가 이 값 이상이다 (출하 담당 후보, M1.6R).
+
 - `decisionInterval`: 직원 판단 주기(초). 7.3의 "0.5초마다"를 데이터로 뺐다.
 
-- 초기 경제 감각: 능력치 평균 40인 직원 3명의 월급 합 약 1,560 + 임대료 600 = 월 2,160 지출. 이 인원으로 한 달 약 20~25개를 만들면 하청 수입 약 3,000으로 소폭 흑자가 나는 것이 목표다. 디버그 오버레이로 확인하며 조정한다.
+- 초기 경제 감각 (M1.6R, 5.1): 직원 4명 월급 합 약 2,080 + 임대료 600 = 월 2,680 지출. 일감을 채운 4명이 한 달 약 25개를 만들면 하청 수입 약 3,260(지출의 1.22배)으로 소폭 흑자.
 - 능력치 4개(`craft` 손재주, `stamina` 체력, `sense` 감각, `sales` 영업)는 모두 0–100. M1에서는 `craft`와 `stamina`만 효과가 있다.
 - 월급 = `salaryBase + (craft + stamina + sense + sales) * salaryPerStatPoint`.
 - 이름은 `Data/names_{locale}.json`의 배열에서 뽑는다 (M1은 `names_ko.json`).
@@ -307,22 +353,22 @@ docs/
 
 ```json
 [
-  { "id": "client_a", "nameKey": "client.a.name", "products": { "nightstand": 3, "bookshelf": 2 }, "qty": [5, 12], "leadDays": [10, 16], "feeMultiplier": 1.0 },
-  { "id": "client_b", "nameKey": "client.b.name", "products": { "bookshelf": 2, "bed_headboard": 1 }, "qty": [4, 8], "leadDays": [12, 20], "feeMultiplier": 1.1 }
+  { "id": "client_a", "nameKey": "client.a.name", "products": { "nightstand": 3, "bookshelf": 2 }, "qty": [4, 10], "leadDays": [18, 26], "feeMultiplier": 1.0 },
+  { "id": "client_b", "nameKey": "client.b.name", "products": { "bookshelf": 2, "bed_headboard": 1 }, "qty": [3, 8], "leadDays": [22, 32], "feeMultiplier": 1.1 }
 ]
 ```
 
 ### offers.json
 
 ```json
-{ "meanDaysBetweenOffers": 5, "offerExpireDays": 3, "maxOpenOffers": 4, "materialTruckDelayDays": 1 }
+{ "meanDaysBetweenOffers": 5.5, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1 }
 ```
 
 ### events.json
 
 ```json
 {
-  "breakdown": { "dailyChancePerMachine": 0.015, "repairCost": 300, "techArrivalDays": 0.5, "repairDays": 0.5 },
+  "breakdown": { "dailyChancePerMachine": 0.01, "repairCost": 300, "techArrivalDays": 0.5, "repairDays": 1.0 },
   "late": { "penaltyPerDay": 0.05, "maxPenalty": 0.5, "retryTruckEveryDays": 1 },
   "truck": { "pickupWaitDays": 1.0, "loadSecondsPerUnit": 0.6, "unloadSecondsPerUnit": 0.4 }
 }
@@ -344,10 +390,15 @@ docs/
     "carrySpeedMultiplier": { "small": 0.9, "large": 0.6 },
     "pairCarrySpeedMultiplier": 0.6,
     "pairWaitTimeout": 5.0,
-    "stallWarnSeconds": 30.0
+    "stallWarnSeconds": 30.0,
+    "packHaulAlertRatio": 0.4,
+    "packHaulAlertDays": 7,
+    "packHaulAlertCooldownDays": 30
   }
 }
 ```
+
+- `packHaulAlert*` (M1.6R): 포장 담당의 하루 운반 시간 비율이 `packHaulAlertRatio` 이상인 날이 `packHaulAlertDays`일 이어지면 알림 `notice.pack_haul_high`를 띄운다. 다음 알림은 `packHaulAlertCooldownDays`일 뒤부터.
 
 - `handoffSeconds`(자동 넘기기)는 M1.5R에서 없앴다. 물류 계수의 뜻은 `docs/specs/M1R-logistics.md` 3.1.
 
@@ -391,6 +442,17 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 ### 7.3 직원 판단 (`WorkerSystem`, M1.5R)
 
 상세: `docs/specs/M1R-logistics.md` 4장. 직원 상태: `Idle`, `Walking`, `Working`, `Hauling`(대차를 끄는 중), `Handling`(붙이기·교환·싣기 중), `Unloading`·`Loading`(M1.6). 판단은 `decisionInterval`(0.5초)마다.
+
+**M1.6R 규칙 (아래 목록보다 먼저)**
+- **하던 아이템은 끝낸다**: 처리 중인 아이템에 손을 댄 직원(돕는 직원 포함)은 그 아이템이 끝날 때까지 자리를 떠나지 않는다 (`Worker.CommitItem`).
+- **일감 있는 담당은 자리를 지킨다**: 담당 공정에 일감(투입 대차의 아이템 또는 처리 중 아이템)이 있으면 운반·겸업을 하지 않는다. 단, 직접 채운 대차의 배달(아래)은 한다.
+- **채운 사람이 배달한다**: 대차를 채운 직원(완료 대차는 그 대차에 마지막으로 내려놓은 작업자, 자재는 실은 직원; `Cart.FilledBy`)만 그 대차를 다음 투입 자리로 가져간다. 담당이 바뀌면 자기가 채운 대차의 FilledBy를 풀어 누구나 가져갈 수 있게 한다. 예외: 완성품 대차의 출고 이동은 출하 담당이 있으면 출하 담당이 한다.
+- **교체 순서** (투입 자리에 빈 대차가 있을 때): 찬 대차를 투입 자리 옆 칸에 세움 → 빈 대차를 반납 자리로 치움 → 찬 대차를 투입 자리에 놓음 → 자기 담당이면 바로 작업.
+  - 세울 칸: 투입 자리 4방향 이웃 → 대각선 → 가장 가까운 빈 바닥 칸. 빈 칸이 하나도 없으면 찬 대차를 끈 채 기다린다(`WaitPark`, 정체 사유 `no_free_spot`).
+  - 빈 대차 반납 자리: 대차가 필요한 완료 자리 → 찬 대차를 가져온 자리 → 가까운 빈 완료 자리. 다른 교체 운반이 곧 빈 대차를 가져올 자리는 일반 반납 일이 노리지 않는다 (`AwaitingSwapReturn`). 반납 자리가 없으면 투입 자리 근처 바닥에 세운다 (세운 빈 대차는 나중에 반납 일이 가져간다).
+- **상호작용은 이웃 칸에서**: 대차 붙이기·싣기·바닥에 내리기·포장할 물건 집기는 대상 칸에 들어가지 않고 이웃한 빈 칸에 서서 한다. 직원은 대상 쪽을 바라본다 (`Worker.FaceX/FaceY`, 화면은 몸의 작은 점).
+- **겸업 우선순위**: 도울 곳은 공정 순서(가공 → 엣지 → 조립 → 포장)가 앞선 곳이 먼저, 같은 순위면 일감 수가 많은 곳.
+- **출하 담당 권유 알림**: balance.json `packHaulAlert*` 참고. HUD 아래쪽 토스트로 `noticeSeconds` 동안 표시한다.
 
 우선순위:
 0. **하던 운반 끝내기**: 운반 일(`Worker.Task`)을 잡고 있으면 끝날 때까지 다시 판단하지 않는다. 담당이 바뀌면 대차를 끌기 전인 일만 놓는다 (끄는 중이면 끝까지 옮긴다).
@@ -456,7 +518,8 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - 매월 초 지원자 `candidatesPerMonth`명 생성 (능력치 `statMin`~`statMax`, 이름은 이름 풀에서).
 - 고용 시 즉시 합류. 직원 수가 `workerCap`이면 고용 불가.
 - 해고 시 퇴직금 = 월급 × `severanceMonths`.
-- 새 게임 시작 시 `startWorkers`명을 무작위로 만들어 가공·엣지·조립·포장에 1명씩 배치한다 (M1.5R.8: 3명이면 운반 시간 비율이 목표 20~25%를 넘어 4명으로. 늘어난 월급은 `subcontractFee`를 품목마다 +60 올려 맞춤).
+- 새 게임 시작 시 `startWorkers`명을 무작위로 만들어 가공·엣지·조립·포장에 1명씩 배치한다 (M1.5R.8: 4명. 출하 담당은 시작 배치에 넣지 않는다. 단가는 5.1의 계산으로 맞춘다).
+- 첫 달 지원자 중 1명은 stamina ≥ `firstMonthStaminaMin` (`WorkerOps.CreateCandidates`, 고용 화면은 M1.9).
 
 ### 7.9 세이브
 

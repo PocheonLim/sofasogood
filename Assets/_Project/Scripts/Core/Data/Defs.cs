@@ -27,6 +27,8 @@ namespace SofaSoGood.Core.Data
         public Dictionary<string, int> RentPerMonth;
         public int BankruptcyMonths;
         public string CurrencySymbolKey;
+        /// <summary>HUD 알림 토스트가 떠 있는 시간(실제 초).</summary>
+        public double NoticeSeconds;
         public ulong RngSeed;
     }
 
@@ -174,6 +176,9 @@ namespace SofaSoGood.Core.Data
         /// <summary>직원 판단 주기(초).</summary>
         public double DecisionInterval;
         public string NamePoolKey;
+
+        /// <summary>첫 달 지원자 중 한 명에게 보장하는 최소 체력 (M1.6R).</summary>
+        public int FirstMonthStaminaMin;
     }
 
     /// <summary>clients.json의 거래처 하나.</summary>
@@ -279,5 +284,14 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>이 시간(게임 초) 동안 진행이 없으면 정체 경고.</summary>
         public double StallWarnSeconds;
+
+        /// <summary>포장 담당 운반 알림: 하루 운반 비율 기준 (0~1).</summary>
+        public double PackHaulAlertRatio;
+
+        /// <summary>포장 담당 운반 알림: 기준 이상인 날이 이만큼 이어지면 알림.</summary>
+        public int PackHaulAlertDays;
+
+        /// <summary>포장 담당 운반 알림 쿨다운(일).</summary>
+        public double PackHaulAlertCooldownDays;
     }
 }

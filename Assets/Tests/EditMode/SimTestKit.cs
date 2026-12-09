@@ -141,10 +141,18 @@ namespace SofaSoGood.Tests
             var sb = new System.Text.StringBuilder();
             sb.AppendLine($"t={s.SimTime:F1} since={s.SinceProgress:F1}");
             foreach (var st in s.Stations) sb.AppendLine($"  {st.Id} cur={st.Current} p={st.Progress:F2} blk={st.Blocked}");
-            foreach (var c in s.Carts) sb.AppendLine($"  cart{c.Id} @{c.SpotId ?? "w" + c.HaulerId} n={c.Items.Count} {c.ProductId} closed={c.Closed} res={c.ReservedBy}");
+            foreach (var c in s.Carts) sb.AppendLine($"  cart{c.Id} @{c.SpotId ?? (c.Parked ? "park" + c.ParkPos : "w" + c.HaulerId)} n={c.Items.Count} {c.ProductId} closed={c.Closed} res={c.ReservedBy} by={c.FilledBy}");
             foreach (var w in s.Workers) sb.AppendLine($"  w{w.Id} {w.Assignment} {w.State} ({w.X:F1},{w.Y:F1}) st={w.TargetStation} task={(w.Task == null ? "-" : w.Task.Kind + "/" + w.Task.Phase + " " + w.Task.SourceSpot + "->" + w.Task.TargetSpot)}");
             foreach (var d in s.DropSlots) sb.AppendLine($"  {d.SpotId}={d.ItemId}");
             return sb.ToString();
+        }
+
+        /// <summary>바닥 칸에 빈 대차를 세워 둔다 (옆 칸 막기 테스트용).</summary>
+        public static Cart ParkDummy(Simulation sim, GridPos p)
+        {
+            var c = new Cart { Id = NextCartId(sim.State), Parked = true, ParkPos = p };
+            sim.State.Carts.Add(c);
+            return c;
         }
 
         /// <summary>새 대차 ID.</summary>

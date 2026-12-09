@@ -1,5 +1,5 @@
 {
-  "breakdown": { "dailyChancePerMachine": 0.015, "repairCost": 300, "techArrivalDays": 0.5, "repairDays": 0.5 },
+  "breakdown": { "dailyChancePerMachine": 0.01, "repairCost": 300, "techArrivalDays": 0.5, "repairDays": 1.0 },
   "late": { "penaltyPerDay": 0.05, "maxPenalty": 0.5, "retryTruckEveryDays": 1 },
   "truck": { "pickupWaitDays": 1.0, "loadSecondsPerUnit": 0.6, "unloadSecondsPerUnit": 0.4 }
 }

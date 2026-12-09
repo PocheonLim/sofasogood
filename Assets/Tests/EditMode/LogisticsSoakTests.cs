@@ -9,7 +9,7 @@ using SofaSoGood.Core.Systems;
 namespace SofaSoGood.Tests
 {
     /// <summary>
-    /// 물류 장시간 테스트 (M1.5R.8): 시작 직원 + 조립 1명, 디버그 주문을 주마다 넣고 2개월.
+    /// 물류 장시간 테스트 (M1.5R.8, M1.6R): 시작 직원 4명(+ 선택: 출하 담당), 디버그 주문을 주마다 넣고 2개월.
     /// 트럭(M1.6) 대신 하루 한 번 출고 영역의 완성품을 실어 간 것으로 친다 (진짜 막힘은 이 테스트의 대상이 아니다).
     /// </summary>
     public class LogisticsSoakTests
@@ -32,16 +32,20 @@ namespace SofaSoGood.Tests
             public List<string> StallReasons = new List<string>();
         }
 
-        Result Soak(ulong seed, double months, bool extraAssembler = true, double drainMonths = 0)
+        /// <summary>직원 한 명을 더한다 (시드 난수로 능력치).</summary>
+        static void AddWorker(Simulation sim, DataSet data, string assignment)
+        {
+            var s = sim.State;
+            var rng = new Rng(s.Rng);
+            s.Workers.Add(WorkerOps.CreateRandom(s, data, rng, assignment, WorkerOps.HomeSpot(sim.Factory, assignment)));
+            s.Rng = rng.State;
+        }
+
+        Result Soak(ulong seed, double months, bool shipper = false, double drainMonths = 0)
         {
             var s = Simulation.NewGame(_data, seed);
             var sim = new Simulation(_data, s) { AllowDebug = true };
-            if (extraAssembler)
-            {
-                var rng = new Rng(s.Rng);
-                s.Workers.Add(WorkerOps.CreateRandom(s, _data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
-                s.Rng = rng.State;
-            }
+            if (shipper) AddWorker(sim, _data, Worker.ShippingAssignment);
             var cfg = _data.Config;
             double dayLen = cfg.SecondsPerDay;
             int stepsPerDay = (int)System.Math.Round(dayLen / cfg.SimStep);
@@ -130,18 +134,114 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(r.Created, r.Shipped, "주문을 멈추면 남은 것이 모두 출하된다 (가짜 교착 없음)\n" + SimTestKit.Dump(r.Sim));
         }
 
-        /// <summary>운반 시간 비율 측정 (판단용 출력, 단언 없음): 시작 직원만 / + 조립 1명, 2개월 주문 구간만. 결과는 PROGRESS 기록 참조.</summary>
+        /// <summary>운반 시간 비율 측정 (판단용 출력, 단언 없음): 시작 4명 / + 출하 담당, 2개월 주문 구간만. 결과는 PROGRESS 기록 참조.</summary>
         [Test]
         public void HaulRatio_Report()
         {
-            foreach (bool extra in new[] { false, true })
+            foreach (bool ship in new[] { false, true })
                 foreach (ulong seed in new ulong[] { 11, 12, 13 })
                 {
-                    var r = Soak(seed, 2, extra);
-                    TestContext.WriteLine($"[haul] {(extra ? "시작+1" : "시작")} {r.Sim.State.Workers.Count}명 seed {seed}: 운반 {r.HaulRatio:P1}, 출하 {r.Shipped}/{r.Created}, 정체 {r.Stalls}, 직원별 " +
+                    var r = Soak(seed, 2, ship);
+                    TestContext.WriteLine($"[haul] {(ship ? "시작+출하" : "시작")} {r.Sim.State.Workers.Count}명 seed {seed}: 운반 {r.HaulRatio:P1}, 출하 {r.Shipped}/{r.Created}, 정체 {r.Stalls}, 직원별 " +
                         string.Join(", ", r.Sim.State.Workers.Select(w => $"{w.Assignment} {w.HaulSeconds / w.TotalSeconds:P0}")));
                 }
             Assert.Pass();
+        }
+
+        /// <summary>
+        /// 일감을 채운 생산량 측정 (M1.6R 경제 기준, 출력만): 시작 4명, 파렛트 자리가 비면 거래처 품목 비율대로 자재를 바로 채운다.
+        /// 첫 달은 버리고(공장이 차는 구간) 2~3개월째 출하 수와 운반 비율을 잰다.
+        /// </summary>
+        [Test]
+        public void Saturated_MonthlyOutput_Report()
+        {
+            foreach (int crew in new[] { 3, 4, 5 })
+                foreach (ulong seed in new ulong[] { 31, 32, 33, 34, 35 })
+                {
+                    var r = Saturated(seed, crew);
+                    bool ship = crew == 5;
+                    TestContext.WriteLine($"[sat] {r.Workers}명 seed {seed}: 월 {r.PerMonth:F1}개 (협탁 {r.ByProduct["nightstand"] / 2.0:F1}, 책장 {r.ByProduct["bookshelf"] / 2.0:F1}, 침대 {r.ByProduct["bed_headboard"] / 2.0:F1}), 작업량 {r.WorkSecondsPerMonth:F0}초/월, 운반 {r.HaulRatio:P1}, 직원별 {r.PerWorker}");
+                }
+            Assert.Pass();
+        }
+
+        sealed class SatResult
+        {
+            public int Workers;
+            public double PerMonth;
+            public double WorkSecondsPerMonth;
+            public double HaulRatio;
+            public string PerWorker;
+            public Dictionary<string, int> ByProduct = new Dictionary<string, int> { { "nightstand", 0 }, { "bookshelf", 0 }, { "bed_headboard", 0 } };
+        }
+
+        SatResult Saturated(ulong seed, int crew)
+        {
+            var s = Simulation.NewGame(_data, seed);
+            var sim = new Simulation(_data, s) { AllowDebug = true };
+            if (crew == 3) s.Workers.RemoveAll(w => w.Assignment == "st_asm");
+            if (crew == 5) AddWorker(sim, _data, Worker.ShippingAssignment);
+            var cfg = _data.Config;
+            int stepsPerDay = (int)System.Math.Round(cfg.SecondsPerDay / cfg.SimStep);
+            int monthDays = cfg.WeeksPerMonth * cfg.DaysPerWeek;
+            // 거래처가 번갈아 주문한다고 보고 품목 비율 = 거래처별 비율의 평균, 수량 = 거래처 qty 중간값
+            var rng = new Rng(Rng.CreateState(seed * 7919 + 1));
+            int order = 0;
+            var r = new SatResult { Workers = s.Workers.Count };
+            double haul0 = 0, total0 = 0;
+            var haulW0 = new double[s.Workers.Count];
+            var totalW0 = new double[s.Workers.Count];
+            for (int day = 0; day < monthDays * 3; day++)
+            {
+                if (day == monthDays)
+                {
+                    haul0 = s.Workers.Sum(w => w.HaulSeconds);
+                    total0 = s.Workers.Sum(w => w.TotalSeconds);
+                    for (int i = 0; i < s.Workers.Count; i++) { haulW0[i] = s.Workers[i].HaulSeconds; totalW0[i] = s.Workers[i].TotalSeconds; }
+                }
+                while (s.Pallets.Count < sim.Spots.Pallets.Count)
+                {
+                    var client = _data.Clients[order % _data.Clients.Count];
+                    string product = PickWeighted(client.Products, rng);
+                    int qty = (client.Qty.Min + client.Qty.Max) / 2;
+                    sim.Enqueue(new DebugAddMaterialCommand(product, qty, s.TotalDays + 30, -(order + 1)));
+                    sim.ApplyCommands();
+                    order++;
+                }
+                for (int k = 0; k < stepsPerDay; k++) sim.Step(cfg.SimStep);
+                var shipped = new List<Item>();
+                foreach (var f in s.FloorStacks) foreach (int id in f.Items) shipped.Add(s.Item(id));
+                foreach (var sp in sim.Spots.Outbound)
+                {
+                    var c = s.CartAt(sp.Id);
+                    if (c != null && c.ReservedBy < 0) foreach (int id in c.Items) shipped.Add(s.Item(id));
+                }
+                TruckPickup(sim);
+                if (day >= monthDays)
+                    foreach (var it in shipped)
+                    {
+                        r.ByProduct[it.ProductId]++;
+                        foreach (var step in _data.Product(it.ProductId).Route) r.WorkSecondsPerMonth += step.BaseTime * step.RequiredWorkers;
+                    }
+            }
+            r.PerMonth = r.ByProduct.Values.Sum() / 2.0;
+            r.WorkSecondsPerMonth /= 2.0;
+            r.HaulRatio = (s.Workers.Sum(w => w.HaulSeconds) - haul0) / (s.Workers.Sum(w => w.TotalSeconds) - total0);
+            r.PerWorker = string.Join(", ", s.Workers.Select((w, i) => $"{w.Assignment} {(w.HaulSeconds - haulW0[i]) / (w.TotalSeconds - totalW0[i]):P0}"));
+            if (r.PerMonth < 5) TestContext.WriteLine("[sat-dump]\n" + SimTestKit.Dump(sim) + string.Join(" ", s.Pallets.Select(p => p.SpotId + ":" + p.ProductId + "x" + p.Items.Count)) + $" stall={s.StallWarned} {s.StallReason} since={s.SinceProgress:F0}");
+            return r;
+        }
+
+        static string PickWeighted(Dictionary<string, int> weights, Rng rng)
+        {
+            int total = weights.Values.Sum();
+            int roll = rng.Range(1, total);
+            foreach (var kv in weights.OrderBy(k => k.Key, System.StringComparer.Ordinal))
+            {
+                roll -= kv.Value;
+                if (roll <= 0) return kv.Key;
+            }
+            return weights.Keys.First();
         }
 
         /// <summary>
@@ -157,19 +257,43 @@ namespace SofaSoGood.Tests
                     var st = Simulation.NewGame(_data, seed);
                     var sim = new Simulation(_data, st) { AllowDebug = true };
                     if (crew == 3) st.Workers.RemoveAll(w => w.Assignment == "st_asm");
-                    if (crew == 5)
-                    {
-                        var rng = new Rng(st.Rng);
-                        var home = sim.Factory.Outbound.WorkSpots[0];
-                        st.Workers.Add(WorkerOps.CreateRandom(st, _data, rng, Worker.ShippingAssignment, home));
-                        st.Rng = rng.State;
-                    }
+                    if (crew == 5) AddWorker(sim, _data, Worker.ShippingAssignment);
                     sim.Enqueue(new DebugAddMaterialCommand("nightstand", 10, 10));
                     int steps = SimTestKit.RunUntil(sim, () => st.FloorStacks.Sum(f => f.Items.Count) == 10, (int)(900 / _data.Config.SimStep));
                     double haul = st.Workers.Sum(w => w.HaulSeconds) / st.Workers.Sum(w => w.TotalSeconds);
                     TestContext.WriteLine($"[flow] {crew}명 seed {seed}: 협탁 10개 {steps * _data.Config.SimStep:F1}초, 운반 {haul:P1}");
                 }
             Assert.Pass();
+        }
+
+        /// <summary>
+        /// 주문 하나 처리 시간 측정 (M1.6R 납기 기준, 출력만): 시작 4명, 빈 공장에 자재 q개를 넣고 모두 출고 바닥에 내릴 때까지 (일 단위).
+        /// </summary>
+        [Test]
+        public void OrderLatency_Report()
+        {
+            foreach (var product in Products)
+                foreach (int q in new[] { 4, 8, 12 })
+                {
+                    var days = new List<double>();
+                    foreach (ulong seed in new ulong[] { 1, 2, 3 })
+                    {
+                        var st = Simulation.NewGame(_data, seed);
+                        var sim = new Simulation(_data, st) { AllowDebug = true };
+                        sim.Enqueue(new DebugAddMaterialCommand(product, q, 30));
+                        int steps = SimTestKit.RunUntil(sim, () => st.Items.Count == q && st.FloorStacks.Sum(f => f.Items.Count) + OnOutboundCarts(sim) == q, (int)(3000 / _data.Config.SimStep));
+                        days.Add(steps < 0 ? double.NaN : st.TotalDays);
+                    }
+                    TestContext.WriteLine($"[lat] {product} {q}개: {string.Join(" / ", days.Select(d => d.ToString("F1")))}일");
+                }
+            Assert.Pass();
+        }
+
+        static int OnOutboundCarts(Simulation sim)
+        {
+            int n = 0;
+            foreach (var sp in sim.Spots.Outbound) { var c = sim.State.CartAt(sp.Id); if (c != null && c.HaulerId < 0) n += c.Items.Count; }
+            return n;
         }
 
         [Test]

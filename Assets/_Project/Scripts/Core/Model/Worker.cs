@@ -97,6 +97,24 @@ namespace SofaSoGood.Core.Model
         /// <summary>누적 시간(초).</summary>
         public double TotalSeconds;
 
+        /// <summary>오늘 운반 일을 잡고 있던 시간(초). 하루가 시작될 때 0 (포장 운반 알림).</summary>
+        public double DayHaulSeconds;
+
+        /// <summary>오늘 지난 시간(초).</summary>
+        public double DaySeconds;
+
+        /// <summary>운반 비율이 알림 기준 이상인 날이 이어진 수.</summary>
+        public int HighHaulDays;
+
+        /// <summary>바라보는 방향 x (-1, 0, 1). 상호작용 때는 대상 쪽.</summary>
+        public int FaceX = 1;
+
+        /// <summary>바라보는 방향 y (-1, 0, 1).</summary>
+        public int FaceY;
+
+        /// <summary>끝내기로 한 처리 중 아이템 (그 아이템이 끝날 때까지 자리를 떠나지 않는다). 없으면 -1.</summary>
+        public int CommitItem = -1;
+
         /// <summary>지금 서 있는 칸 (반올림).</summary>
         public GridPos Tile => new GridPos((int)Math.Round(X), (int)Math.Round(Y));
 

@@ -32,6 +32,29 @@ namespace SofaSoGood.Core.Systems
             return w;
         }
 
+        /// <summary>
+        /// 이번 달 지원자 candidatesPerMonth명을 만든다 (ID는 고용할 때 매긴다: -1). 첫 달이면 그중 한 명은
+        /// 체력을 firstMonthStaminaMin 이상으로 보장한다 (출하 담당 후보, M1.6R). 고용 흐름은 M1.9.
+        /// </summary>
+        public static System.Collections.Generic.List<Worker> CreateCandidates(GameState s, DataSet data, Rng rng, bool firstMonth)
+        {
+            var d = data.Workers;
+            var list = new System.Collections.Generic.List<Worker>();
+            int n = d.CandidatesPerMonth;
+            int lucky = firstMonth && n > 0 ? rng.Range(0, n - 1) : -1;
+            int nextId = s.NextWorkerId;
+            for (int i = 0; i < n; i++)
+            {
+                var w = CreateRandom(s, data, rng, null, default);
+                w.Id = -1;
+                if (i == lucky && w.Stamina < d.FirstMonthStaminaMin)
+                    w.Stamina = rng.Range(d.FirstMonthStaminaMin, System.Math.Max(d.FirstMonthStaminaMin, d.StatMax));
+                list.Add(w);
+            }
+            s.NextWorkerId = nextId;
+            return list;
+        }
+
         /// <summary>지금 직원들과 겹치지 않는 이름을 고른다. 풀이 다 쓰였으면 겹쳐도 된다.</summary>
         static string PickName(GameState s, DataSet data, Rng rng)
         {

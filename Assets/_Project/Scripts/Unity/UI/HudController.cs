@@ -25,6 +25,8 @@ namespace SofaSoGood.Unity.UI
         long _shownCash = long.MinValue;
         int _shownSpeed = -1;
         string _shownCompany;
+        readonly Label _notice;
+        float _noticeLeft;
 
         /// <summary>HUD 루트 요소.</summary>
         public VisualElement Root { get; }
@@ -57,6 +59,21 @@ namespace SofaSoGood.Unity.UI
             zout.text = Loc.Get("ui.hud.zoom.out");
             zin.clicked += () => _camera?.SetZoom(0);
             zout.clicked += () => _camera?.SetZoom(1);
+
+            // 알림 토스트 (Notice 이벤트): 화면 아래 가운데, noticeSeconds 뒤 사라진다
+            _notice = new Label { name = "notice", pickingMode = PickingMode.Ignore };
+            _notice.style.position = Position.Absolute;
+            _notice.style.bottom = 24; _notice.style.left = 0; _notice.style.right = 0;
+            _notice.style.marginLeft = new StyleLength(StyleKeyword.Auto); _notice.style.marginRight = new StyleLength(StyleKeyword.Auto);
+            _notice.style.maxWidth = 640;
+            _notice.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _notice.style.whiteSpace = WhiteSpace.Normal;
+            _notice.style.paddingLeft = 12; _notice.style.paddingRight = 12; _notice.style.paddingTop = 6; _notice.style.paddingBottom = 6;
+            _notice.style.backgroundColor = new Color(0.12f, 0.1f, 0.08f, 0.85f);
+            _notice.style.color = new Color(1f, 0.96f, 0.86f);
+            _notice.style.fontSize = 16;
+            _notice.style.display = DisplayStyle.None;
+            container.Add(_notice);
             Refresh();
         }
 
@@ -73,9 +90,22 @@ namespace SofaSoGood.Unity.UI
             _speedIndices.Add(index);
         }
 
-        /// <summary>바뀐 값만 다시 그린다. 매 프레임 호출.</summary>
-        public void Refresh()
+        /// <summary>알림 토스트를 띄운다 (Loc 키).</summary>
+        public void ShowNotice(string key)
         {
+            _notice.text = Loc.Get(key);
+            _notice.style.display = DisplayStyle.Flex;
+            _noticeLeft = (float)_sim.Data.Config.NoticeSeconds;
+        }
+
+        /// <summary>바뀐 값만 다시 그린다. 매 프레임 호출. realDelta는 토스트 시간용 실제 초.</summary>
+        public void Refresh(float realDelta = 0f)
+        {
+            if (_noticeLeft > 0f)
+            {
+                _noticeLeft -= realDelta;
+                if (_noticeLeft <= 0f) _notice.style.display = DisplayStyle.None;
+            }
             var s = _sim.State;
             if (s.CompanyName != _shownCompany)
             {

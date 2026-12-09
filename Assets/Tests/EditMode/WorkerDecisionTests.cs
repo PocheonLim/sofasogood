@@ -60,6 +60,90 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
+        public void WorkerWithWork_DoesNotLeaveStation()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            var cutter = SimTestKit.PlaceWorker(sim, "st_cut");
+            var raw = SimTestKit.PutOnInput(sim, "st_cut", 3);
+            // 다른 곳에 끌리는 일을 깔아 둔다: 채운 사람 없는 엣지 완료 대차(조립 배달), 파렛트 자재
+            SimTestKit.PutCart(sim, "st_edge.out", 4, "assemble", closed: true);
+            sim.Enqueue(new DebugAddMaterialCommand("bookshelf", 8, 20));
+            int cut = WorkerOps.StationIndex(sim.Factory, "st_cut");
+            Assert.Greater(SimTestKit.RunUntil(sim, () =>
+            {
+                if (WorkerSystem.WorkCount(sim.State, sim.Spots, cut) > 0)
+                {
+                    Assert.IsNull(cutter.Task, "일감이 있는 동안 운반 일을 잡지 않는다\n" + SimTestKit.Dump(sim));
+                    Assert.AreEqual("st_cut", cutter.TargetStation, SimTestKit.Dump(sim));
+                }
+                return raw.All(it => it.StepIndex >= 1);
+            }, 2000), 0, SimTestKit.Dump(sim));
+        }
+
+        [Test]
+        public void WorkerFinishesItemInProgress_BeforeLeaving()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            var helper = AddIdle(sim, null, Spot(sim, "st_edge"));
+            Queue(sim, "st_edge", 4);
+            var edge = sim.State.Station("st_edge");
+            Assert.Greater(SimTestKit.RunUntil(sim, () => helper.IsWorkingAt("st_edge") && edge.Current >= 0, 200), 0, SimTestKit.Dump(sim));
+            int item = edge.Current;
+            // 더 급한 일(채운 사람 없는 찬 대차, 비어 있는 가공)이 생겨도 하던 아이템은 끝낸다
+            SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
+            sim.State.CartAt("st_edge.in").Items.Clear();
+            Assert.Greater(SimTestKit.RunUntil(sim, () =>
+            {
+                if (edge.Current == item && edge.Progress < 1) Assert.IsTrue(helper.IsWorkingAt("st_edge"), "하던 아이템을 두고 떠났다\n" + SimTestKit.Dump(sim));
+                return edge.Current != item;
+            }, 400), 0, SimTestKit.Dump(sim));
+            Assert.GreaterOrEqual(sim.State.Item(item).StepIndex, 2);
+        }
+
+        [Test]
+        public void HelpPriority_FollowsProcessOrder()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            var helper = AddIdle(sim, null, new GridPos(6, 4));
+            Queue(sim, "st_asm", 4);  // 일감은 조립이 더 많지만
+            Queue(sim, "st_edge", 3); // 공정 순서가 앞선 엣지를 먼저 돕는다
+            SimTestKit.Run(sim, 4);
+            Assert.AreEqual("st_edge", helper.TargetStation, SimTestKit.Dump(sim));
+            Assert.IsTrue(helper.Helping);
+        }
+
+        [Test]
+        public void HelpPriority_AssemblyBeforePack_EvenWithLessWork()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            var helper = AddIdle(sim, null, new GridPos(6, 4));
+            Queue(sim, "st_asm", 3);
+            Queue(sim, "st_pack", 3); // 내려놓는 자리 3칸 가득
+            SimTestKit.Run(sim, 4);
+            Assert.AreEqual("st_asm", helper.TargetStation, "공정 순서가 앞서면 먼저 (조립 → 포장)\n" + SimTestKit.Dump(sim));
+        }
+
+        [Test]
+        public void FirstMonthCandidates_OneHasStaminaFloor()
+        {
+            int min = _data.Workers.FirstMonthStaminaMin;
+            for (ulong seed = 1; seed <= 40; seed++)
+            {
+                var s = Simulation.NewGame(_data, seed);
+                var rng = new Rng(s.Rng);
+                int next = s.NextWorkerId;
+                var list = WorkerOps.CreateCandidates(s, _data, rng, true);
+                Assert.AreEqual(_data.Workers.CandidatesPerMonth, list.Count);
+                Assert.IsTrue(list.Any(w => w.Stamina >= min), $"seed {seed}: 체력 {min} 이상 지원자가 있다");
+                Assert.IsTrue(list.All(w => w.Id == -1 && w.Assignment == null));
+                Assert.AreEqual(next, s.NextWorkerId, "지원자는 직원 ID를 쓰지 않는다");
+            }
+            var a = WorkerOps.CreateCandidates(Simulation.NewGame(_data, 5), _data, new Rng(Simulation.NewGame(_data, 5).Rng), true);
+            var b = WorkerOps.CreateCandidates(Simulation.NewGame(_data, 5), _data, new Rng(Simulation.NewGame(_data, 5).Rng), true);
+            CollectionAssert.AreEqual(a.Select(w => w.Stamina), b.Select(w => w.Stamina), "같은 시드 같은 지원자");
+        }
+
+        [Test]
         public void Salary_FollowsFormula()
         {
             var w = new Worker { Craft = 40, Stamina = 30, Sense = 20, Sales = 10 };
@@ -75,9 +159,8 @@ namespace SofaSoGood.Tests
             Queue(sim, "st_cut", 1);
             SimTestKit.Run(sim, 1);
             Assert.AreEqual(WorkerState.Walking, w.State);
-            SimTestKit.Run(sim, 200);
-            Assert.AreEqual(Spot(sim, "st_cut"), w.Tile);
-            Assert.That(w.State == WorkerState.Working || sim.State.Station("st_cut").Current < 0);
+            // 가서 일한다 (끝나면 자기가 채운 대차를 배달하러 떠날 수 있다)
+            Assert.Greater(SimTestKit.RunUntil(sim, () => w.Tile.Equals(Spot(sim, "st_cut")) && w.IsWorkingAt("st_cut") && sim.State.Station("st_cut").Current >= 0, 200), 0, SimTestKit.Dump(sim));
         }
 
         [Test]
@@ -190,12 +273,15 @@ namespace SofaSoGood.Tests
             SimTestKit.Run(sim, 12);
             Assert.AreEqual("st_asm", helper.TargetStation, "returnThreshold 미만이면 계속 돕는다");
 
+            var asm = sim.State.Station("st_asm");
+            int working = asm.Current;
             Queue(sim, "st_pack", 1);
-            SimTestKit.Run(sim, 12);
-            // 포장 담당은 돌아와서 내려놓는 자리의 조립품을 들어 오는 것부터 한다 (M1.5R.5)
-            bool carrying = helper.Task != null && helper.Task.Kind == HaulKind.Carry && sim.Factory.Stations[helper.Task.StationIndex].Id == "st_pack";
-            Assert.IsTrue(helper.TargetStation == "st_pack" || carrying, SimTestKit.Dump(sim));
+            // 하던 조립 아이템은 끝내고 돌아온다 (M1.6R 작업 우선순위). 포장 담당은 돌아와서 내려놓는 자리의 조립품을 들어 오는 것부터 한다
+            bool Back() => helper.TargetStation == "st_pack" || (helper.Task != null && helper.Task.Kind == HaulKind.Carry && sim.Factory.Stations[helper.Task.StationIndex].Id == "st_pack");
+            Assert.Greater(SimTestKit.RunUntil(sim, Back, 200), 0, SimTestKit.Dump(sim));
             Assert.IsFalse(helper.Helping);
+            Assert.AreNotEqual(working, asm.Current, "돌아오기 전에 하던 아이템을 끝냈다");
+            Assert.GreaterOrEqual(sim.State.Item(working).StepIndex, 3);
         }
 
         [Test]

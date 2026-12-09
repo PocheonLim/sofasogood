@@ -50,6 +50,8 @@ namespace SofaSoGood.Core.Data
             }
             if (string.IsNullOrEmpty(c.CurrencySymbolKey))
                 e.Add(new DataError(DataErrorCodes.Empty, C, "currencySymbolKey"));
+            if (c.NoticeSeconds <= 0)
+                e.Add(new DataError(DataErrorCodes.OutOfRange, C, "noticeSeconds", c.NoticeSeconds.ToString()));
 
             var f = d.Factory(c.StartFactory);
             if (f == null)
@@ -334,6 +336,7 @@ namespace SofaSoGood.Core.Data
             Positive(e, F, "helpThreshold", w.HelpThreshold);
             Positive(e, F, "returnThreshold", w.ReturnThreshold);
             Positive(e, F, "decisionInterval", w.DecisionInterval);
+            if (w.FirstMonthStaminaMin < 0 || w.FirstMonthStaminaMin > 100) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "firstMonthStaminaMin", w.FirstMonthStaminaMin.ToString()));
             if (string.IsNullOrEmpty(w.NamePoolKey)) e.Add(new DataError(DataErrorCodes.Empty, F, "namePoolKey"));
             else if (d.Names == null || d.Names.Count == 0)
                 e.Add(new DataError(DataErrorCodes.Empty, DataLoader.NamesFile(w.NamePoolKey, d.NamesLocale ?? "?")));
@@ -421,6 +424,9 @@ namespace SofaSoGood.Core.Data
             Positive(e, F, "logistics.pairCarrySpeedMultiplier", l.PairCarrySpeedMultiplier);
             NonNegative(e, F, "logistics.pairWaitTimeout", l.PairWaitTimeout);
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
+            if (l.PackHaulAlertRatio <= 0 || l.PackHaulAlertRatio > 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "logistics.packHaulAlertRatio", l.PackHaulAlertRatio.ToString()));
+            Positive(e, F, "logistics.packHaulAlertDays", l.PackHaulAlertDays);
+            NonNegative(e, F, "logistics.packHaulAlertCooldownDays", l.PackHaulAlertCooldownDays);
             foreach (var size in new[] { "small", "large" })
             {
                 if (l.CarrySpeedMultiplier == null || !l.CarrySpeedMultiplier.TryGetValue(size, out var m))

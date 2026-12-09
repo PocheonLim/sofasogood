@@ -203,6 +203,10 @@ MonoBehaviour:
     m_Key: ui.common.close
     m_Metadata:
       m_Items: []
+  - m_Id: 414496245174272
+    m_Key: notice.pack_haul_high
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

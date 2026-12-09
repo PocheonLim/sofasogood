@@ -226,6 +226,12 @@ MonoBehaviour:
     m_Localized: "\uB2EB\uAE30"
     m_Metadata:
       m_Items: []
+  - m_Id: 414496245174272
+    m_Localized: "\uD3EC\uC7A5 \uB2F4\uB2F9\uC774 \uC6B4\uBC18\uC5D0 \uC2DC\uAC04\uC744
+      \uB9CE\uC774 \uC4F0\uACE0 \uC788\uC5B4\uC694. \uCD9C\uD558 \uB2F4\uB2F9\uC744
+      \uB450\uBA74 \uBE68\uB77C\uC838\uC694."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

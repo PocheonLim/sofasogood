@@ -150,9 +150,10 @@ namespace SofaSoGood.Unity.Bootstrap
             for (int i = 0; i < _events.Count; i++)
             {
                 if (_events[i] is StallWarning sw) Debug.LogWarning($"[Stall] {sw.Reason} ({sw.Seconds:F0}s) ui.debug.stall.{sw.Reason}");
+                else if (_events[i] is Notice nt) Hud.ShowNotice(nt.Key);
                 else if (_events[i] is MaterialOverflow mo) Debug.LogWarning($"[Material] 파렛트 자리가 모자라 {mo.ProductId} {mo.Dropped}개를 버림");
             }
-            Hud.Refresh();
+            Hud.Refresh(frameDelta);
             Shipping.Refresh();
             Overlay?.Refresh(frameDelta);
         }

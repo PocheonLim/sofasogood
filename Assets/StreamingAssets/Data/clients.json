@@ -1,4 +1,4 @@
 [
-  { "id": "client_a", "nameKey": "client.a.name", "products": { "nightstand": 3, "bookshelf": 2 }, "qty": [5, 12], "leadDays": [10, 16], "feeMultiplier": 1.0 },
-  { "id": "client_b", "nameKey": "client.b.name", "products": { "bookshelf": 2, "bed_headboard": 1 }, "qty": [4, 8], "leadDays": [12, 20], "feeMultiplier": 1.1 }
+  { "id": "client_a", "nameKey": "client.a.name", "products": { "nightstand": 3, "bookshelf": 2 }, "qty": [4, 10], "leadDays": [18, 26], "feeMultiplier": 1.0 },
+  { "id": "client_b", "nameKey": "client.b.name", "products": { "bookshelf": 2, "bed_headboard": 1 }, "qty": [3, 8], "leadDays": [22, 32], "feeMultiplier": 1.1 }
 ]

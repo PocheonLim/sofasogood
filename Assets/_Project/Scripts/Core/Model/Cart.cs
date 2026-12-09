@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
+using SofaSoGood.Core.Data;
 
 namespace SofaSoGood.Core.Model
 {
-    /// <summary>대차: 정해진 자리에 놓이거나 직원이 끈다. 한 품목만 싣는다 (M1.5R).</summary>
+    /// <summary>대차: 정해진 자리에 놓이거나, 직원이 끌거나, 교체 중 바닥 칸에 잠시 세워 둔다. 한 품목만 싣는다 (M1.5R).</summary>
     [Serializable]
     public sealed class Cart
     {
@@ -28,6 +29,15 @@ namespace SofaSoGood.Core.Model
         /// <summary>이 대차를 예약한 운반 일 ID. 없으면 -1.</summary>
         public int ReservedBy = -1;
 
+        /// <summary>마지막으로 아이템을 실은 직원 ID (그 직원이 배달한다). 없으면 -1.</summary>
+        public int FilledBy = -1;
+
+        /// <summary>자리가 아닌 바닥 칸에 세워 두었는지 (교체 순서 중, ParkPos).</summary>
+        public bool Parked;
+
+        /// <summary>세워 둔 칸 (Parked일 때만 의미).</summary>
+        public GridPos ParkPos;
+
         /// <summary>비었는지.</summary>
         public bool IsEmpty => Items.Count == 0;
 
@@ -37,6 +47,7 @@ namespace SofaSoGood.Core.Model
             if (Items.Count > 0) return;
             ProductId = null;
             Closed = false;
+            FilledBy = -1;
         }
     }
 

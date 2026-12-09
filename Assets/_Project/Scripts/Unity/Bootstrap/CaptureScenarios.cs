@@ -63,7 +63,7 @@ namespace SofaSoGood.Unity.Bootstrap
                 SpeedIndex = 3,
                 DebugOverlay = true,
                 Setup = DebugScenarios.LogisticsFlow,
-                ShotSeconds = new[] { 4f, 30f, 110f }, // 4배속: 게임 16초(시작) · 120초(중간) · 440초(막힘)
+                ShotSeconds = new[] { 0.5f, 1.2f, 1.8f, 30f, 110f }, // 4배속: 게임 2초(자재 싣기) · 4.8초(찬 대차 옆에 세움) · 7초(빈 대차 치움) · 120초(중간) · 440초
             });
             Add(new CaptureScenario
             {

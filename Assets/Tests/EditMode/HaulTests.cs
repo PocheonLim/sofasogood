@@ -30,15 +30,28 @@ namespace SofaSoGood.Tests
         public void Swap_EmptyGoesBack_FullComesIn_InAttachAndHaulTime()
         {
             var sim = NewSim();
-            var w = SimTestKit.PlaceWorker(sim, "st_edge"); // (7,2), 투입 대차 (6,2), 가공 완료 (4,2)
-            var full = SimTestKit.PutCart(sim, "st_cut.out", 6, "edge");
+            var w = SimTestKit.PlaceWorker(sim, "st_edge");
+            var full = SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
+            full.FilledBy = w.Id;
             var empty = sim.State.CartAt("st_edge.in");
-            int steps = SimTestKit.RunUntil(sim, () => full.SpotId == "st_edge.in", 2000);
-            Assert.Greater(steps, 0);
-            Assert.AreEqual("st_cut.out", empty.SpotId, "빈 대차는 앞 공정 완료 자리로");
             double v = WorkerOps.WalkSpeed(w, _data.Workers);
-            double expected = 1 / v + Attach + 2 / (v * Haul) + Attach + 2 / (v * Haul);
-            Assert.AreEqual(expected, steps * Dt, 0.35, "붙이기 ×2 + 이동 ÷ (속도 × haul 배율)");
+            double handling = 0, walked = 0, hauled = 0;
+            int steps = SimTestKit.RunUntil(sim, () =>
+            {
+                if (w.Task != null)
+                {
+                    double d = System.Math.Abs(w.X - w.PrevX) + System.Math.Abs(w.Y - w.PrevY);
+                    if (w.State == WorkerState.Handling) handling += Dt;
+                    else if (w.Task.Attached >= 0) hauled += d;
+                    else walked += d;
+                }
+                return full.SpotId == "st_edge.in";
+            }, 2000);
+            Assert.Greater(steps, 0);
+            Assert.AreEqual("st_cut.out", empty.SpotId, "빈 대차는 반납 자리(비게 된 가공 완료 자리)로");
+            Assert.AreEqual(4 * Attach, handling, 4 * Dt, "붙이기 4번: 찬 대차, 옆 칸에 세우기, 빈 대차, 다시 찬 대차 (도착마다 한 스텝 지연 포함)");
+            Assert.AreEqual(handling + walked / v + hauled / (v * Haul), steps * Dt, 3 * Dt, "시간 = 붙이기 + 걷기 ÷ 속도 + 끌기 ÷ (속도 × haul 배율)");
+            Assert.Greater(hauled, 0);
             Assert.AreEqual(-1, full.ReservedBy);
             Assert.AreEqual(-1, empty.ReservedBy);
             Assert.Greater(w.HaulSeconds, 0);
@@ -62,7 +75,7 @@ namespace SofaSoGood.Tests
         {
             var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_edge");
-            var part = SimTestKit.PutCart(sim, "st_cut.out", 3, "edge"); // 3/12 < 0.5
+            var part = SimTestKit.PutCart(sim, "st_cut.out", 1, "edge"); // 1/4 < 0.5
             var busy = SimTestKit.PutOnInput(sim, "st_cut", 1)[0];       // 가공 투입에 하나 남음 → 쉬는 중 아님
             SimTestKit.Run(sim, 200);
             Assert.AreEqual("st_cut.out", part.SpotId);

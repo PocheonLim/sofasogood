@@ -52,7 +52,7 @@ namespace SofaSoGood.Tests
             Assert.AreEqual("nightstand", cart.ProductId);
             Assert.IsFalse(cart.Closed);
             Assert.AreEqual(ItemState.OnCart, items[0].State);
-            Assert.AreEqual(2.0 / 12, ProductionOps.Load(sim.State, _data, cart), 1e-9);
+            Assert.AreEqual(2.0 / _data.Product("nightstand").CartCapFor("cut"), ProductionOps.Load(sim.State, _data, cart), 1e-9);
             Assert.IsTrue(sim.State.CartAt("st_cut.in").IsEmpty);
             Assert.IsNull(sim.State.CartAt("st_cut.in").ProductId, "비면 품목 초기화");
         }
@@ -64,21 +64,19 @@ namespace SofaSoGood.Tests
             SimTestKit.PlaceWorker(sim, "st_cut");
             SimTestKit.PutOnInput(sim, "st_cut", 1, "nightstand", pickupDay: 10);
             var other = SimTestKit.PutOnInput(sim, "st_cut", 1, "bookshelf", pickupDay: 11)[0];
-            SimTestKit.Run(sim, 2000);
-            var cart = sim.State.CartAt("st_cut.out");
             var st = sim.State.Station("st_cut");
+            var cart = sim.State.CartAt("st_cut.out");
+            Assert.Greater(SimTestKit.RunUntil(sim, () => st.Blocked == StationBlock.OutputClosed, 2000), 0, SimTestKit.Dump(sim));
             Assert.AreEqual(1, cart.Items.Count);
             Assert.IsTrue(cart.Closed, "다른 품목이 나오면 닫힌다");
-            Assert.AreEqual(other.Id, st.Current);
-            Assert.AreEqual(1.0, st.Progress, 1e-9);
-            Assert.AreEqual(StationBlock.OutputClosed, st.Blocked);
+            Assert.AreEqual(-1, st.Current, "받을 수 없으면 다음 아이템을 꺼내지 않는다");
+            Assert.AreEqual(ItemState.OnCart, other.State);
 
             // 빈 대차로 바꿔 주면 거기 싣는다
             cart.SpotId = "outbound.0";
             var empty = new Cart { Id = SimTestKit.NextCartId(sim.State), SpotId = "st_cut.out" };
             sim.State.Carts.Add(empty);
-            SimTestKit.Run(sim, 1);
-            Assert.AreEqual(1, empty.Items.Count);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => empty.Items.Count == 1, 2000), 0, SimTestKit.Dump(sim));
             Assert.AreEqual("bookshelf", empty.ProductId);
             Assert.IsNull(st.Blocked);
         }
@@ -90,12 +88,13 @@ namespace SofaSoGood.Tests
             SimTestKit.PlaceWorker(sim, "st_cut", craft: 100);
             int cap = _data.Product("nightstand").CartCapFor("cut");
             SimTestKit.PutOnInput(sim, "st_cut", cap + 1);
-            ProcessedOrder(sim, "st_cut", cap);
-            SimTestKit.Run(sim, 400);
             var cart = sim.State.CartAt("st_cut.out");
+            var st = sim.State.Station("st_cut");
+            Assert.Greater(SimTestKit.RunUntil(sim, () => st.Blocked == StationBlock.OutputFull, 4000), 0, SimTestKit.Dump(sim));
             Assert.AreEqual(cap, cart.Items.Count);
             Assert.IsTrue(cart.Closed);
-            Assert.AreEqual(StationBlock.OutputFull, sim.State.Station("st_cut").Blocked);
+            Assert.AreEqual(-1, st.Current, "가득 차면 다음 아이템을 꺼내지 않는다 (하나는 투입에 남는다)");
+            Assert.AreEqual(1, sim.State.CartAt("st_cut.in").Items.Count);
         }
 
         [Test]
@@ -105,9 +104,14 @@ namespace SofaSoGood.Tests
             sim.State.Carts.Remove(sim.State.CartAt("st_cut.out"));
             SimTestKit.PlaceWorker(sim, "st_cut");
             SimTestKit.PutOnInput(sim, "st_cut", 1);
-            SimTestKit.Run(sim, 200);
-            Assert.AreEqual(StationBlock.NoOutputCart, sim.State.Station("st_cut").Blocked);
-            Assert.AreEqual(1.0, sim.State.Station("st_cut").Progress, 1e-9);
+            var st = sim.State.Station("st_cut");
+            // 완료 대차가 올 때까지 꺼내지 않는다 (작업자는 빈 대차를 가지러 간다)
+            Assert.Greater(SimTestKit.RunUntil(sim, () =>
+            {
+                Assert.IsTrue(sim.State.CartAt("st_cut.out") != null || st.Current < 0, "완료 대차 없이 꺼냈다");
+                return sim.State.CartAt("st_cut.out") != null;
+            }, 2000), 0, SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.CartAt("st_cut.out").Items.Count == 1, 2000), 0, SimTestKit.Dump(sim));
         }
 
         [Test]

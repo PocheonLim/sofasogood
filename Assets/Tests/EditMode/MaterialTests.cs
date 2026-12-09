@@ -58,10 +58,11 @@ namespace SofaSoGood.Tests
             var w = SimTestKit.PlaceWorker(sim, "st_cut");
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 20, 10));
             var cart = sim.State.CartAt("material.cart");
+            int cap = _data.Product("nightstand").CartCapFor("raw");
             Assert.Greater(SimTestKit.RunUntil(sim, () => cart.Items.Count == 1, 600), 0);
-            int steps = SimTestKit.RunUntil(sim, () => cart.Items.Count == 11, 600);
-            Assert.AreEqual(10 * _data.Balance.Logistics.CartLoadSecondsPerUnit, steps * Dt, 2 * Dt);
             Assert.AreEqual(WorkerState.Handling, w.State);
+            int steps = SimTestKit.RunUntil(sim, () => cart.Items.Count == cap, 600);
+            Assert.AreEqual((cap - 1) * _data.Balance.Logistics.CartLoadSecondsPerUnit, steps * Dt, 2 * Dt);
         }
 
         [Test]

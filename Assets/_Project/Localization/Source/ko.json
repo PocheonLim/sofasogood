@@ -28,6 +28,7 @@
     "ui.fx.processed": "+1",
     "data.error.unreachable": "[{0}] {1}: 걸어서 갈 수 없는 칸 {2}",
     "ui.factory.outbound": "출고",
+    "notice.pack_haul_high": "포장 담당이 운반에 시간을 많이 쓰고 있어요. 출하 담당을 두면 빨라져요.",
     "ui.worker.shipping": "재고·출하",
     "ui.shipping.title": "출하",
     "ui.shipping.empty": "비어 있음",
