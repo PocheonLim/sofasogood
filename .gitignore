@@ -47,3 +47,7 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Addressables 빌드 생성물
+/Assets/AddressableAssetsData/link.xml
+/Assets/AddressableAssetsData/link.xml.meta
