@@ -19,7 +19,7 @@ namespace SofaSoGood.Tests
         public static Worker PlaceWorker(Simulation sim, string stationId, int craft = 50, int spotIndex = 0, string assignment = null)
         {
             var def = FindStation(sim.Factory, stationId);
-            var spot = def.WorkSpots[spotIndex];
+            var spot = def.OperatorSpots[spotIndex];
             var w = new Worker
             {
                 Id = sim.State.NextWorkerId++,
@@ -35,6 +35,64 @@ namespace SofaSoGood.Tests
             };
             sim.State.Workers.Add(w);
             return w;
+        }
+
+        /// <summary>
+        /// 스테이션 투입(대차, 또는 inputFrom이면 내려놓는 자리)에 아이템을 바로 놓는다. 한도 검사 없이 테스트 준비용.
+        /// stepIndex는 그 스테이션 공정의 route 인덱스로 맞춘다. 놓은 아이템을 돌려준다.
+        /// </summary>
+        public static System.Collections.Generic.List<Item> PutOnInput(Simulation sim, string stationId, int n, string product = "nightstand", double pickupDay = 10, int orderId = -1)
+        {
+            var s = sim.State;
+            int idx = SofaSoGood.Core.Systems.WorkerOps.StationIndex(sim.Factory, stationId);
+            var st = s.Stations[idx];
+            var route = sim.Data.Product(product).Route;
+            int stepIndex = 0;
+            for (int i = 0; i < route.Length; i++) if (route[i].Process == st.Process) stepIndex = i;
+            var list = new System.Collections.Generic.List<Item>();
+            var inSpot = sim.Spots.StationIn[idx];
+            Cart cart = null;
+            if (inSpot != null)
+            {
+                cart = s.CartAt(inSpot.Id);
+                if (cart == null)
+                {
+                    cart = new Cart { Id = NextCartId(s), SpotId = inSpot.Id };
+                    s.Carts.Add(cart);
+                }
+            }
+            for (int i = 0; i < n; i++)
+            {
+                var it = new Item { Id = s.NextItemId++, OrderId = orderId, ProductId = product, StepIndex = stepIndex, PickupDay = pickupDay };
+                s.Items.Add(it);
+                list.Add(it);
+                if (cart != null)
+                {
+                    cart.Items.Add(it.Id);
+                    cart.ProductId = product;
+                    it.State = ItemState.OnCart;
+                    it.Location = "cart." + cart.Id;
+                    continue;
+                }
+                foreach (var sp in sim.Spots.StationDrops[sim.Spots.InputFrom[idx]])
+                {
+                    var slot = s.Drop(sp.Id);
+                    if (slot.ItemId >= 0) continue;
+                    slot.ItemId = it.Id;
+                    it.State = ItemState.OnDropSpot;
+                    it.Location = sp.Id;
+                    break;
+                }
+            }
+            return list;
+        }
+
+        /// <summary>새 대차 ID.</summary>
+        public static int NextCartId(GameState s)
+        {
+            int max = 0;
+            foreach (var c in s.Carts) if (c.Id > max) max = c.Id;
+            return max + 1;
         }
 
         /// <summary>공장 정의에서 스테이션을 찾는다.</summary>

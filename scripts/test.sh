@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # EditMode 또는 PlayMode 테스트를 돌린다. 결과: TestResults/<platform>.xml
+# 두 번째 인자(선택)는 -testFilter 값 (예: CartTests 또는 정규식).
 source "$(dirname "$0")/_common.sh"
 case "${1:-}" in
   editmode) tp=EditMode ;;
   playmode) tp=PlayMode ;;
-  *) echo "사용법: $0 editmode|playmode"; exit 2 ;;
+  *) echo "사용법: $0 editmode|playmode [필터]"; exit 2 ;;
 esac
 mkdir -p "$PROJECT_ROOT/TestResults"
 xml="$PROJECT_ROOT/TestResults/$1.xml"
 rm -f "$xml"
-invoke_unity "test_$1" -runTests -testPlatform "$tp" -testResults "$xml"
+filter=()
+[ -n "${2:-}" ] && filter=(-testFilter "$2")
+invoke_unity "test_$1" -runTests -testPlatform "$tp" -testResults "$xml" "${filter[@]}"
 if [ -f "$xml" ]; then
   run="$(grep -m1 '<test-run' "$xml")"
   attr() { printf '%s' "$run" | sed -n "s/.* $1=\"\([^\"]*\)\".*/\1/p"; }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 
 namespace SofaSoGood.Core.Data
 {
@@ -59,25 +60,35 @@ namespace SofaSoGood.Core.Data
         public string Size;
         public RouteStepDef[] Route;
         public IntRange SubcontractFee;
+
+        /// <summary>파렛트 하나에 실리는 자재 수.</summary>
+        public int PalletCap;
+
+        /// <summary>단계(raw 또는 doneStage)별 대차 하나의 적재 한도.</summary>
+        public Dictionary<string, int> CartCap;
+
+        /// <summary>출고 영역 바닥 더미 하나의 한도 (포장품).</summary>
+        public int FloorStackCap;
+
+        /// <summary>단계별 대차 적재 한도. 없으면 0.</summary>
+        public int CartCapFor(string stage) => CartCap != null && stage != null && CartCap.TryGetValue(stage, out var v) ? v : 0;
     }
 
-    /// <summary>자재 반입구.</summary>
+    /// <summary>자재 구역: 트럭 자리, 하역 자리, 파렛트 자리, 자재 적재 대차 자리.</summary>
     [Serializable]
     public sealed class MaterialInDef
     {
-        public GridPos Pos;
-        public int Capacity;
         public GridPos TruckPos;
         public GridPos[] WorkSpots;
+        public GridPos[] PalletSpots;
+        public GridPos CartSpot;
     }
 
-    /// <summary>창고.</summary>
+    /// <summary>출고 대기 영역: 바닥 칸과 출하 담당 대기 자리.</summary>
     [Serializable]
-    public sealed class WarehouseDef
+    public sealed class OutboundDef
     {
-        public GridPos Pos;
-        public GridPos Footprint;
-        public int Capacity;
+        public GridPos[] Cells;
         public GridPos[] WorkSpots;
     }
 
@@ -97,10 +108,30 @@ namespace SofaSoGood.Core.Data
         public string Process;
         public GridPos Pos;
         public GridPos Footprint;
-        public int Slots;
-        public int InputCap;
-        public int OutputCap;
-        public GridPos[] WorkSpots;
+
+        /// <summary>작업자 자리 (기계를 마주 본다). 개수 = 인원 한도.</summary>
+        public GridPos[] OperatorSpots;
+
+        /// <summary>투입 대차 자리 (작업자 왼쪽). inputFrom을 쓰면 없음.</summary>
+        [JsonConverter(typeof(NullableGridPosConverter))]
+        public GridPos? InputCart;
+
+        /// <summary>완료 대차 자리 (작업자 오른쪽, 엣지는 기계 끝). dropSpots를 쓰면 없음.</summary>
+        [JsonConverter(typeof(NullableGridPosConverter))]
+        public GridPos? OutputCart;
+
+        /// <summary>완료품이 기계 끝 대차에 자동으로 쌓이는지 (표시용).</summary>
+        public bool AutoOutput;
+
+        /// <summary>대차 대신 완료품을 하나씩 내려놓는 바닥 칸 (조립).</summary>
+        public GridPos[] DropSpots;
+
+        /// <summary>투입을 이 스테이션의 dropSpots에서 받는다 (포장).</summary>
+        public string InputFrom;
+
+        /// <summary>인원 한도 = 작업자 자리 수.</summary>
+        [JsonIgnore]
+        public int Slots => OperatorSpots?.Length ?? 0;
     }
 
     /// <summary>factories.json의 공장 하나.</summary>
@@ -114,9 +145,12 @@ namespace SofaSoGood.Core.Data
         public int WorkerCap;
         public int MaxActiveOrders;
         public MaterialInDef MaterialIn;
-        public WarehouseDef Warehouse;
+        public OutboundDef Outbound;
         public DockOutDef DockOut;
         public StationDef[] Stations;
+
+        /// <summary>대차 시작 자리. 길이 = 공장의 대차 수.</summary>
+        public GridPos[] Carts;
         public GridPos[] Walls;
     }
 
@@ -207,6 +241,43 @@ namespace SofaSoGood.Core.Data
     {
         public double UnderstaffMultiplier;
         public double OverstaffBonusPerWorker;
-        public double HandoffSeconds;
+
+        /// <summary>물류(대차 운반) 계수.</summary>
+        public LogisticsDef Logistics;
+    }
+
+    /// <summary>balance.json logistics — 대차·운반 계수 (M1.5R).</summary>
+    [Serializable]
+    public sealed class LogisticsDef
+    {
+        /// <summary>이 적재율 이상이면 당겨 갈 수 있다.</summary>
+        public double PullMinLoad;
+
+        /// <summary>대차에 붙거나 떼는 시간(초).</summary>
+        public double CartAttachSeconds;
+
+        /// <summary>파렛트 → 대차 한 개 싣는 시간(초).</summary>
+        public double CartLoadSecondsPerUnit;
+
+        /// <summary>대차 → 바닥 더미 한 개 내리는 시간(초).</summary>
+        public double FloorStackSecondsPerUnit;
+
+        /// <summary>트럭 → 파렛트 자리 한 파렛트 하역 시간(초).</summary>
+        public double PalletUnloadSeconds;
+
+        /// <summary>대차를 끄는 동안 걷기 속도 배율.</summary>
+        public double HaulSpeedMultiplier;
+
+        /// <summary>손으로 들고 걷는 속도 배율 (small/large).</summary>
+        public Dictionary<string, double> CarrySpeedMultiplier;
+
+        /// <summary>2인 운반 속도 배율 (느린 쪽 기준).</summary>
+        public double PairCarrySpeedMultiplier;
+
+        /// <summary>2인 운반 짝을 기다리는 최대 시간(초).</summary>
+        public double PairWaitTimeout;
+
+        /// <summary>이 시간(게임 초) 동안 진행이 없으면 정체 경고.</summary>
+        public double StallWarnSeconds;
     }
 }

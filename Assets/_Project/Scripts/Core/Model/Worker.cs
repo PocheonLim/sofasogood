@@ -23,8 +23,8 @@ namespace SofaSoGood.Core.Model
     [Serializable]
     public sealed class Worker
     {
-        /// <summary>창고·출하 담당을 뜻하는 Assignment 값.</summary>
-        public const string WarehouseAssignment = "warehouse";
+        /// <summary>재고·출하 담당을 뜻하는 Assignment 값.</summary>
+        public const string ShippingAssignment = "shipping";
 
         /// <summary>고유 ID.</summary>
         public int Id;

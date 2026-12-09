@@ -43,7 +43,7 @@ namespace SofaSoGood.Unity.View
                 var anchor = factory.Station(st.Id);
                 var root = new GameObject("bar_" + st.Id);
                 root.transform.SetParent(go.transform, false);
-                root.transform.position = anchor.position + new Vector3(-(BarWidthPx + 2) * 0.5f / ppu, (FactoryView.StationHeightPx + 10f) / ppu, 0);
+                root.transform.position = anchor.position + new Vector3(-(BarWidthPx + 2) * 0.5f / ppu, (factory.StationHeight(st.Id) + 10f) / ppu, 0);
                 var bg = new GameObject("bg").AddComponent<SpriteRenderer>();
                 bg.transform.SetParent(root.transform, false);
                 bg.sprite = bgSprite;

@@ -1,5 +1,16 @@
 {
   "understaffMultiplier": 3.0,
   "overstaffBonusPerWorker": 0.25,
-  "handoffSeconds": 0.4
+  "logistics": {
+    "pullMinLoad": 0.5,
+    "cartAttachSeconds": 0.5,
+    "cartLoadSecondsPerUnit": 0.3,
+    "floorStackSecondsPerUnit": 0.3,
+    "palletUnloadSeconds": 2.0,
+    "haulSpeedMultiplier": 0.7,
+    "carrySpeedMultiplier": { "small": 0.9, "large": 0.6 },
+    "pairCarrySpeedMultiplier": 0.6,
+    "pairWaitTimeout": 5.0,
+    "stallWarnSeconds": 30.0
+  }
 }

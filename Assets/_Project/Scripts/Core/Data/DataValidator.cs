@@ -61,7 +61,7 @@ namespace SofaSoGood.Core.Data
                 for (int i = 0; i < c.StartAssignments.Length; i++)
                 {
                     string a = c.StartAssignments[i];
-                    if (a == null || a == Model.Worker.WarehouseAssignment) continue;
+                    if (a == null || a == Model.Worker.ShippingAssignment) continue;
                     bool found = false;
                     foreach (var st in f.Stations) if (st.Id == a) found = true;
                     if (!found) e.Add(new DataError(DataErrorCodes.UnknownRef, C, $"startAssignments[{i}]", a));
@@ -126,6 +126,10 @@ namespace SofaSoGood.Core.Data
                     Positive(e, F, w + ".baseTime", st.BaseTime);
                     Positive(e, F, w + ".requiredWorkers", st.RequiredWorkers);
                 }
+                Positive(e, F, $"[{p.Id}].palletCap", p.PalletCap);
+                Positive(e, F, $"[{p.Id}].floorStackCap", p.FloorStackCap);
+                if (p.CartCap != null)
+                    foreach (var kv in p.CartCap) Positive(e, F, $"[{p.Id}].cartCap[{kv.Key}]", kv.Value);
             }
         }
 
@@ -146,24 +150,8 @@ namespace SofaSoGood.Core.Data
                 Positive(e, F, w + ".maxActiveOrders", f.MaxActiveOrders);
                 if (f.GridW <= 0 || f.GridH <= 0) continue;
 
-                // 칸 점유: 스테이션·창고·자재 반입구·벽
+                // 걸을 수 없는 칸: 기계·작업대와 벽
                 var blocked = new Dictionary<GridPos, string>();
-                if (f.MaterialIn == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".materialIn"));
-                else
-                {
-                    Positive(e, F, w + ".materialIn.capacity", f.MaterialIn.Capacity);
-                    Occupy(e, F, f, blocked, w + ".materialIn", f.MaterialIn.Pos, new GridPos(1, 1));
-                    OutsideGrid(e, F, f, w + ".materialIn.truckPos", f.MaterialIn.TruckPos);
-                }
-                if (f.Warehouse == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".warehouse"));
-                else
-                {
-                    Positive(e, F, w + ".warehouse.capacity", f.Warehouse.Capacity);
-                    Occupy(e, F, f, blocked, w + ".warehouse", f.Warehouse.Pos, f.Warehouse.Footprint);
-                }
-                if (f.DockOut == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".dockOut"));
-                else OutsideGrid(e, F, f, w + ".dockOut.truckPos", f.DockOut.TruckPos);
-
                 if (f.Walls != null)
                     for (int k = 0; k < f.Walls.Length; k++)
                         Occupy(e, F, f, blocked, $"{w}.walls[{k}]", f.Walls[k], new GridPos(1, 1));
@@ -178,23 +166,92 @@ namespace SofaSoGood.Core.Data
                         if (!CheckId(e, F, $"{w}.stations[{s}]", st?.Id, stationIds)) continue;
                         string sw = $"{w}.stations[{st.Id}]";
                         if (d.Process(st.Process) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, sw + ".process", st.Process));
-                        Positive(e, F, sw + ".slots", st.Slots);
-                        Positive(e, F, sw + ".inputCap", st.InputCap);
-                        Positive(e, F, sw + ".outputCap", st.OutputCap);
                         Occupy(e, F, f, blocked, sw, st.Pos, st.Footprint);
-                        int spots = st.WorkSpots?.Length ?? 0;
-                        if (spots < st.Slots)
-                            e.Add(new DataError(DataErrorCodes.OutOfRange, F, sw + ".workSpots", $"{spots} < slots {st.Slots}"));
+                        if (st.Slots == 0) e.Add(new DataError(DataErrorCodes.Empty, F, sw + ".operatorSpots"));
                     }
                 }
 
-                // workSpot은 그리드 안이고 막힌 칸이 아니어야 한다
+                // 물건을 놓는 자리(대차·파렛트·내려놓는 자리·출고 칸)는 서로 겹치지 않고, 기계 칸이 아니다
+                var placed = new Dictionary<GridPos, string>();
+                var cartSpots = new HashSet<GridPos>();
+                void Place(string where, GridPos p, bool cartSpot)
+                {
+                    if (!InGrid(f, p)) { e.Add(new DataError(DataErrorCodes.OutOfGrid, F, where, p.ToString())); return; }
+                    if (blocked.TryGetValue(p, out var b)) e.Add(new DataError(DataErrorCodes.Overlap, F, where, $"{p} ↔ {b}"));
+                    if (placed.TryGetValue(p, out var o)) e.Add(new DataError(DataErrorCodes.Overlap, F, where, $"{p} ↔ {o}"));
+                    else placed[p] = where;
+                    if (cartSpot) cartSpots.Add(p);
+                }
+
+                if (f.MaterialIn == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".materialIn"));
+                else
+                {
+                    OutsideGrid(e, F, f, w + ".materialIn.truckPos", f.MaterialIn.TruckPos);
+                    if (f.MaterialIn.PalletSpots == null || f.MaterialIn.PalletSpots.Length == 0)
+                        e.Add(new DataError(DataErrorCodes.Empty, F, w + ".materialIn.palletSpots"));
+                    else
+                        for (int k = 0; k < f.MaterialIn.PalletSpots.Length; k++)
+                            Place($"{w}.materialIn.palletSpots[{k}]", f.MaterialIn.PalletSpots[k], false);
+                    Place(w + ".materialIn.cartSpot", f.MaterialIn.CartSpot, true);
+                }
+                if (f.Outbound == null || f.Outbound.Cells == null || f.Outbound.Cells.Length == 0)
+                    e.Add(new DataError(DataErrorCodes.Empty, F, w + ".outbound.cells"));
+                else
+                    for (int k = 0; k < f.Outbound.Cells.Length; k++)
+                        Place($"{w}.outbound.cells[{k}]", f.Outbound.Cells[k], true);
+                if (f.DockOut == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".dockOut"));
+                else OutsideGrid(e, F, f, w + ".dockOut.truckPos", f.DockOut.TruckPos);
+
+                if (f.Stations != null)
+                {
+                    foreach (var st in f.Stations)
+                    {
+                        if (st?.Id == null) continue;
+                        string sw = $"{w}.stations[{st.Id}]";
+                        bool hasInCart = st.InputCart.HasValue, hasFrom = !string.IsNullOrEmpty(st.InputFrom);
+                        if (hasInCart == hasFrom)
+                            e.Add(new DataError(DataErrorCodes.BadRange, F, sw + ".inputCart/inputFrom", "exactly one"));
+                        bool hasOutCart = st.OutputCart.HasValue, hasDrop = st.DropSpots != null && st.DropSpots.Length > 0;
+                        if (hasOutCart == hasDrop)
+                            e.Add(new DataError(DataErrorCodes.BadRange, F, sw + ".outputCart/dropSpots", "exactly one"));
+                        if (hasInCart) Place(sw + ".inputCart", st.InputCart.Value, true);
+                        if (hasOutCart) Place(sw + ".outputCart", st.OutputCart.Value, true);
+                        if (hasDrop)
+                            for (int k = 0; k < st.DropSpots.Length; k++) Place($"{sw}.dropSpots[{k}]", st.DropSpots[k], false);
+                        if (hasFrom)
+                        {
+                            StationDef src = null;
+                            foreach (var o in f.Stations) if (o?.Id == st.InputFrom) src = o;
+                            if (src == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, sw + ".inputFrom", st.InputFrom));
+                            else if (src.DropSpots == null || src.DropSpots.Length == 0)
+                                e.Add(new DataError(DataErrorCodes.Empty, F, $"{w}.stations[{src.Id}].dropSpots", "inputFrom " + st.Id));
+                        }
+                    }
+                }
+
+                // 대차 시작 자리는 대차 자리여야 하고 겹치지 않는다
+                if (f.Carts == null || f.Carts.Length == 0) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".carts"));
+                else
+                {
+                    var seenCarts = new HashSet<GridPos>();
+                    for (int k = 0; k < f.Carts.Length; k++)
+                    {
+                        var p = f.Carts[k];
+                        if (!cartSpots.Contains(p)) e.Add(new DataError(DataErrorCodes.UnknownRef, F, $"{w}.carts[{k}]", p.ToString()));
+                        else if (!seenCarts.Add(p)) e.Add(new DataError(DataErrorCodes.Overlap, F, $"{w}.carts[{k}]", p.ToString()));
+                    }
+                }
+
+                // 사람이 서는 자리는 걸을 수 있어야 한다
                 CheckSpots(e, F, f, blocked, w + ".materialIn.workSpots", f.MaterialIn?.WorkSpots);
-                CheckSpots(e, F, f, blocked, w + ".warehouse.workSpots", f.Warehouse?.WorkSpots);
+                CheckSpots(e, F, f, blocked, w + ".outbound.workSpots", f.Outbound?.WorkSpots);
                 CheckSpots(e, F, f, blocked, w + ".dockOut.workSpots", f.DockOut?.WorkSpots);
                 if (f.Stations != null)
                     foreach (var st in f.Stations)
-                        if (st != null) CheckSpots(e, F, f, blocked, $"{w}.stations[{st.Id}].workSpots", st.WorkSpots);
+                        if (st != null) CheckSpots(e, F, f, blocked, $"{w}.stations[{st.Id}].operatorSpots", st.OperatorSpots);
+
+                // 모든 자리가 서로 걸어서 이어져 있어야 한다
+                CheckReachable(e, F, f, blocked, w, placed);
 
                 // 모든 제품 경로의 공정마다 인원을 감당할 스테이션이 있어야 한다
                 foreach (var p in d.Products)
@@ -211,7 +268,52 @@ namespace SofaSoGood.Core.Data
                             e.Add(new DataError(DataErrorCodes.MissingId, F, $"{w}.stations", $"{p.Id}:{step.Process} x{step.RequiredWorkers}"));
                     }
                 }
+
+                // 대차로 내보내는 공정의 단계마다 제품의 대차 적재 한도가 있어야 한다
+                foreach (var p in d.Products)
+                {
+                    if (p?.Route == null) continue;
+                    if (p.CartCapFor("raw") <= 0)
+                        e.Add(new DataError(DataErrorCodes.MissingId, DataLoader.ProductsFile, $"[{p.Id}].cartCap", "raw"));
+                    if (f.Stations == null) continue;
+                    foreach (var step in p.Route)
+                    {
+                        var proc = step == null ? null : d.Process(step.Process);
+                        if (proc == null) continue;
+                        foreach (var st in f.Stations)
+                            if (st != null && st.Process == step.Process && st.OutputCart.HasValue && p.CartCapFor(proc.DoneStage) <= 0)
+                                e.Add(new DataError(DataErrorCodes.MissingId, DataLoader.ProductsFile, $"[{p.Id}].cartCap", proc.DoneStage));
+                    }
+                }
             }
+        }
+
+        /// <summary>작업자 자리·물건 자리·하역 자리가 모두 첫 작업자 자리에서 걸어서 닿는지 (4방향).</summary>
+        static void CheckReachable(List<DataError> e, string file, FactoryDef f, Dictionary<GridPos, string> blocked, string w, Dictionary<GridPos, string> placed)
+        {
+            var targets = new List<(GridPos, string)>();
+            if (f.Stations != null)
+                foreach (var st in f.Stations)
+                    if (st?.OperatorSpots != null)
+                        for (int k = 0; k < st.OperatorSpots.Length; k++) targets.Add((st.OperatorSpots[k], $"{w}.stations[{st.Id}].operatorSpots[{k}]"));
+            foreach (var kv in placed) targets.Add((kv.Key, kv.Value));
+            if (f.MaterialIn?.WorkSpots != null) foreach (var p in f.MaterialIn.WorkSpots) targets.Add((p, w + ".materialIn.workSpots"));
+            if (f.Outbound?.WorkSpots != null) foreach (var p in f.Outbound.WorkSpots) targets.Add((p, w + ".outbound.workSpots"));
+            if (targets.Count == 0) return;
+            var start = targets[0].Item1;
+            if (!InGrid(f, start) || blocked.ContainsKey(start)) return;
+            var seen = new HashSet<GridPos> { start };
+            var queue = new Queue<GridPos>();
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue();
+                foreach (var n in new[] { new GridPos(c.X + 1, c.Y), new GridPos(c.X - 1, c.Y), new GridPos(c.X, c.Y + 1), new GridPos(c.X, c.Y - 1) })
+                    if (InGrid(f, n) && !blocked.ContainsKey(n) && seen.Add(n)) queue.Enqueue(n);
+            }
+            foreach (var (p, where) in targets)
+                if (InGrid(f, p) && !blocked.ContainsKey(p) && !seen.Contains(p))
+                    e.Add(new DataError(DataErrorCodes.Unreachable, file, where, p.ToString()));
         }
 
         static void ValidateWorkers(DataSet d, List<DataError> e)
@@ -308,7 +410,23 @@ namespace SofaSoGood.Core.Data
             if (b == null) return;
             if (b.UnderstaffMultiplier < 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "understaffMultiplier", b.UnderstaffMultiplier.ToString()));
             NonNegative(e, F, "overstaffBonusPerWorker", b.OverstaffBonusPerWorker);
-            NonNegative(e, F, "handoffSeconds", b.HandoffSeconds);
+            var l = b.Logistics;
+            if (l == null) { e.Add(new DataError(DataErrorCodes.Empty, F, "logistics")); return; }
+            if (l.PullMinLoad <= 0 || l.PullMinLoad > 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "logistics.pullMinLoad", l.PullMinLoad.ToString()));
+            NonNegative(e, F, "logistics.cartAttachSeconds", l.CartAttachSeconds);
+            NonNegative(e, F, "logistics.cartLoadSecondsPerUnit", l.CartLoadSecondsPerUnit);
+            NonNegative(e, F, "logistics.floorStackSecondsPerUnit", l.FloorStackSecondsPerUnit);
+            NonNegative(e, F, "logistics.palletUnloadSeconds", l.PalletUnloadSeconds);
+            Positive(e, F, "logistics.haulSpeedMultiplier", l.HaulSpeedMultiplier);
+            Positive(e, F, "logistics.pairCarrySpeedMultiplier", l.PairCarrySpeedMultiplier);
+            NonNegative(e, F, "logistics.pairWaitTimeout", l.PairWaitTimeout);
+            Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
+            foreach (var size in new[] { "small", "large" })
+            {
+                if (l.CarrySpeedMultiplier == null || !l.CarrySpeedMultiplier.TryGetValue(size, out var m))
+                    e.Add(new DataError(DataErrorCodes.MissingId, F, "logistics.carrySpeedMultiplier", size));
+                else Positive(e, F, $"logistics.carrySpeedMultiplier[{size}]", m);
+            }
         }
 
         // ---- 공통 검사 ----

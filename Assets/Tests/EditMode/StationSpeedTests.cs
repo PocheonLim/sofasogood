@@ -58,15 +58,12 @@ namespace SofaSoGood.Tests
         /// <summary>아이템 하나를 스테이션 입력에 넣고 출력에 나올 때까지 걸린 스텝 수.</summary>
         int StepsToFinish(Simulation sim, string stationId, string productId, int stepIndex)
         {
-            var s = sim.State;
-            var st = s.Station(stationId);
-            var it = new Item { Id = s.NextItemId++, ProductId = productId, StepIndex = stepIndex, State = ItemState.Queued, PickupDay = 10, Location = stationId };
-            s.Items.Add(it);
-            st.Input.Add(it.Id);
+            var it = SimTestKit.PutOnInput(sim, stationId, 1, productId)[0];
+            Assert.AreEqual(stepIndex, it.StepIndex);
             for (int n = 1; n < 100000; n++)
             {
                 sim.Step(_data.Config.SimStep);
-                if (it.StepIndex > stepIndex) return n; // 완료 즉시 다음 공정으로 넘어갈 수 있어 Output이 아니라 StepIndex로 판정
+                if (it.StepIndex > stepIndex) return n; // 완료 판정은 StepIndex로 (완료품이 대차·내려놓는 자리로 바로 간다)
             }
             return -1;
         }
@@ -123,15 +120,12 @@ namespace SofaSoGood.Tests
 
         int StepsToFinishLimited(Simulation sim, string stationId, string productId, int stepIndex, int limit)
         {
-            var s = sim.State;
-            var st = s.Station(stationId);
-            var it = new Item { Id = s.NextItemId++, ProductId = productId, StepIndex = stepIndex, State = ItemState.Queued, PickupDay = 10, Location = stationId };
-            s.Items.Add(it);
-            st.Input.Add(it.Id);
+            var it = SimTestKit.PutOnInput(sim, stationId, 1, productId)[0];
+            Assert.AreEqual(stepIndex, it.StepIndex);
             for (int n = 1; n <= limit; n++)
             {
                 sim.Step(_data.Config.SimStep);
-                if (it.StepIndex > stepIndex) return n; // 완료 즉시 다음 공정으로 넘어갈 수 있어 Output이 아니라 StepIndex로 판정
+                if (it.StepIndex > stepIndex) return n; // 완료 판정은 StepIndex로 (완료품이 대차·내려놓는 자리로 바로 간다)
             }
             return -1;
         }

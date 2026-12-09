@@ -44,14 +44,26 @@ namespace SofaSoGood.Core.Sim
         /// <summary>다음 아이템 ID.</summary>
         public int NextItemId = 1;
 
-        /// <summary>자재 더미의 아이템 ID (도착 순).</summary>
-        public List<int> MaterialPile = new List<int>();
+        /// <summary>대차 (factories.json carts 순서로 만든다).</summary>
+        public List<Cart> Carts = new List<Cart>();
 
-        /// <summary>창고의 아이템 ID.</summary>
-        public List<int> Warehouse = new List<int>();
+        /// <summary>자재 파렛트.</summary>
+        public List<Pallet> Pallets = new List<Pallet>();
 
-        /// <summary>창고로 이동 중인 아이템 수.</summary>
-        public int WarehouseIncoming;
+        /// <summary>다음 파렛트 ID.</summary>
+        public int NextPalletId = 1;
+
+        /// <summary>조립 완료 내려놓는 자리 상태 (정의 순서).</summary>
+        public List<DropSlot> DropSlots = new List<DropSlot>();
+
+        /// <summary>다음 운반 일 ID.</summary>
+        public int NextTaskId = 1;
+
+        /// <summary>마지막 진행 뒤 지난 게임 시간(초). 정체 경고용.</summary>
+        public double SinceProgress;
+
+        /// <summary>정체 경고를 이미 냈는지 (진행이 생기면 false).</summary>
+        public bool StallWarned;
 
         /// <summary>직원 목록.</summary>
         public List<Worker> Workers = new List<Worker>();
@@ -66,6 +78,35 @@ namespace SofaSoGood.Core.Sim
         public Worker Worker(int id)
         {
             for (int i = 0; i < Workers.Count; i++) if (Workers[i].Id == id) return Workers[i];
+            return null;
+        }
+
+        /// <summary>ID로 대차를 찾는다. 없으면 null.</summary>
+        public Cart Cart(int id)
+        {
+            for (int i = 0; i < Carts.Count; i++) if (Carts[i].Id == id) return Carts[i];
+            return null;
+        }
+
+        /// <summary>자리에 놓인 대차. 없으면 null.</summary>
+        public Cart CartAt(string spotId)
+        {
+            if (spotId == null) return null;
+            for (int i = 0; i < Carts.Count; i++) if (Carts[i].SpotId == spotId) return Carts[i];
+            return null;
+        }
+
+        /// <summary>자리에 놓인 파렛트. 없으면 null.</summary>
+        public Pallet PalletAt(string spotId)
+        {
+            for (int i = 0; i < Pallets.Count; i++) if (Pallets[i].SpotId == spotId) return Pallets[i];
+            return null;
+        }
+
+        /// <summary>내려놓는 자리 상태. 없으면 null.</summary>
+        public DropSlot Drop(string spotId)
+        {
+            for (int i = 0; i < DropSlots.Count; i++) if (DropSlots[i].SpotId == spotId) return DropSlots[i];
             return null;
         }
 

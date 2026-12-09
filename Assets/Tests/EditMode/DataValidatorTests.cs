@@ -36,10 +36,10 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void ZeroSlots()
+        public void NoOperatorSpots()
         {
-            _d.Factory("tier1").Stations[0].Slots = 0;
-            AssertHas(DataErrorCodes.OutOfRange, DataLoader.FactoriesFile, "slots");
+            _d.Factory("tier1").Stations[0].OperatorSpots = new GridPos[0];
+            AssertHas(DataErrorCodes.Empty, DataLoader.FactoriesFile, "operatorSpots");
         }
 
         [Test]
@@ -52,7 +52,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void StationOutOfGrid()
         {
-            _d.Factory("tier1").Stations[3].Pos = new GridPos(9, 2);
+            _d.Factory("tier1").Stations[3].Pos = new GridPos(11, 3);
             _d.Factory("tier1").Stations[3].Footprint = new GridPos(2, 1);
             AssertHas(DataErrorCodes.OutOfGrid, DataLoader.FactoriesFile, "st_pack");
         }
@@ -60,8 +60,84 @@ namespace SofaSoGood.Tests
         [Test]
         public void WorkSpotOnBlockedTile()
         {
-            _d.Factory("tier1").Stations[0].WorkSpots[0] = new GridPos(4, 3); // 엣지 스테이션 칸
+            _d.Factory("tier1").Stations[0].OperatorSpots[0] = new GridPos(8, 1); // 엣지 기계 칸
             AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "st_cut");
+        }
+
+        [Test]
+        public void CartSpotOnMachine()
+        {
+            _d.Factory("tier1").Stations[0].OutputCart = new GridPos(8, 1); // 엣지 기계 칸
+            AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "st_cut].outputCart");
+        }
+
+        [Test]
+        public void PlacementSpotsOverlap()
+        {
+            _d.Factory("tier1").Outbound.Cells[0] = new GridPos(2, 5); // 포장 완료 대차 자리
+            // 출고 칸을 먼저 놓으므로 나중에 놓는 포장 완료 대차 자리에서 겹침이 보고된다
+            AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "st_pack].outputCart");
+        }
+
+        [Test]
+        public void CartStartMustBeCartSpot()
+        {
+            _d.Factory("tier1").Carts[0] = new GridPos(0, 0); // 파렛트 자리
+            AssertHas(DataErrorCodes.UnknownRef, DataLoader.FactoriesFile, "carts[0]");
+        }
+
+        [Test]
+        public void TwoCartsOnOneSpot()
+        {
+            var f = _d.Factory("tier1");
+            f.Carts[1] = f.Carts[0];
+            AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "carts[1]");
+        }
+
+        [Test]
+        public void InputNeedsExactlyOneSource()
+        {
+            _d.Factory("tier1").Stations[3].InputCart = new GridPos(5, 5);
+            AssertHas(DataErrorCodes.BadRange, DataLoader.FactoriesFile, "st_pack].inputCart/inputFrom");
+        }
+
+        [Test]
+        public void OutputNeedsExactlyOneTarget()
+        {
+            _d.Factory("tier1").Stations[2].OutputCart = new GridPos(7, 4);
+            AssertHas(DataErrorCodes.BadRange, DataLoader.FactoriesFile, "st_asm].outputCart/dropSpots");
+        }
+
+        [Test]
+        public void InputFromNeedsDropSpots()
+        {
+            _d.Factory("tier1").Stations[3].InputFrom = "st_edge";
+            AssertHas(DataErrorCodes.Empty, DataLoader.FactoriesFile, "st_edge].dropSpots");
+        }
+
+        [Test]
+        public void UnreachableSpot()
+        {
+            // 출하 담당 자리 (2,7)의 이웃 (3,7)·(2,6)을 벽으로 막는다. 나머지 이웃 (1,7)은 출고 칸이라 걸을 수 있으므로 출고 칸에서 뺀다.
+            var f = _d.Factory("tier1");
+            f.Outbound.Cells = new[] { new GridPos(0, 6), new GridPos(1, 6), new GridPos(0, 7) };
+            f.Carts = new[] { new GridPos(0, 1), new GridPos(2, 2), new GridPos(4, 2), new GridPos(6, 2), new GridPos(10, 1), new GridPos(10, 5), new GridPos(2, 5) };
+            f.Walls = new[] { new GridPos(3, 7), new GridPos(2, 6), new GridPos(1, 7) };
+            AssertHas(DataErrorCodes.Unreachable, DataLoader.FactoriesFile, "outbound.workSpots");
+        }
+
+        [Test]
+        public void MissingCartCapForStage()
+        {
+            _d.Product("bookshelf").CartCap.Remove("edged");
+            AssertHas(DataErrorCodes.MissingId, DataLoader.ProductsFile, "bookshelf");
+        }
+
+        [Test]
+        public void PullMinLoadRange()
+        {
+            _d.Balance.Logistics.PullMinLoad = 1.5;
+            AssertHas(DataErrorCodes.OutOfRange, DataLoader.BalanceFile, "pullMinLoad");
         }
 
         [Test]

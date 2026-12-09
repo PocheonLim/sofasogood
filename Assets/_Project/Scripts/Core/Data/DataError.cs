@@ -42,5 +42,8 @@ namespace SofaSoGood.Core.Data
         public const string OutOfGrid = "data.error.out_of_grid";
         public const string Overlap = "data.error.overlap";
         public const string Unsupported = "data.error.unsupported";
+
+        /// <summary>걸어서 갈 수 없는 칸.</summary>
+        public const string Unreachable = "data.error.unreachable";
     }
 }

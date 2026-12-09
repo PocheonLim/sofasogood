@@ -167,7 +167,7 @@ namespace SofaSoGood.Unity.View
         string AssignmentName(string assignment)
         {
             if (assignment == null) return Loc.Get("ui.worker.unassigned");
-            if (assignment == Worker.WarehouseAssignment) return Loc.Get("ui.factory.warehouse");
+            if (assignment == Worker.ShippingAssignment) return Loc.Get("ui.worker.shipping");
             var st = WorkerOps.FindStation(_sim.Factory, assignment);
             return st != null ? Loc.Get(_sim.Data.Process(st.Process).NameKey) : assignment;
         }

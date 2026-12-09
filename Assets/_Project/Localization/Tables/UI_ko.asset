@@ -141,6 +141,19 @@ MonoBehaviour:
     m_Localized: +1
     m_Metadata:
       m_Items: []
+  - m_Id: 305285523853312
+    m_Localized: "[{0}] {1}: \uAC78\uC5B4\uC11C \uAC08 \uC218 \uC5C6\uB294 \uCE78
+      {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 305285578379264
+    m_Localized: "\uCD9C\uACE0"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 305285578379265
+    m_Localized: "\uC7AC\uACE0\xB7\uCD9C\uD558"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

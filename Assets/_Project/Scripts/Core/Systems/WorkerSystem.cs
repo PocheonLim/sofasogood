@@ -33,22 +33,56 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < s.Workers.Count; i++) Move(s, ctx, s.Workers[i]);
         }
 
-        /// <summary>스테이션의 일감 수: 입력 버퍼 + 이동해 오는 중 + 처리 중 (출력이 막혀 끝난 채 대기 중인 것은 뺀다).</summary>
-        public static int WorkCount(StationState st)
+        /// <summary>스테이션 투입(대차 또는 내려놓는 자리)에 있는 아이템 수.</summary>
+        public static int InputCount(GameState s, SpotTable spots, int index)
         {
-            int n = st.Input.Count + st.Incoming;
+            var inSpot = spots.StationIn[index];
+            if (inSpot != null)
+            {
+                var c = s.CartAt(inSpot.Id);
+                return c == null ? 0 : c.Items.Count;
+            }
+            int from = spots.InputFrom[index];
+            if (from < 0) return 0;
+            int n = 0;
+            foreach (var sp in spots.StationDrops[from]) if (s.Drop(sp.Id).ItemId >= 0) n++;
+            return n;
+        }
+
+        /// <summary>스테이션의 일감 수: 투입 아이템 + 처리 중 (완료품을 놓을 곳을 기다리는 것은 뺀다).</summary>
+        public static int WorkCount(GameState s, SpotTable spots, int index)
+        {
+            var st = s.Stations[index];
+            int n = InputCount(s, spots, index);
             if (st.Current >= 0 && st.Progress < 1) n++;
             return n;
         }
 
         /// <summary>지금 또는 다음에 처리할 아이템이 요구하는 인원. 일감이 없으면 1.</summary>
-        public static int RequiredWorkers(GameState s, StepContext ctx, StationState st)
+        public static int RequiredWorkers(GameState s, StepContext ctx, int index)
         {
-            int id = st.Current >= 0 ? st.Current : (st.Input.Count > 0 ? st.Input[ProductionSystem.PickNext(s, st)] : -1);
+            var st = s.Stations[index];
+            int id = st.Current >= 0 ? st.Current : NextInputItem(s, ctx.Spots, index);
             if (id < 0) return 1;
             var it = s.Item(id);
             var route = ctx.Data.Product(it.ProductId).Route;
             return it.StepIndex < route.Length ? route[it.StepIndex].RequiredWorkers : 1;
+        }
+
+        /// <summary>투입에서 다음에 꺼낼 아이템 ID. 없으면 -1.</summary>
+        static int NextInputItem(GameState s, SpotTable spots, int index)
+        {
+            var inSpot = spots.StationIn[index];
+            if (inSpot != null)
+            {
+                var c = s.CartAt(inSpot.Id);
+                if (c == null || c.IsEmpty) return -1;
+                return c.Items[ProductionOps.PickEarliest(s, c.Items)];
+            }
+            int from = spots.InputFrom[index];
+            if (from < 0) return -1;
+            foreach (var sp in spots.StationDrops[from]) { int id = s.Drop(sp.Id).ItemId; if (id >= 0) return id; }
+            return -1;
         }
 
         /// <summary>스테이션에 자리를 잡은(가는 중 포함) 직원 수.</summary>
@@ -82,7 +116,7 @@ namespace SofaSoGood.Core.Systems
                 spot = w.TargetSpot;
                 return true;
             }
-            foreach (var p in def.WorkSpots)
+            foreach (var p in def.OperatorSpots)
             {
                 if (Occupant(s, p, w) == null)
                 {
@@ -99,14 +133,14 @@ namespace SofaSoGood.Core.Systems
             var f = ctx.Factory;
             var cfg = ctx.Data.Workers;
             int own = WorkerOps.StationIndex(f, w.Assignment);
-            int ownWork = own >= 0 ? WorkCount(s.Stations[own]) : 0;
+            int ownWork = own >= 0 ? WorkCount(s, ctx.Spots, own) : 0;
 
             // 겸업 중: 돕는 곳에 일감이 남아 있고 담당 일감이 returnThreshold 미만이면 계속 돕는다
             if (w.Helping && s.Multitask && w.TargetStation != null)
             {
                 int cur = WorkerOps.StationIndex(f, w.TargetStation);
                 bool ownWants = own >= 0 && ownWork >= cfg.ReturnThreshold;
-                if (cur >= 0 && WorkCount(s.Stations[cur]) > 0 && !ownWants)
+                if (cur >= 0 && WorkCount(s, ctx.Spots, cur) > 0 && !ownWants)
                 {
                     GoTo(s, ctx, w, f.Stations[cur].Id, w.TargetSpot, true);
                     return;
@@ -133,11 +167,11 @@ namespace SofaSoGood.Core.Systems
                 {
                     if (i == own) continue;
                     var st = s.Stations[i];
-                    int q = WorkCount(st);
+                    int q = WorkCount(s, ctx.Spots, i);
                     if (q < cfg.HelpThreshold) continue;
                     if (!FreeSpot(s, f.Stations[i], w, out var spot)) continue;
                     int present = Claimed(s, st.Id, w);
-                    int score = q * (present < RequiredWorkers(s, ctx, st) ? 2 : 1);
+                    int score = q * (present < RequiredWorkers(s, ctx, i) ? 2 : 1);
                     if (score > bestScore)
                     {
                         best = i;
@@ -159,7 +193,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>담당자가 돌아왔는데 자리가 없으면 돕던 직원의 자리를 넘겨받는다. 돕던 직원은 곧바로 다시 판단한다.</summary>
         static bool TakeFromHelper(GameState s, StationDef def, Worker w, out GridPos spot)
         {
-            foreach (var p in def.WorkSpots)
+            foreach (var p in def.OperatorSpots)
             {
                 var o = Occupant(s, p, w);
                 if (o != null && o.Helping && o.TargetStation == def.Id)
@@ -189,15 +223,15 @@ namespace SofaSoGood.Core.Systems
             {
                 // 지금 서 있는(가는) 자리가 담당 스테이션 자리면 그대로
                 if (w.HasTargetSpot)
-                    foreach (var p in ownDef.WorkSpots)
+                    foreach (var p in ownDef.OperatorSpots)
                         if (p.Equals(w.TargetSpot)) { home = p; hasHome = true; break; }
                 if (!hasHome)
-                foreach (var p in ownDef.WorkSpots)
+                foreach (var p in ownDef.OperatorSpots)
                     if (Occupant(s, p, w) == null) { home = p; hasHome = true; break; }
             }
-            else if (w.Assignment == Worker.WarehouseAssignment && f.Warehouse.WorkSpots.Length > 0)
+            else if (w.Assignment == Worker.ShippingAssignment && f.Outbound.WorkSpots != null && f.Outbound.WorkSpots.Length > 0)
             {
-                home = f.Warehouse.WorkSpots[0];
+                home = f.Outbound.WorkSpots[0];
                 hasHome = Occupant(s, home, w) == null;
             }
             w.Helping = false;

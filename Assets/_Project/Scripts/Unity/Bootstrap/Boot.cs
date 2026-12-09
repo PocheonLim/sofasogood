@@ -44,8 +44,8 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>직원 뷰 (선택 상태 포함).</summary>
         public WorkerView Workers { get; private set; }
 
-        /// <summary>아이템 상자 뷰.</summary>
-        public ItemStackView Items { get; private set; }
+        /// <summary>대차·파렛트·내려놓는 자리 뷰.</summary>
+        public CargoView Cargo { get; private set; }
 
         /// <summary>바닥 뷰.</summary>
         public FactoryView FactoryView { get; private set; }
@@ -109,7 +109,7 @@ namespace SofaSoGood.Unity.Bootstrap
             CameraController = CameraController.Create(transform, factory.GridW, factory.GridH);
             Labels = WorldLabels.Create(transform, UI, CameraController.Camera);
             FactoryView = FactoryView.Create(transform, factory, data, Labels);
-            Items = ItemStackView.Create(transform, Simulation, FactoryView, Labels);
+            Cargo = CargoView.Create(transform, Simulation, Labels, () => InterpolationAlpha);
             StationBarsView.Create(transform, Simulation, FactoryView);
             Workers = WorkerView.Create(transform, Simulation, Labels, () => InterpolationAlpha, () => _events);
             Scenario?.Setup?.Invoke(Simulation);

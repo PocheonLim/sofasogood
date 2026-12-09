@@ -30,6 +30,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>경로 탐색기 (버퍼 재사용).</summary>
         public AStar PathFinder;
 
+        /// <summary>물건 자리 목록.</summary>
+        public Model.SpotTable Spots;
+
         /// <summary>이번 스텝에 넘은 달력 경계 (ClockSystem이 매 스텝 채운다).</summary>
         public CalendarBoundary Boundary;
     }

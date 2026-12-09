@@ -1,11 +1,16 @@
 ﻿# EditMode 또는 PlayMode 테스트를 돌린다. 결과: TestResults/<platform>.xml
-param([Parameter(Mandatory = $true)][ValidateSet('editmode', 'playmode')][string]$Platform)
+param(
+    [Parameter(Mandatory = $true)][ValidateSet('editmode', 'playmode')][string]$Platform,
+    [string]$Filter
+)
 . (Join-Path $PSScriptRoot '_common.ps1')
 $tp = if ($Platform -eq 'editmode') { 'EditMode' } else { 'PlayMode' }
 New-Item -ItemType Directory -Force (Join-Path $ProjectRoot 'TestResults') | Out-Null
 $xml = Join-Path $ProjectRoot "TestResults/$Platform.xml"
 if (Test-Path $xml) { Remove-Item $xml -Force }
-$r = Invoke-Unity "test_$Platform" @('-runTests', '-testPlatform', $tp, '-testResults', "`"$xml`"")
+$unityArgs = @('-runTests', '-testPlatform', $tp, '-testResults', "`"$xml`"")
+if ($Filter) { $unityArgs += @('-testFilter', "`"$Filter`"") }
+$r = Invoke-Unity "test_$Platform" $unityArgs
 if (Test-Path $xml) {
     [xml]$doc = Get-Content $xml -Encoding UTF8
     $run = $doc.'test-run'

@@ -1,0 +1,70 @@
+using System;
+using System.Collections.Generic;
+
+namespace SofaSoGood.Core.Model
+{
+    /// <summary>대차: 정해진 자리에 놓이거나 직원이 끈다. 한 품목만 싣는다 (M1.5R).</summary>
+    [Serializable]
+    public sealed class Cart
+    {
+        /// <summary>고유 ID.</summary>
+        public int Id;
+
+        /// <summary>놓인 자리 ID. 끌려가는 중이면 null.</summary>
+        public string SpotId;
+
+        /// <summary>끄는 직원 ID. 없으면 -1.</summary>
+        public int HaulerId = -1;
+
+        /// <summary>실린 품목. 비어 있으면 null.</summary>
+        public string ProductId;
+
+        /// <summary>닫힘: 더 싣지 않고 적재율과 상관없이 당겨 갈 수 있다.</summary>
+        public bool Closed;
+
+        /// <summary>실린 아이템 ID.</summary>
+        public List<int> Items = new List<int>();
+
+        /// <summary>이 대차를 예약한 운반 일 ID. 없으면 -1.</summary>
+        public int ReservedBy = -1;
+
+        /// <summary>비었는지.</summary>
+        public bool IsEmpty => Items.Count == 0;
+
+        /// <summary>아이템을 다 꺼냈을 때 품목·닫힘을 초기화한다.</summary>
+        public void ResetIfEmpty()
+        {
+            if (Items.Count > 0) return;
+            ProductId = null;
+            Closed = false;
+        }
+    }
+
+    /// <summary>자재 파렛트: 같은 주문·품목의 자재 묶음.</summary>
+    [Serializable]
+    public sealed class Pallet
+    {
+        /// <summary>고유 ID.</summary>
+        public int Id;
+
+        /// <summary>파렛트 자리 ID.</summary>
+        public string SpotId;
+
+        /// <summary>품목.</summary>
+        public string ProductId;
+
+        /// <summary>남은 자재 아이템 ID.</summary>
+        public List<int> Items = new List<int>();
+    }
+
+    /// <summary>조립 완료 내려놓는 자리 하나.</summary>
+    [Serializable]
+    public sealed class DropSlot
+    {
+        /// <summary>자리 ID.</summary>
+        public string SpotId;
+
+        /// <summary>놓인 아이템. 없으면 -1.</summary>
+        public int ItemId = -1;
+    }
+}

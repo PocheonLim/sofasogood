@@ -45,7 +45,7 @@ namespace SofaSoGood.Core.Sim
         {
             var w = s.Worker(WorkerId);
             if (w == null) return;
-            if (Assignment != null && Assignment != Model.Worker.WarehouseAssignment && WorkerOps.StationIndex(ctx.Factory, Assignment) < 0) return;
+            if (Assignment != null && Assignment != Model.Worker.ShippingAssignment && WorkerOps.StationIndex(ctx.Factory, Assignment) < 0) return;
             w.Assignment = Assignment;
             w.DecisionTimer = 0; // 이번 스텝에 바로 다시 판단
         }
@@ -69,7 +69,7 @@ namespace SofaSoGood.Core.Sim
         }
     }
 
-    /// <summary>디버그: 자재 더미에 자재를 바로 내린다 (주문·트럭 없이 흐름 확인용). 디버그 허용 시에만.</summary>
+    /// <summary>디버그: 자재를 파렛트로 자재 구역에 바로 내린다 (주문·트럭 없이 흐름 확인용). 디버그 허용 시에만.</summary>
     public sealed class DebugAddMaterialCommand : ICommand
     {
         /// <summary>제품 ID.</summary>
@@ -97,7 +97,7 @@ namespace SofaSoGood.Core.Sim
         public void Execute(GameState s, StepContext ctx)
         {
             if (!ctx.AllowDebug || ctx.Data.Product(ProductId) == null || Qty <= 0) return;
-            ProductionOps.AddMaterial(s, ctx.Factory, OrderId, ProductId, Qty, PickupDay);
+            ProductionOps.AddMaterial(s, ctx.Data, ctx.Spots, OrderId, ProductId, Qty, PickupDay);
         }
     }
 }

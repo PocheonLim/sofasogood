@@ -14,9 +14,9 @@ namespace SofaSoGood.Tests
             var d = r.Data;
             Assert.AreEqual(4, d.Processes.Count);
             Assert.AreEqual(3, d.Products.Count);
-            Assert.AreEqual(10, d.Factory("tier1").GridW);
-            Assert.AreEqual(7, d.Factory("tier1").GridH);
-            Assert.AreEqual(new GridPos(-1, 3), d.Factory("tier1").MaterialIn.TruckPos);
+            Assert.AreEqual(12, d.Factory("tier1").GridW);
+            Assert.AreEqual(8, d.Factory("tier1").GridH);
+            Assert.AreEqual(new GridPos(-1, 0), d.Factory("tier1").MaterialIn.TruckPos);
             Assert.AreEqual(new IntRange(260, 320).Max, d.Product("bed_headboard").SubcontractFee.Max);
             Assert.AreEqual(2, d.Product("bed_headboard").Route[1].RequiredWorkers);
             Assert.AreEqual(3, d.Client("client_a").Products["nightstand"]);
@@ -63,7 +63,7 @@ namespace SofaSoGood.Tests
         public void BadGridPos_IsParseError()
         {
             var src = MemoryDataSource.FromProject();
-            src.Files[DataLoader.FactoriesFile] = src.Files[DataLoader.FactoriesFile].Replace("\"truckPos\": [-1, 3]", "\"truckPos\": [-1]");
+            src.Files[DataLoader.FactoriesFile] = src.Files[DataLoader.FactoriesFile].Replace("\"truckPos\": [-1, 0]", "\"truckPos\": [-1]");
             var r = DataLoader.Load(src, "ko");
             Assert.IsTrue(r.Errors.Any(e => e.Code == DataErrorCodes.Parse && e.File == DataLoader.FactoriesFile));
         }

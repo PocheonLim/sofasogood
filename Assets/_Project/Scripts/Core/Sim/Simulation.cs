@@ -29,6 +29,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>걷기 경로 탐색기.</summary>
         public Path.AStar PathFinder => _ctx.PathFinder;
 
+        /// <summary>물건 자리 목록.</summary>
+        public SpotTable Spots => _ctx.Spots;
+
         /// <summary>디버그 커맨드 허용 여부.</summary>
         public bool AllowDebug
         {
@@ -43,7 +46,7 @@ namespace SofaSoGood.Core.Sim
             State = state ?? throw new ArgumentNullException(nameof(state));
             var factory = data.Factory(state.FactoryId) ?? throw new ArgumentException("unknown factory " + state.FactoryId);
             var map = Path.GridMap.Build(factory);
-            _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events, Factory = factory, Map = map, PathFinder = new Path.AStar(map) };
+            _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events, Factory = factory, Map = map, PathFinder = new Path.AStar(map), Spots = new SpotTable(factory) };
             // Step 순서는 SPEC 3장
             _systems.Add(new ClockSystem());
             // OfferSystem, TruckSystem (M1.6)
@@ -66,6 +69,11 @@ namespace SofaSoGood.Core.Sim
             };
             var f = data.Factory(s.FactoryId);
             foreach (var st in f.Stations) s.Stations.Add(new StationState { Id = st.Id, Process = st.Process });
+            var spots = new SpotTable(f);
+            int cartId = 1;
+            foreach (var p in f.Carts) s.Carts.Add(new Cart { Id = cartId++, SpotId = spots.At(p).Id });
+            foreach (var sp in spots.All)
+                if (sp.Kind == SpotKind.Drop) s.DropSlots.Add(new DropSlot { SpotId = sp.Id });
             var rng = new Rng(s.Rng);
             var assigns = data.Config.StartAssignments;
             for (int i = 0; i < data.Config.StartWorkers; i++)

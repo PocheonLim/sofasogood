@@ -92,6 +92,25 @@ namespace SofaSoGood.Core.Data
         public override void WriteJson(JsonWriter writer, GridPos value, JsonSerializer serializer) => IntPairJson.Write(writer, value.X, value.Y);
     }
 
+    /// <summary>없을 수도 있는 GridPos 필드용 변환기 (필드에 직접 붙인다).</summary>
+    public sealed class NullableGridPosConverter : JsonConverter<GridPos?>
+    {
+        /// <inheritdoc />
+        public override GridPos? ReadJson(JsonReader reader, Type objectType, GridPos? existingValue, bool hasExistingValue, JsonSerializer serializer)
+        {
+            if (reader.TokenType == JsonToken.Null) return null;
+            var (a, b) = IntPairJson.Read(reader);
+            return new GridPos(a, b);
+        }
+
+        /// <inheritdoc />
+        public override void WriteJson(JsonWriter writer, GridPos? value, JsonSerializer serializer)
+        {
+            if (value.HasValue) IntPairJson.Write(writer, value.Value.X, value.Value.Y);
+            else writer.WriteNull();
+        }
+    }
+
     /// <summary>IntRange JSON 변환기.</summary>
     public sealed class IntRangeConverter : JsonConverter<IntRange>
     {

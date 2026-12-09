@@ -3,7 +3,7 @@ using SofaSoGood.Core.Data;
 
 namespace SofaSoGood.Core.Path
 {
-    /// <summary>공장 걷기 맵. 스테이션·창고·자재 더미·벽이 차지한 칸은 걸을 수 없다.</summary>
+    /// <summary>공장 걷기 맵. 기계·작업대와 벽이 차지한 칸만 걸을 수 없다 (대차·파렛트·출고 칸은 걸을 수 있다).</summary>
     public sealed class GridMap
     {
         readonly bool[] _blocked;
@@ -28,8 +28,6 @@ namespace SofaSoGood.Core.Path
             var m = new GridMap(f.GridW, f.GridH);
             if (f.Stations != null)
                 foreach (var st in f.Stations) m.BlockRect(st.Pos, st.Footprint);
-            if (f.Warehouse != null) m.BlockRect(f.Warehouse.Pos, f.Warehouse.Footprint);
-            if (f.MaterialIn != null) m.Block(f.MaterialIn.Pos);
             if (f.Walls != null)
                 foreach (var w in f.Walls) m.Block(w);
             return m;

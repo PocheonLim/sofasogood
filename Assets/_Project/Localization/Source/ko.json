@@ -22,13 +22,13 @@
     "ui.hud.zoom.in": "+",
     "ui.hud.zoom.out": "-",
     "ui.newgame.default_company": "새싹 가구",
-    "ui.factory.warehouse": "창고",
     "ui.factory.material_in": "자재",
-    "ui.factory.warehouse_count": "창고 {0}/{1}",
-    "ui.factory.material_in_count": "자재 {0}/{1}",
     "ui.worker.label": "{0} · {1}",
     "ui.worker.unassigned": "담당 없음",
-    "ui.fx.processed": "+1"
+    "ui.fx.processed": "+1",
+    "data.error.unreachable": "[{0}] {1}: 걸어서 갈 수 없는 칸 {2}",
+    "ui.factory.outbound": "출고",
+    "ui.worker.shipping": "재고·출하"
   },
   "Game": {
     "process.cut.name": "가공",

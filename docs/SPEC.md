@@ -88,7 +88,7 @@ Game.Unity (MonoBehaviour)
 | `SetSpeed` | speedIndex | 0, 1, 2, 4배 |
 | `AcceptOffer` | offerId | 제안 → 진행 주문, 자재 트럭 예약 |
 | `DeclineOffer` | offerId | 제안 삭제 |
-| `AssignWorker` | workerId, stationId / `"warehouse"` / null | 담당 지정. `"warehouse"` = 창고·출하 담당, null = 담당 없음 |
+| `AssignWorker` | workerId, stationId / `"shipping"` / null | 담당 지정. `"shipping"` = 재고·출하 담당, null = 담당 없음 |
 | `SetMultitask` | bool | 전체 겸업 허용 토글 (기본 true) |
 | `HireCandidate` | candidateId | 고용 (한도 확인) |
 | `FireWorker` | workerId | 해고, 퇴직금 지출 |
@@ -198,6 +198,7 @@ docs/
 [
   {
     "id": "nightstand", "nameKey": "product.nightstand.name", "size": "small",
+    "palletCap": 20, "cartCap": { "raw": 12, "cut": 12, "edged": 12, "packed": 12 }, "floorStackCap": 16,
     "route": [
       { "process": "cut",      "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 3.0, "requiredWorkers": 1 },
@@ -208,6 +209,7 @@ docs/
   },
   {
     "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
+    "palletCap": 20, "cartCap": { "raw": 10, "cut": 10, "edged": 10, "packed": 10 }, "floorStackCap": 12,
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 5.0, "requiredWorkers": 1 },
@@ -218,6 +220,7 @@ docs/
   },
   {
     "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
+    "palletCap": 10, "cartCap": { "raw": 6, "cut": 6, "edged": 6, "packed": 8 }, "floorStackCap": 10,
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 6.0, "requiredWorkers": 2 },
@@ -229,32 +232,50 @@ docs/
 ]
 ```
 
-### factories.json
+- `palletCap`: 자재 파렛트 하나에 실리는 수. `cartCap[stage]`: 대차 하나의 적재 한도 (`raw`와 대차로 내보내는 공정의 `doneStage`마다 필요, 검증함). `floorStackCap`: 출고 영역 바닥 더미 하나의 한도 (M1.5R.6).
+- 대차에는 **한 품목만** 싣는다 (7.1).
+
+### factories.json (M1.5R)
 
 ```json
 [
   {
     "id": "tier1", "nameKey": "factory.tier1.name",
-    "gridW": 10, "gridH": 7, "workerCap": 8, "maxActiveOrders": 3,
-    "materialIn": { "pos": [0, 3], "capacity": 60, "truckPos": [-1, 3], "workSpots": [[1, 3]] },
-    "warehouse":  { "pos": [7, 5], "footprint": [2, 1], "capacity": 40, "workSpots": [[7, 6]] },
-    "dockOut":    { "truckPos": [10, 5], "workSpots": [[9, 5]] },
+    "gridW": 12, "gridH": 8, "workerCap": 8, "maxActiveOrders": 3,
+    "materialIn": {
+      "truckPos": [-1, 0], "workSpots": [[1, 1]],
+      "palletSpots": [[0, 0], [1, 0], [2, 0]], "cartSpot": [0, 1]
+    },
+    "outbound": {
+      "cells": [[0, 6], [1, 6], [0, 7], [1, 7]],
+      "workSpots": [[2, 7]]
+    },
+    "dockOut": { "truckPos": [-1, 7], "workSpots": [[0, 5]] },
     "stations": [
-      { "id": "st_cut",  "process": "cut",      "pos": [2, 3], "footprint": [1, 1], "slots": 1, "inputCap": 8, "outputCap": 4, "workSpots": [[2, 4]] },
-      { "id": "st_edge", "process": "edge",     "pos": [4, 3], "footprint": [2, 1], "slots": 2, "inputCap": 8, "outputCap": 4, "workSpots": [[4, 4], [5, 4]] },
-      { "id": "st_asm",  "process": "assemble", "pos": [6, 2], "footprint": [2, 1], "slots": 2, "inputCap": 8, "outputCap": 4, "workSpots": [[6, 3], [7, 3]] },
-      { "id": "st_pack", "process": "pack",     "pos": [8, 2], "footprint": [1, 1], "slots": 2, "inputCap": 8, "outputCap": 4, "workSpots": [[8, 3], [9, 3]] }
+      { "id": "st_cut",  "process": "cut",      "pos": [3, 1], "footprint": [1, 1],
+        "operatorSpots": [[3, 2]], "inputCart": [2, 2], "outputCart": [4, 2] },
+      { "id": "st_edge", "process": "edge",     "pos": [7, 1], "footprint": [3, 1],
+        "operatorSpots": [[7, 2], [9, 2]], "inputCart": [6, 2], "outputCart": [10, 1], "autoOutput": true },
+      { "id": "st_asm",  "process": "assemble", "pos": [8, 6], "footprint": [2, 1],
+        "operatorSpots": [[8, 5], [9, 5]], "inputCart": [10, 5], "dropSpots": [[7, 6], [6, 6], [6, 7]] },
+      { "id": "st_pack", "process": "pack",     "pos": [3, 6], "footprint": [1, 1],
+        "operatorSpots": [[3, 5], [4, 5]], "inputFrom": "st_asm", "outputCart": [2, 5] }
     ],
+    "carts": [[0, 1], [2, 2], [4, 2], [6, 2], [10, 1], [10, 5], [2, 5], [1, 7]],
     "walls": []
   }
 ]
 ```
 
-- 좌표는 `[gx, gy]`, 그리드는 x 0–9, y 0–6. `truckPos`는 그리드 바깥(벽 너머)에 트럭이 서는 자리다.
-- `materialIn.workSpots`는 하역하는 자리, `warehouse.workSpots`는 창고·출하 담당의 기본 자리, `dockOut.workSpots`는 상차하는 자리다.
-
-- `workerCap`은 고용 한도. 첫 공장 라인 인원(가공 1, 엣지 2, 조립 2, 포장 2, 창고·출하 1)의 합 8이다. 창고·출하 담당은 스테이션이 아니라 `warehouse` 담당으로 배치한다.
-- 스테이션과 창고가 차지한 타일은 걸을 수 없다. `workSpots`는 직원이 서서 일하는 타일이다.
+- 좌표는 `[gx, gy]`, 그리드는 x 0–11, y 0–7. `truckPos`는 그리드 바깥(벽 너머)에 트럭이 서는 자리다.
+- **기계·작업대**(`pos`·`footprint`)와 벽만 걸을 수 없다. 대차 자리, 파렛트 자리, 내려놓는 자리, 출고 칸은 걸을 수 있다.
+- 스테이션: `operatorSpots`(작업자 자리, 개수 = 인원 한도), 투입은 `inputCart`(대차 자리) 또는 `inputFrom`(그 스테이션의 `dropSpots`에서 받음) 중 하나, 완료는 `outputCart`(대차 자리) 또는 `dropSpots`(완료품을 하나씩 내려놓는 바닥 칸) 중 하나. `autoOutput`은 기계 끝에 자동으로 쌓이는 표시용 플래그(엣지).
+- `materialIn`: `palletSpots`(파렛트 자리), `cartSpot`(자재 적재 대차 자리), `workSpots`(하역·싣기 자리).
+- `outbound`: 출고 대기 영역 `cells`, 출하 담당 대기 자리 `workSpots`. 창고 건물은 없다.
+- `carts`: 대차 시작 자리. 길이가 공장의 대차 수다.
+- 검증: 물건 자리끼리·기계 칸과 겹치지 않음, 대차 시작 자리는 대차 자리, 투입·완료는 각각 정확히 하나, 모든 자리가 첫 작업자 자리에서 걸어서 닿음(`data.error.unreachable`), 제품 경로 공정마다 인원 한도가 맞는 스테이션.
+- `workerCap`은 고용 한도. 재고·출하 담당은 스테이션이 아니라 `"shipping"` 담당으로 배치한다.
+- 그리드는 10×7에서 12×8로 넓혔다 (M1.5R.1 캡처에서 대차 운반 거리가 1칸뿐이고 라벨이 겹쳐서).
 
 ### workers.json
 
@@ -309,23 +330,40 @@ docs/
 {
   "understaffMultiplier": 3.0,
   "overstaffBonusPerWorker": 0.25,
-  "handoffSeconds": 0.4
+  "logistics": {
+    "pullMinLoad": 0.5,
+    "cartAttachSeconds": 0.5,
+    "cartLoadSecondsPerUnit": 0.3,
+    "floorStackSecondsPerUnit": 0.3,
+    "palletUnloadSeconds": 2.0,
+    "haulSpeedMultiplier": 0.7,
+    "carrySpeedMultiplier": { "small": 0.9, "large": 0.6 },
+    "pairCarrySpeedMultiplier": 0.6,
+    "pairWaitTimeout": 5.0,
+    "stallWarnSeconds": 30.0
+  }
 }
 ```
 
+- `handoffSeconds`(자동 넘기기)는 M1.5R에서 없앴다. 물류 계수의 뜻은 `docs/specs/M1R-logistics.md` 3.1.
+
 ## 7. 시스템 규칙 (M1)
 
-### 7.1 아이템과 흐름
+### 7.1 아이템과 흐름 (M1.5R: 직원이 대차로 옮긴다)
 
-- 주문을 수락하면 다음 날(`materialTruckDelayDays`) 자재 트럭이 와서 `qty`개의 자재 유닛을 `materialIn`에 내린다 (창고·출하 담당 또는 비어 있는 직원이 내린다).
-- 자재 1유닛 = 가구 1개. 각 유닛은 `Item { id, orderId, productId, stepIndex, state }`다.
-- `state`: `Raw`(자재 더미) → `Queued`(스테이션 입력 버퍼) → `InProcess` → `Done`(출력 버퍼) → 다음 스테이션 `Queued` … → 마지막 공정 후 `Stored`(창고) → `Loaded`(트럭).
-- 넘기기: 출력 버퍼에 아이템이 있고 다음 공정 스테이션의 입력 버퍼에 자리가 있으면 `handoffSeconds` 동안 자동으로 이동한다 (컨베이어처럼 보이는 미끄러짐 연출). 직원이 들고 가지 않는다.
-- 첫 공정(가공)의 입력은 `materialIn`에서 자동으로 채워진다. 마지막 공정(포장)의 출력은 창고로 자동 이동한다. 창고가 가득 차면 포장 출력 버퍼에서 대기한다.
-- 입력 버퍼에 아이템이 여러 개면 **픽업일이 빠른 주문**의 아이템부터 처리한다.
-- **병목이 눈에 보여야 한다.** 각 버퍼의 아이템은 스테이션 옆에 작은 상자로 쌓여 보인다 (최대 8개 표시 + 숫자).
+상세 규칙은 `docs/specs/M1R-logistics.md` 2장. 요약:
+
+- 자재 1유닛 = 가구 1개 = `Item { id, orderId, productId, stepIndex, state, pickupDay, location }`. 상태: `OnPallet` → `OnCart` → `InProcess` → (`OnCart` 또는 `OnDropSpot`) … → 포장 완료 `OnCart` → 출고 영역 → `Loaded`(M1.6).
+- 자재는 파렛트로 자재 구역에 내려진다 (파렛트 하나 = `palletCap`개). 지금은 디버그 커맨드가 만든다 (M1.6에서 트럭 하역).
+- 스테이션은 작업자 자리에 `Working` 직원이 있을 때만 투입에서 아이템을 꺼낸다. 투입은 투입 대차(또는 포장은 조립 내려놓는 자리), 꺼내는 순서는 **픽업일이 빠른 것, 같으면 ID가 작은 것**.
+- 처리가 끝나면 완료 대차(조립은 빈 내려놓는 자리)에 놓는다. 놓을 수 없으면 진행 1에서 기다리고 막힘 사유를 남긴다: `no_output_cart`(완료 자리에 대차 없음), `output_full`(가득·닫힘), `output_closed`(품목이 달라 닫힘), `drop_full`(내려놓는 자리 꽉 참).
+- **대차는 한 품목만 싣는다.** 빈 대차에 처음 실린 품목이 그 대차의 품목이다. 가득 차거나, 다음에 실을 아이템의 품목이 다르거나, 자재 적재 대차에 그 품목 파렛트가 떨어지면 대차를 **닫는다**. 닫힌 대차는 더 싣지 않고 적재율과 상관없이 당겨 갈 수 있다. 비면 품목·닫힘이 초기화된다.
+- 공정 사이 운반은 직원이 한다 (당겨 오기, M1.5R.3 → 7.3).
+- **병목이 눈에 보여야 한다.** 대차 위 적재물(최대 6개 + 개수, 닫히면 개수 색이 바뀜), 파렛트 위 자재, 내려놓는 자리의 조립품이 그대로 보인다.
 
 ### 7.2 스테이션 작업 속도
+
+- (M1.5R) present는 `operatorSpots`에 서서 `Working`인 직원 수다. 완료품을 놓을 곳이 없으면 진행 1에서 기다린다 (7.1 막힘 사유).
 
 스테이션은 한 번에 아이템 1개를 처리한다. 매 스텝 진행량:
 
@@ -406,9 +444,13 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | 대상 | 플레이스홀더 표현 | ID 예시 |
 | --- | --- | --- |
 | 바닥 | 회색 마름모 타일, 체크무늬 2톤 | `tile_floor` |
-| 스테이션 | 공정별 색 사각형 + 공정명 라벨 | `station_cut` |
-| 창고 | 갈색 큰 사각형 | `area_warehouse` |
-| 자재 더미 | 베이지 상자 쌓기 | `item_raw` |
+| 스테이션 | 공정별 색 아이소 블록 + 공정명 라벨. 기계 공정 32px, 작업대(조립·포장) 18px 높이 | `station_cut` |
+| 대차 자리 | 바닥 칸 안쪽 회청색 마름모 표시 | `tile_cart_spot` |
+| 파렛트 자리 | 바닥 칸 나무색 마름모 표시 | `tile_pallet` |
+| 내려놓는 자리 | 바닥 칸 밝은 테두리 마름모 | `tile_drop` |
+| 출고 영역 | 바닥 칸 초록 반투명 + "출고" 라벨 | `tile_outbound` |
+| 대차 | 작은 회청색 아이소 블록(36px) + 적재물 상자 최대 6개 + 개수 (닫히면 주황 글자) | `obj_cart` |
+| 파렛트 | 나무색 납작 블록(44px) + 자재 상자 최대 8개 + 개수 | `obj_pallet` |
 | 아이템 | 작은 사각형, 단계별 색: 자재 베이지, 가공 연한 나무색, 엣지 테두리 있는 나무색, 조립 갈색, 포장 골판지색 | `item_{productId}_{stage}` |
 | 직원 | 원. 상태별 색: 작업 초록, 이동 파랑, 대기 회색, 겸업 주황 | `char_worker` |
 | 트럭 | 긴 사각형 (자재 트럭 흰색, 픽업 트럭 남색) | `truck_material`, `truck_pickup` |
@@ -417,7 +459,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 
 - 직원 머리 위에 처리 완료 시 작은 "+1"이 뜬다 (공정 진행이 눈에 보이게).
 - 스테이션 위에 진행 바 (0~1).
-- 클릭: 직원 클릭 → 선택. 선택 상태에서 스테이션 또는 창고 클릭 → `AssignWorker`.
+- 클릭: 직원 클릭 → 선택. 선택 상태에서 스테이션 또는 출고 영역 칸 클릭 → `AssignWorker` (출고 영역 = `"shipping"`).
 
 ## 9. UI (M1)
 

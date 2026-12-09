@@ -108,3 +108,6 @@
     background-color: rgba(30, 24, 18, 0.75);
     padding: 0 3px;
 }
+.stack-count--closed {
+    color: rgb(255, 170, 120);
+}

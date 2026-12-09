@@ -27,28 +27,10 @@ namespace SofaSoGood.Tests
             return w;
         }
 
-        /// <summary>스테이션 입력 버퍼에 아이템을 바로 넣는다.</summary>
-        static void Queue(Simulation sim, string stationId, int n, string product = "nightstand")
-        {
-            var s = sim.State;
-            var st = s.Station(stationId);
-            int stepIndex = _stepIndexOf(sim, st.Process, product);
-            for (int i = 0; i < n; i++)
-            {
-                var it = new Item { Id = s.NextItemId++, ProductId = product, StepIndex = stepIndex, State = ItemState.Queued, PickupDay = 10, Location = stationId };
-                s.Items.Add(it);
-                st.Input.Add(it.Id);
-            }
-        }
+        /// <summary>스테이션 투입에 아이템을 바로 놓는다.</summary>
+        static void Queue(Simulation sim, string stationId, int n, string product = "nightstand") => SimTestKit.PutOnInput(sim, stationId, n, product);
 
-        static int _stepIndexOf(Simulation sim, string process, string product)
-        {
-            var route = sim.Data.Product(product).Route;
-            for (int i = 0; i < route.Length; i++) if (route[i].Process == process) return i;
-            return 0;
-        }
-
-        static GridPos Spot(Simulation sim, string stationId, int i = 0) => SimTestKit.FindStation(sim.Factory, stationId).WorkSpots[i];
+        static GridPos Spot(Simulation sim, string stationId, int i = 0) => SimTestKit.FindStation(sim.Factory, stationId).OperatorSpots[i];
 
         [Test]
         public void NewGame_HasStartWorkersWithStartAssignments()
@@ -218,7 +200,7 @@ namespace SofaSoGood.Tests
             for (int i = 0; i < 6; i++) AddIdle(sim, null, new GridPos(1, i));
             Queue(sim, "st_edge", 8);
             Queue(sim, "st_asm", 8);
-            Queue(sim, "st_pack", 8);
+            Queue(sim, "st_pack", 3); // 내려놓는 자리 3칸
             for (int k = 0; k < 400; k++)
             {
                 SimTestKit.Run(sim, 1);
@@ -254,43 +236,12 @@ namespace SofaSoGood.Tests
             sim.Enqueue(new AssignWorkerCommand(w.Id, "no_such_station"));
             SimTestKit.Run(sim, 1);
             Assert.AreEqual("st_asm", w.Assignment);
-            sim.Enqueue(new AssignWorkerCommand(w.Id, Worker.WarehouseAssignment));
+            sim.Enqueue(new AssignWorkerCommand(w.Id, Worker.ShippingAssignment));
             SimTestKit.Run(sim, 1);
-            Assert.AreEqual(Worker.WarehouseAssignment, w.Assignment);
+            Assert.AreEqual(Worker.ShippingAssignment, w.Assignment);
             sim.Enqueue(new AssignWorkerCommand(w.Id, null));
             SimTestKit.Run(sim, 1);
             Assert.IsNull(w.Assignment);
-        }
-
-        [Test]
-        public void StartingCrew_DeliversTenNightstands()
-        {
-            // 시작 직원 3명(가공·엣지·포장)만으로, 조립은 겸업으로 메워 10개가 창고까지 간다
-            var s = Simulation.NewGame(_data, 3);
-            var sim = new Simulation(_data, s) { AllowDebug = true };
-            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 10, 10));
-            int guard = 40000;
-            while (s.Warehouse.Count < 10 && guard-- > 0) SimTestKit.Run(sim, 1);
-            Assert.AreEqual(10, s.Warehouse.Count);
-        }
-
-        [Test]
-        public void MoreWorkers_IsFaster()
-        {
-            int Time(int extra)
-            {
-                var s = Simulation.NewGame(_data, 3);
-                var sim = new Simulation(_data, s) { AllowDebug = true };
-                var f = sim.Factory;
-                string[] more = { "st_asm", "st_edge", "st_asm", "st_pack" };
-                for (int i = 0; i < extra; i++)
-                    s.Workers.Add(WorkerOps.CreateRandom(s, _data, new Rng(Rng.CreateState((ulong)(100 + i))), more[i], WorkerOps.HomeSpot(f, more[i])));
-                sim.Enqueue(new DebugAddMaterialCommand("nightstand", 12, 10));
-                int n = 0;
-                while (s.Warehouse.Count < 12 && n < 60000) { SimTestKit.Run(sim, 1); n++; }
-                return n;
-            }
-            Assert.Less(Time(2), Time(0));
         }
     }
 }

@@ -19,34 +19,37 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void StationsWarehouseAndPileAreBlocked()
+        public void OnlyMachinesAreBlocked()
         {
             var f = _data.Factory("tier1");
             foreach (var st in f.Stations)
                 for (int x = 0; x < st.Footprint.X; x++)
                     Assert.IsFalse(_map.IsWalkable(st.Pos.X + x, st.Pos.Y), st.Id);
-            Assert.IsFalse(_map.IsWalkable(7, 5));
-            Assert.IsFalse(_map.IsWalkable(8, 5));
-            Assert.IsFalse(_map.IsWalkable(0, 3));
-            // 10x7 = 70칸 - 스테이션 6칸 - 창고 2칸 - 자재 1칸
-            Assert.AreEqual(61, _map.WalkableCount);
+            // 대차 자리·파렛트 자리·내려놓는 자리·출고 칸은 걸을 수 있다
+            Assert.IsTrue(_map.IsWalkable(f.MaterialIn.CartSpot));
+            foreach (var p in f.MaterialIn.PalletSpots) Assert.IsTrue(_map.IsWalkable(p));
+            foreach (var p in f.Outbound.Cells) Assert.IsTrue(_map.IsWalkable(p));
+            foreach (var p in f.Carts) Assert.IsTrue(_map.IsWalkable(p));
+            // 12x8 = 96칸 - 가공 1 - 엣지 3 - 조립 2 - 포장 1
+            Assert.AreEqual(89, _map.WalkableCount);
         }
 
         [Test]
-        public void AllWorkSpotsAreWalkableAndReachable()
+        public void AllSpotsAreWalkableAndReachable()
         {
             var f = _data.Factory("tier1");
             var astar = new AStar(_map);
             var path = new List<GridPos>();
             var spots = new List<GridPos>();
             spots.AddRange(f.MaterialIn.WorkSpots);
-            spots.AddRange(f.Warehouse.WorkSpots);
+            spots.AddRange(f.Outbound.WorkSpots);
             spots.AddRange(f.DockOut.WorkSpots);
-            foreach (var st in f.Stations) spots.AddRange(st.WorkSpots);
+            spots.AddRange(f.Carts);
+            foreach (var st in f.Stations) spots.AddRange(st.OperatorSpots);
             foreach (var a in spots)
             {
                 Assert.IsTrue(_map.IsWalkable(a), a.ToString());
-                foreach (var b in spots) Assert.IsTrue(astar.FindPath(a, b, path), $"{a} → {b}");
+                foreach (var b in spots) Assert.IsTrue(a.Equals(b) || astar.FindPath(a, b, path), $"{a} → {b}");
             }
         }
 
@@ -55,17 +58,17 @@ namespace SofaSoGood.Tests
         {
             var astar = new AStar(_map);
             var path = new List<GridPos>();
-            // (2,4) → (2,2): 가공 스테이션 (2,3)을 돌아가야 한다 → 4칸
-            Assert.IsTrue(astar.FindPath(new GridPos(2, 4), new GridPos(2, 2), path));
+            // (3,2) → (3,0): 가공기 (3,1)을 돌아가야 한다 → 4칸
+            Assert.IsTrue(astar.FindPath(new GridPos(3, 2), new GridPos(3, 0), path));
             Assert.AreEqual(4, path.Count);
-            var prev = new GridPos(2, 4);
+            var prev = new GridPos(3, 2);
             foreach (var p in path)
             {
                 Assert.IsTrue(_map.IsWalkable(p));
                 Assert.AreEqual(1, System.Math.Abs(p.X - prev.X) + System.Math.Abs(p.Y - prev.Y));
                 prev = p;
             }
-            Assert.AreEqual(new GridPos(2, 2), path[path.Count - 1]);
+            Assert.AreEqual(new GridPos(3, 0), path[path.Count - 1]);
         }
 
         [Test]
@@ -81,7 +84,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void BlockedTargetFails()
         {
-            Assert.IsFalse(new AStar(_map).FindPath(new GridPos(1, 3), new GridPos(2, 3), new List<GridPos>()));
+            Assert.IsFalse(new AStar(_map).FindPath(new GridPos(1, 3), new GridPos(3, 1), new List<GridPos>()));
         }
 
         [Test]
@@ -92,6 +95,20 @@ namespace SofaSoGood.Tests
             Assert.AreEqual("st_cut", s.Stations[0].Id);
             Assert.AreEqual("edge", s.Station("st_edge").Process);
             Assert.AreEqual(-1, s.Stations[0].Current);
+        }
+
+        [Test]
+        public void NewGame_PlacesCartsAndDropSlots()
+        {
+            var s = Simulation.NewGame(_data, 1);
+            var f = _data.Factory("tier1");
+            Assert.AreEqual(f.Carts.Length, s.Carts.Count);
+            Assert.IsNotNull(s.CartAt("st_cut.in"));
+            Assert.IsNotNull(s.CartAt("material.cart"));
+            Assert.IsNotNull(s.CartAt("st_edge.out"));
+            Assert.IsNull(s.CartAt("st_pack.in"));
+            Assert.AreEqual(f.Stations[2].DropSpots.Length, s.DropSlots.Count);
+            foreach (var c in s.Carts) Assert.IsTrue(c.IsEmpty && c.HaulerId < 0);
         }
     }
 }

@@ -223,48 +223,51 @@ M1.5 플레이테스트에서 공정 사이 아이템이 혼자 미끄러져 가
 
 ### 3.4 factories.json (tier1 전면 교체)
 
+> M1.5R.1 첫 캡처에서 10×7은 대차 운반 거리가 1칸뿐이고 라벨이 겹쳐 **12×8로 넓혔다** (사용자 허용, 전후 캡처는 보고에 첨부). 파렛트 자리도 3칸으로 늘렸다 (디버그 주문 3품목이 한 번에 들어가도록).
+
 ```json
 {
-  "id": "tier1", "nameKey": "factory.tier1.name",
-  "gridW": 10, "gridH": 7, "workerCap": 8, "maxActiveOrders": 3,
-  "materialIn": {
-    "truckPos": [-1, 0], "workSpots": [[0, 1]],
-    "palletSpots": [[0, 0], [1, 0]], "cartSpot": [1, 1]
-  },
-  "outbound": {
-    "cells": [[0, 5], [1, 5], [0, 6], [1, 6]],
-    "workSpots": [[2, 6]]
-  },
-  "dockOut": { "truckPos": [-1, 6], "workSpots": [[0, 6]] },
-  "stations": [
-    { "id": "st_cut",  "process": "cut",      "pos": [2, 1], "footprint": [1, 1],
-      "operatorSpots": [[2, 2]], "inputCart": [1, 2], "outputCart": [3, 2] },
-    { "id": "st_edge", "process": "edge",     "pos": [5, 1], "footprint": [3, 1],
-      "operatorSpots": [[5, 2], [7, 2]], "inputCart": [4, 2], "outputCart": [8, 1], "autoOutput": true },
-    { "id": "st_asm",  "process": "assemble", "pos": [6, 5], "footprint": [2, 1],
-      "operatorSpots": [[6, 4], [7, 4]], "inputCart": [8, 4], "dropSpots": [[5, 5], [4, 5], [4, 6]] },
-    { "id": "st_pack", "process": "pack",     "pos": [2, 5], "footprint": [1, 1],
-      "operatorSpots": [[2, 4], [3, 4]], "inputFrom": "st_asm", "outputCart": [1, 4] }
-  ],
-  "carts": [[1, 1], [1, 2], [3, 2], [4, 2], [8, 1], [8, 4], [1, 4], [1, 6]],
-  "walls": []
-}
+    "id": "tier1", "nameKey": "factory.tier1.name",
+    "gridW": 12, "gridH": 8, "workerCap": 8, "maxActiveOrders": 3,
+    "materialIn": {
+      "truckPos": [-1, 0], "workSpots": [[1, 1]],
+      "palletSpots": [[0, 0], [1, 0], [2, 0]], "cartSpot": [0, 1]
+    },
+    "outbound": {
+      "cells": [[0, 6], [1, 6], [0, 7], [1, 7]],
+      "workSpots": [[2, 7]]
+    },
+    "dockOut": { "truckPos": [-1, 7], "workSpots": [[0, 5]] },
+    "stations": [
+      { "id": "st_cut",  "process": "cut",      "pos": [3, 1], "footprint": [1, 1],
+        "operatorSpots": [[3, 2]], "inputCart": [2, 2], "outputCart": [4, 2] },
+      { "id": "st_edge", "process": "edge",     "pos": [7, 1], "footprint": [3, 1],
+        "operatorSpots": [[7, 2], [9, 2]], "inputCart": [6, 2], "outputCart": [10, 1], "autoOutput": true },
+      { "id": "st_asm",  "process": "assemble", "pos": [8, 6], "footprint": [2, 1],
+        "operatorSpots": [[8, 5], [9, 5]], "inputCart": [10, 5], "dropSpots": [[7, 6], [6, 6], [6, 7]] },
+      { "id": "st_pack", "process": "pack",     "pos": [3, 6], "footprint": [1, 1],
+        "operatorSpots": [[3, 5], [4, 5]], "inputFrom": "st_asm", "outputCart": [2, 5] }
+    ],
+    "carts": [[0, 1], [2, 2], [4, 2], [6, 2], [10, 1], [10, 5], [2, 5], [1, 7]],
+    "walls": []
+  }
 ```
 
 배치 그림 (x →, y ↓, 화면에서는 아이소로 돌아간다):
 
 ```
-     x: 0    1    2    3    4    5    6    7    8    9
-y0:   P    P    .    .    .    .    .    .    .    .      P 파렛트 자리 (트럭 (-1,0))
-y1:   u    M♦   C    .    .    E━━━━━━━━━━E    E♦   .      C 가공기, E 엣지기(3칸), ♦ 대차 자리
-y2:   .    in♦  c@   out♦ in♦  e@   .    e@   .    .      @ 작업자 자리
-y3:   .    .    .    .    .    .    .    .    .    .      ← 통로
-y4:   .    po♦  p@   p@   .    .    a@   a@   in♦  .
-y5:   O    O    K    .    D    D    A━━━━A    .    .      A 조립대, K 포장대, D 조립품 내려놓는 자리
-y6:   O    O♦   s    .    D    .    .    .    .    .      O 출고 영역 (픽업 트럭 (-1,6)), s 출하 담당 자리
+     x: 0    1    2    3    4    5    6    7    8    9    10   11
+y0:   P    P    P    .    .    .    .    .    .    .    .    .     P 파렛트 자리 (트럭 (-1,0))
+y1:   M♦   u    .    C    .    .    .    E━━━━━━━━E    E♦   .     C 가공기, E 엣지기(3칸), ♦ 대차 자리
+y2:   .    .    in♦  c@   out♦ .    in♦  e@   .    e@   .    .     @ 작업자 자리, u 하역·싣기 자리
+y3:   .    .    .    .    .    .    .    .    .    .    .    .     ← 통로
+y4:   .    .    .    .    .    .    .    .    .    .    .    .     ← 통로
+y5:   d    .    po♦  p@   p@   .    .    .    a@   a@   in♦  .     d 픽업 트럭 상차 자리
+y6:   O    O    .    K    .    .    D    D    A━━━━A    .    .     A 조립대, K 포장대, D 조립품 내려놓는 자리
+y7:   O    O♦   s    .    .    .    D    .    .    .    .    .     O 출고 영역 (픽업 트럭 (-1,7)), s 출하 담당 자리
 ```
 
-- 흐름은 ㄷ자다. 윗줄(가공 → 엣지)은 오른쪽으로, 아랫줄(조립 → 포장)은 왼쪽으로 흐른다. 엣지 끝(8,1)에서 조립 투입(8,4)으로 내려가는 운반이 가장 길고 잘 보인다.
+- 흐름은 ㄷ자다. 윗줄(가공 → 엣지)은 오른쪽으로, 아랫줄(조립 → 포장)은 왼쪽으로 흐른다. 엣지 끝(10,1)에서 조립 투입(10,5)으로 내려가는 운반이 가장 길고 잘 보인다.
 - **삭제**: `warehouse` 블록 전체, `materialIn.pos`·`capacity`, 스테이션 `slots`·`inputCap`·`outputCap`·`workSpots`.
 - **바뀜**: `slots`는 `operatorSpots.length`로 대신한다.
 - **추가**:

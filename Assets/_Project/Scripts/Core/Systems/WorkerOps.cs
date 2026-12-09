@@ -48,12 +48,12 @@ namespace SofaSoGood.Core.Systems
             return pool[start];
         }
 
-        /// <summary>담당에 맞는 기본 자리: 스테이션 첫 workSpot, 창고 workSpot, 없으면 자재 하역 자리.</summary>
+        /// <summary>담당에 맞는 기본 자리: 스테이션 첫 작업자 자리, 출하 담당은 출고 영역 대기 자리, 없으면 자재 하역 자리.</summary>
         public static GridPos HomeSpot(FactoryDef f, string assignment)
         {
-            if (assignment == Worker.WarehouseAssignment && f.Warehouse.WorkSpots.Length > 0) return f.Warehouse.WorkSpots[0];
+            if (assignment == Worker.ShippingAssignment && f.Outbound.WorkSpots != null && f.Outbound.WorkSpots.Length > 0) return f.Outbound.WorkSpots[0];
             var st = FindStation(f, assignment);
-            if (st != null && st.WorkSpots.Length > 0) return st.WorkSpots[0];
+            if (st != null && st.Slots > 0) return st.OperatorSpots[0];
             return f.MaterialIn.WorkSpots.Length > 0 ? f.MaterialIn.WorkSpots[0] : new GridPos(0, 0);
         }
 

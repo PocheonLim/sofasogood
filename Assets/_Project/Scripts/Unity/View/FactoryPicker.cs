@@ -4,17 +4,18 @@ using UnityEngine;
 
 namespace SofaSoGood.Unity.View
 {
-    /// <summary>클릭한 월드 좌표가 어느 스테이션·창고 블록 위인지 찾는다 (블록 옆면·윗면 포함).</summary>
+    /// <summary>클릭한 월드 좌표가 어느 스테이션 블록(옆면·윗면 포함) 또는 출고 영역 칸 위인지 찾는다.</summary>
     public static class FactoryPicker
     {
-        /// <summary>담당 지정 대상 ID (스테이션 ID 또는 "warehouse"). 없으면 null.</summary>
+        /// <summary>담당 지정 대상 ID (스테이션 ID 또는 "shipping"). 없으면 null.</summary>
         public static string Pick(FactoryDef f, Vector2 world)
         {
             string best = null;
             float bestDepth = float.MinValue;
             foreach (var st in f.Stations)
                 Consider(world, st.Pos, st.Footprint, FactoryView.StationHeightPx, st.Id, ref best, ref bestDepth);
-            Consider(world, f.Warehouse.Pos, f.Warehouse.Footprint, FactoryView.WarehouseHeightPx, Worker.WarehouseAssignment, ref best, ref bestDepth);
+            foreach (var cell in f.Outbound.Cells)
+                Consider(world, cell, new GridPos(1, 1), 0, Worker.ShippingAssignment, ref best, ref bestDepth);
             return best;
         }
 

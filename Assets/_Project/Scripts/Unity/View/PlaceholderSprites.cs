@@ -48,6 +48,8 @@ namespace SofaSoGood.Unity.View
                 case "station_pack": return Hex(0xB8A07A);
                 case "area_warehouse": return Hex(0x6E5844);
                 case "area_material_in": return Hex(0x9C8B6E);
+                case "obj_cart": return Hex(0x6F8296);
+                case "obj_pallet": return Hex(0xA9824F);
                 case "item_raw": return Hex(0xE8D8B0);
                 case "item_cut": return Hex(0xE2C08D);
                 case "item_edged": return Hex(0xD8AE6E);
@@ -64,12 +66,44 @@ namespace SofaSoGood.Unity.View
         /// 아이소 블록 (footprint fx×fy 칸, 높이 heightPx). 윗면은 color, 왼쪽 면·오른쪽 면은 어둡게.
         /// 피벗은 footprint 바닥 중앙. 캐시 키는 id와 크기.
         /// </summary>
-        public static Sprite Block(string id, int fx, int fy, int heightPx, Color color)
+        public static Sprite Block(string id, int fx, int fy, int heightPx, Color color) => BlockCore($"{id}#{fx}x{fy}x{heightPx}", fx, fy, heightPx, color, TileW / 2);
+
+        /// <summary>한 칸보다 작은 아이소 블록 (대차·파렛트 등). sizePx = 바닥 마름모 너비(짝수, 4의 배수 권장).</summary>
+        public static Sprite MiniBlock(string id, int sizePx, int heightPx, Color color) => BlockCore($"{id}#mini{sizePx}x{heightPx}", 1, 1, heightPx, color, sizePx / 2);
+
+        /// <summary>바닥 칸 표시 (반투명 채움 + 테두리). 피벗은 마름모 가운데. 흰색 기반이 아니라 지정 색 그대로.</summary>
+        public static Sprite FloorMark(string id, Color fill, Color outline, int insetPx)
         {
-            string key = $"{id}#{fx}x{fy}x{heightPx}";
+            string key = $"mark#{id}";
             if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
-            int w = (fx + fy) * (TileW / 2);
-            int groundH = (fx + fy) * (TileH / 2);
+            int w = TileW, h = TileH;
+            var tex = NewTexture(w, h);
+            var px = new Color32[w * h];
+            float cx = w * 0.5f, cy = h * 0.5f;
+            float rx = cx - insetPx, ry = cy - insetPx * 0.5f;
+            float rxIn = rx - 2f, ryIn = ry - 1f;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = Mathf.Abs(x + 0.5f - cx), dy = Mathf.Abs(y + 0.5f - cy);
+                    float d = dx / rx + dy / ry;
+                    float dIn = dx / rxIn + dy / ryIn;
+                    px[y * w + x] = d > 1f ? new Color32(0, 0, 0, 0) : (dIn > 1f ? (Color32)outline : (Color32)fill);
+                }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), PixelsPerUnit, 0, SpriteMeshType.FullRect);
+            sprite.name = "placeholder_" + key;
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        static Sprite BlockCore(string key, int fx, int fy, int heightPx, Color color, int halfW)
+        {
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+            int halfH = halfW / 2;
+            int w = (fx + fy) * halfW;
+            int groundH = (fx + fy) * halfH;
             int h = groundH + heightPx;
             var tex = NewTexture(w, h);
             var px = new Color32[w * h];
@@ -78,10 +112,10 @@ namespace SofaSoGood.Unity.View
             Color32 right = Shade(color, 0.56f);
             Color32 edge = Shade(color, 0.42f);
             // 바닥 마름모 꼭짓점 (픽셀, y 위쪽): A 위, B 오른쪽, C 아래, D 왼쪽
-            float ax = fy * 32f, ay = groundH;
-            float bx = (fx + fy) * 32f, by = groundH - fx * 16f;
-            float cx = fx * 32f, cy = 0f;
-            float dx = 0f, dy = groundH - fy * 16f;
+            float ax = fy * (float)halfW, ay = groundH;
+            float bx = (fx + fy) * (float)halfW, by = groundH - fx * (float)halfH;
+            float cx = fx * (float)halfW, cy = 0f;
+            float dx = 0f, dy = groundH - fy * (float)halfH;
             for (int y = 0; y < h; y++)
             {
                 for (int x = 0; x < w; x++)
