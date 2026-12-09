@@ -21,7 +21,9 @@
     "ui.hud.speed.multiplier": "{0}배",
     "ui.hud.zoom.in": "+",
     "ui.hud.zoom.out": "-",
-    "ui.newgame.default_company": "새싹 가구"
+    "ui.newgame.default_company": "새싹 가구",
+    "ui.factory.warehouse": "창고",
+    "ui.factory.material_in": "자재"
   },
   "Game": {
     "process.cut.name": "가공",

@@ -54,16 +54,19 @@ namespace SofaSoGood.Unity.UI
         {
             var panel = Root?.panel;
             if (panel == null) return false;
-            var p = RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screenPos.x, Screen.height - screenPos.y));
+            float scale = _panel.scale > 0 ? _panel.scale : 1f;
+            var p = new Vector2(screenPos.x / scale, (Screen.height - screenPos.y) / scale);
             var picked = panel.Pick(p);
             return picked != null && picked != Root && picked != WorldLayer;
         }
 
-        /// <summary>월드 좌표 → 패널 좌표.</summary>
+        /// <summary>월드 좌표 → 패널 좌표. 화면·캡처 텍스처 어느 쪽이든 렌더 높이와 패널 배율로 직접 계산한다.</summary>
         public Vector2 WorldToPanel(Camera cam, Vector3 world)
         {
-            var panel = Root.panel;
-            return panel == null ? Vector2.zero : RuntimePanelUtils.CameraTransformWorldToPanel(panel, world, cam);
+            var sp = cam.WorldToScreenPoint(world);
+            float h = cam.targetTexture != null ? cam.targetTexture.height : Screen.height;
+            float scale = _panel.scale > 0 ? _panel.scale : 1f;
+            return new Vector2(sp.x / scale, (h - sp.y) / scale);
         }
 
         /// <summary>UI 루트를 만든다.</summary>

@@ -15,6 +15,13 @@ namespace SofaSoGood.Unity.View
             return PlaceholderSprites.Get(id);
         }
 
+        /// <summary>ID로 스프라이트를 찾는다. 없으면 placeholder가 만든 스프라이트.</summary>
+        public static Sprite Get(string id, System.Func<Sprite> placeholder)
+        {
+            if (Sprites.TryGetValue(id, out var s) && s != null) return s;
+            return placeholder();
+        }
+
         /// <summary>아트가 등록되어 있는지.</summary>
         public static bool HasArt(string id) => Sprites.ContainsKey(id);
 

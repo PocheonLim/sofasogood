@@ -5,7 +5,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 ## 현재 위치
 
 - 마일스톤: **M1 — 생산 프로토타입** (M1.1~M1.5 진행 후 멈춤)
-- 다음 작업: M1.2 공장·스테이션 모델과 뷰
+- 다음 작업: M1.3 아이템 흐름
 - 마지막 갱신: 2026-12-09
 
 ## 체크리스트
@@ -20,7 +20,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 
 ### M1 — 생산 프로토타입
 - [x] M1.1 시계·달력
-- [ ] M1.2 공장·스테이션 모델과 뷰
+- [x] M1.2 공장·스테이션 모델과 뷰
 - [ ] M1.3 아이템 흐름
 - [ ] M1.4 작업 속도
 - [ ] M1.5 직원 판단·이동
@@ -53,6 +53,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 | 2026-12-08 | M0.5 데이터 로딩·검증 | 6장 JSON 9개 + `names_ko.json`. `DataLoader`(모르는 필드도 오류), `DataValidator`(중복 ID, 참조, 범위, 그리드 밖, 칸 겹침, workSpot, 인원 감당 스테이션). 실패 시 UI Toolkit 오류 화면 | `capture data_error` 확인 |
 | 2026-12-08 | M0.6 CLI 스크립트 | `compile`·`test`·`capture`·`build`의 `.sh`·`.ps1` 모두 실행 확인. 공통 로그 요약은 `_common.*` | EditMode 60개 통과, PlayMode 스모크 통과, Windows 빌드 성공, 빌드된 플레이어로도 캡처 확인 |
 | 2026-12-09 | M1.1 시계·달력 | Calendar(1년차 1월 1주 1일 시작, 28일=1달), ClockSystem(경계 플래그 + DayStarted), HUD(회사명·날짜·현금·배속·줌, UXML/USS). CalendarTests 7개 통과 | 현금 표시: ui.currency.amount = 임시 기호 ◎ + 숫자. icon_coin 아트가 생기면 기호 대신 아이콘 |
+| 2026-12-09 | M1.2 공장·스테이션 모델과 뷰 | StationState·Item 모델, GridMap(스테이션·창고·자재 더미 칸 막음)·A*(4방향, 결정론), 아이소 블록 플레이스홀더, UI Toolkit 월드 라벨. GridMapTests 6개 통과 | 자재 더미 칸도 걷기 불가로 둠 (바뀐 결정 참고) |
 
 ## 바뀐 결정
 

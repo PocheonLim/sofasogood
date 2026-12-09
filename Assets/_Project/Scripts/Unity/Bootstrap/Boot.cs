@@ -38,6 +38,9 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>상단 HUD.</summary>
         public HudController Hud { get; private set; }
 
+        /// <summary>월드 라벨 층.</summary>
+        public WorldLabels Labels { get; private set; }
+
         /// <summary>바닥 뷰.</summary>
         public FactoryView FactoryView { get; private set; }
 
@@ -97,8 +100,9 @@ namespace SofaSoGood.Unity.Bootstrap
             _lastNonZeroSpeed = data.Config.DefaultSpeedIndex;
 
             var factory = data.Factory(state.FactoryId);
-            FactoryView = FactoryView.Create(transform, factory);
             CameraController = CameraController.Create(transform, factory.GridW, factory.GridH);
+            Labels = WorldLabels.Create(transform, UI, CameraController.Camera);
+            FactoryView = FactoryView.Create(transform, factory, data, Labels);
             if (Scenario != null) CameraController.SetZoom(Scenario.ZoomIndex);
             CameraController.PointerBlocked = UI.IsPointerOverUI;
             Hud = new HudController(UI, Simulation, CameraController);

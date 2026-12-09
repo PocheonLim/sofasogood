@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using SofaSoGood.Core.Model;
 
 namespace SofaSoGood.Core.Sim
 {
@@ -32,5 +34,37 @@ namespace SofaSoGood.Core.Sim
 
         /// <summary>현금.</summary>
         public long Cash;
+
+        /// <summary>스테이션 실행 상태 (factories.json의 순서와 같다).</summary>
+        public List<StationState> Stations = new List<StationState>();
+
+        /// <summary>모든 아이템 (트럭에 실려 나간 것은 지운다).</summary>
+        public List<Item> Items = new List<Item>();
+
+        /// <summary>다음 아이템 ID.</summary>
+        public int NextItemId = 1;
+
+        /// <summary>자재 더미의 아이템 ID (도착 순).</summary>
+        public List<int> MaterialPile = new List<int>();
+
+        /// <summary>창고의 아이템 ID.</summary>
+        public List<int> Warehouse = new List<int>();
+
+        /// <summary>창고로 이동 중인 아이템 수.</summary>
+        public int WarehouseIncoming;
+
+        /// <summary>ID로 스테이션을 찾는다. 없으면 null.</summary>
+        public StationState Station(string id)
+        {
+            for (int i = 0; i < Stations.Count; i++) if (Stations[i].Id == id) return Stations[i];
+            return null;
+        }
+
+        /// <summary>ID로 아이템을 찾는다. 없으면 null.</summary>
+        public Item Item(int id)
+        {
+            for (int i = 0; i < Items.Count; i++) if (Items[i].Id == id) return Items[i];
+            return null;
+        }
     }
 }

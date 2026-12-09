@@ -20,6 +20,12 @@ namespace SofaSoGood.Core.Sim
         /// <summary>게임 데이터.</summary>
         public DataSet Data { get; }
 
+        /// <summary>현재 공장 정의.</summary>
+        public FactoryDef Factory => _ctx.Factory;
+
+        /// <summary>현재 공장 걷기 맵.</summary>
+        public Path.GridMap Map => _ctx.Map;
+
         /// <summary>디버그 커맨드 허용 여부.</summary>
         public bool AllowDebug
         {
@@ -32,7 +38,9 @@ namespace SofaSoGood.Core.Sim
         {
             Data = data ?? throw new ArgumentNullException(nameof(data));
             State = state ?? throw new ArgumentNullException(nameof(state));
-            _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events };
+            var factory = data.Factory(state.FactoryId) ?? throw new ArgumentException("unknown factory " + state.FactoryId);
+            var map = Path.GridMap.Build(factory);
+            _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events, Factory = factory, Map = map, PathFinder = new Path.AStar(map) };
             // Step 순서는 SPEC 3장
             _systems.Add(new ClockSystem());
         }
@@ -41,7 +49,7 @@ namespace SofaSoGood.Core.Sim
         public static GameState NewGame(DataSet data, ulong entropySeed, string companyName = null)
         {
             ulong seed = data.Config.RngSeed != 0 ? data.Config.RngSeed : entropySeed;
-            return new GameState
+            var s = new GameState
             {
                 Seed = seed,
                 Rng = Rng.CreateState(seed),
@@ -50,6 +58,9 @@ namespace SofaSoGood.Core.Sim
                 CompanyName = companyName,
                 Cash = data.Config.StartCash,
             };
+            var f = data.Factory(s.FactoryId);
+            foreach (var st in f.Stations) s.Stations.Add(new StationState { Id = st.Id, Process = st.Process });
+            return s;
         }
 
         /// <summary>현재 달력 날짜.</summary>

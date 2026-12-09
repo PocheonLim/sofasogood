@@ -37,6 +37,125 @@ namespace SofaSoGood.Unity.View
             }
         }
 
+        /// <summary>ART_SPEC 10장 플레이스홀더 색. 모르는 ID는 자홍색.</summary>
+        public static Color ColorOf(string id)
+        {
+            switch (id)
+            {
+                case "station_cut": return Hex(0xC97B4A);
+                case "station_edge": return Hex(0xD9A35F);
+                case "station_assemble": return Hex(0x8E6B4A);
+                case "station_pack": return Hex(0xB8A07A);
+                case "area_warehouse": return Hex(0x6E5844);
+                case "area_material_in": return Hex(0x9C8B6E);
+                case "item_raw": return Hex(0xE8D8B0);
+                case "truck_material": return Hex(0xF0F0F0);
+                case "truck_pickup": return Hex(0x2E3E6E);
+                case "fx_smoke": return Hex(0xB0B0B0);
+                default: return Hex(0xFF00FF);
+            }
+        }
+
+        /// <summary>
+        /// 아이소 블록 (footprint fx×fy 칸, 높이 heightPx). 윗면은 color, 왼쪽 면·오른쪽 면은 어둡게.
+        /// 피벗은 footprint 바닥 중앙. 캐시 키는 id와 크기.
+        /// </summary>
+        public static Sprite Block(string id, int fx, int fy, int heightPx, Color color)
+        {
+            string key = $"{id}#{fx}x{fy}x{heightPx}";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+            int w = (fx + fy) * (TileW / 2);
+            int groundH = (fx + fy) * (TileH / 2);
+            int h = groundH + heightPx;
+            var tex = NewTexture(w, h);
+            var px = new Color32[w * h];
+            Color32 top = color;
+            Color32 left = Shade(color, 0.72f);
+            Color32 right = Shade(color, 0.56f);
+            Color32 edge = Shade(color, 0.42f);
+            // 바닥 마름모 꼭짓점 (픽셀, y 위쪽): A 위, B 오른쪽, C 아래, D 왼쪽
+            float ax = fy * 32f, ay = groundH;
+            float bx = (fx + fy) * 32f, by = groundH - fx * 16f;
+            float cx = fx * 32f, cy = 0f;
+            float dx = 0f, dy = groundH - fy * 16f;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float sx = x + 0.5f, sy = y + 0.5f;
+                    Color32 c = new Color32(0, 0, 0, 0);
+                    if (InQuad(sx, sy, ax, ay + heightPx, bx, by + heightPx, cx, cy + heightPx, dx, dy + heightPx)) c = top;
+                    else if (InQuad(sx, sy, dx, dy, cx, cy, cx, cy + heightPx, dx, dy + heightPx)) c = left;
+                    else if (InQuad(sx, sy, cx, cy, bx, by, bx, by + heightPx, cx, cy + heightPx)) c = right;
+                    px[y * w + x] = c;
+                }
+            }
+            // 윗면 테두리 1px로 모양을 읽기 쉽게 (원본 복사본으로 판정해 번지지 않게)
+            var src = (Color32[])px.Clone();
+            for (int y = 1; y < h - 1; y++)
+                for (int x = 1; x < w - 1; x++)
+                {
+                    if (!src[y * w + x].Equals(top)) continue;
+                    if (!src[y * w + x - 1].Equals(top) || !src[y * w + x + 1].Equals(top) || !src[(y - 1) * w + x].Equals(top) || !src[(y + 1) * w + x].Equals(top))
+                        px[y * w + x] = edge;
+                }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            var pivot = new Vector2((ax + cx) * 0.5f / w, (ay + cy) * 0.5f / h);
+            var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), pivot, PixelsPerUnit, 0, SpriteMeshType.FullRect);
+            sprite.name = "placeholder_" + key;
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        /// <summary>흰색 원 (색은 SpriteRenderer.color로 입힌다). 피벗은 바닥 중앙.</summary>
+        public static Sprite Circle(int diameter)
+        {
+            string key = "circle#" + diameter;
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+            var tex = NewTexture(diameter, diameter);
+            var px = new Color32[diameter * diameter];
+            float r = diameter * 0.5f;
+            for (int y = 0; y < diameter; y++)
+                for (int x = 0; x < diameter; x++)
+                {
+                    float ddx = x + 0.5f - r, ddy = y + 0.5f - r;
+                    float d2 = ddx * ddx + ddy * ddy;
+                    px[y * diameter + x] = d2 <= r * r ? (d2 >= (r - 1.2f) * (r - 1.2f) ? new Color32(60, 50, 40, 255) : new Color32(255, 255, 255, 255)) : new Color32(0, 0, 0, 0);
+                }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            var sprite = Sprite.Create(tex, new Rect(0, 0, diameter, diameter), new Vector2(0.5f, 0f), PixelsPerUnit, 0, SpriteMeshType.FullRect);
+            sprite.name = "placeholder_" + key;
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        /// <summary>단색 사각형 (캐시). 색은 SpriteRenderer.color로 입히도록 흰색으로 만든다.</summary>
+        public static Sprite WhiteBox(int w, int h, Vector2 pivot)
+        {
+            string key = $"box#{w}x{h}#{pivot.x}:{pivot.y}";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+            var sprite = Box(w, h, Color.white, pivot);
+            sprite.name = "placeholder_" + key;
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        static Color32 Shade(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);
+
+        static bool InQuad(float px, float py, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3)
+        {
+            // 볼록 사각형: 모든 변에 대해 같은 쪽에 있으면 안
+            float c0 = Cross(x0, y0, x1, y1, px, py), c1 = Cross(x1, y1, x2, y2, px, py);
+            float c2 = Cross(x2, y2, x3, y3, px, py), c3 = Cross(x3, y3, x0, y0, px, py);
+            bool neg = c0 < 0 || c1 < 0 || c2 < 0 || c3 < 0;
+            bool pos = c0 > 0 || c1 > 0 || c2 > 0 || c3 > 0;
+            return !(neg && pos);
+        }
+
+        static float Cross(float ax, float ay, float bx, float by, float px, float py) => (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+
         /// <summary>64×32 마름모 바닥 타일 (2:1 기울기, 피벗 중앙).</summary>
         public static Sprite Diamond(Color fill)
         {

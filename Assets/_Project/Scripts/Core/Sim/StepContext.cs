@@ -1,4 +1,5 @@
 using SofaSoGood.Core.Data;
+using SofaSoGood.Core.Path;
 
 namespace SofaSoGood.Core.Sim
 {
@@ -19,6 +20,15 @@ namespace SofaSoGood.Core.Sim
 
         /// <summary>디버그 커맨드 허용 여부 (개발 빌드·에디터).</summary>
         public bool AllowDebug;
+
+        /// <summary>현재 공장 정의.</summary>
+        public FactoryDef Factory;
+
+        /// <summary>현재 공장 걷기 맵.</summary>
+        public GridMap Map;
+
+        /// <summary>경로 탐색기 (버퍼 재사용).</summary>
+        public AStar PathFinder;
 
         /// <summary>이번 스텝에 넘은 달력 경계 (ClockSystem이 매 스텝 채운다).</summary>
         public CalendarBoundary Boundary;
