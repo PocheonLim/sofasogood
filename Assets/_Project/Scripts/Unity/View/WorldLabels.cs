@@ -42,6 +42,13 @@ namespace SofaSoGood.Unity.View
             return label;
         }
 
+        /// <summary>라벨의 월드 오프셋을 바꾼다 (쌓인 높이가 바뀔 때만 부른다).</summary>
+        public void SetOffset(Label label, Vector3 offset)
+        {
+            for (int i = 0; i < _entries.Count; i++)
+                if (_entries[i].Label == label) { _entries[i].Offset = offset; return; }
+        }
+
         void LateUpdate()
         {
             if (_camera == null) return;

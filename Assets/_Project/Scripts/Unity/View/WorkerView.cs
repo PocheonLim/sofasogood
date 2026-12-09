@@ -20,7 +20,7 @@ namespace SofaSoGood.Unity.View
         static readonly Color WorkingColor = new Color32(0x5B, 0xB0, 0x5B, 0xFF);
         static readonly Color WalkingColor = new Color32(0x5B, 0x8B, 0xD0, 0xFF);
         static readonly Color HaulingColor = new Color32(0x6C, 0xC8, 0xE8, 0xFF);
-        static readonly Color IdleColor = new Color32(0x9A, 0x9A, 0x9A, 0xFF);
+        static readonly Color IdleColor = new Color32(0x5C, 0x5C, 0x64, 0xFF); // 바닥 회색과 구분되는 진한 회색
         static readonly Color HelpingColor = new Color32(0xE0, 0x90, 0x40, 0xFF);
         static readonly Color SelectColor = new Color32(0xFF, 0xD8, 0x50, 0xFF);
 

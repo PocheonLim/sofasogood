@@ -10,6 +10,11 @@ namespace SofaSoGood.Unity.View
     /// </summary>
     public sealed class FactoryView : MonoBehaviour
     {
+        const float StationLabelRaisePx = -6f; // 윗면 가운데쯤 (윗면 뒤쪽 대차를 가리지 않게)
+        const float AreaLabelOutsideTiles = 0.8f;
+        const float AreaLabelDropPx = 0f;
+        const float AreaLabelFrontExtraTiles = 0.3f;
+
         /// <summary>기계 블록 높이(px). ART_SPEC: 1×1 캔버스 64×64 → 바닥 32 + 높이 32.</summary>
         public const int StationHeightPx = 32;
 
@@ -70,13 +75,19 @@ namespace SofaSoGood.Unity.View
                 var t = MakeBlock(st.Id, spriteId, st.Pos, st.Footprint, h);
                 _stations[st.Id] = t;
                 _heights[st.Id] = h;
-                labels?.Add(t, new Vector3(0, (h + 22f) / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get(process.NameKey));
+                // 라벨은 블록 윗면 위에 얹는다 (대차·작업자를 가리지 않게)
+                labels?.Add(t, new Vector3(0, (h + StationLabelRaisePx) / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get(process.NameKey), "station-label");
             }
 
             if (labels != null)
             {
-                labels.Add(Anchor("label_material", Center(factory.MaterialIn.PalletSpots)), new Vector3(0, 6f / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get("ui.factory.material_in"));
-                labels.Add(Anchor("label_outbound", Center(factory.Outbound.Cells)), new Vector3(0, 10f / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get("ui.factory.outbound"));
+                // 영역 라벨은 영역 바깥 가장자리(벽 쪽 x−)에 둔다. 영역 안 대차·파렛트를 가리지 않게
+                var materialCells = new GridPos[factory.MaterialIn.PalletSpots.Length + 1];
+                factory.MaterialIn.PalletSpots.CopyTo(materialCells, 0);
+                materialCells[materialCells.Length - 1] = factory.MaterialIn.CartSpot;
+                var below = new Vector3(0, -AreaLabelDropPx / PlaceholderSprites.PixelsPerUnit, 0);
+                labels.Add(Anchor("label_material", OuterEdge(materialCells)), below, Loc.Get("ui.factory.material_in"), "area-label");
+                labels.Add(Anchor("label_outbound", FrontEdge(factory.Outbound.Cells)), below, Loc.Get("ui.factory.outbound"), "area-label");
             }
         }
 
@@ -88,11 +99,26 @@ namespace SofaSoGood.Unity.View
             return t;
         }
 
-        static Vector2 Center(GridPos[] cells)
+        /// <summary>영역의 바깥 가장자리 점: 가장 작은 x 칸들의 y 가운데, x는 그 칸 반 칸 더 바깥.</summary>
+        static Vector2 OuterEdge(GridPos[] cells)
         {
-            float x = 0, y = 0;
-            foreach (var c in cells) { x += c.X; y += c.Y; }
-            return IsoMapper.GridToWorld(x / cells.Length, y / cells.Length);
+            int minX = int.MaxValue;
+            foreach (var c in cells) if (c.X < minX) minX = c.X;
+            float y = 0;
+            int n = 0;
+            foreach (var c in cells) if (c.X == minX) { y += c.Y; n++; }
+            return IsoMapper.GridToWorld(minX - AreaLabelOutsideTiles, y / n);
+        }
+
+        /// <summary>영역의 앞쪽(y+, 화면 왼쪽 아래) 가장자리 점: 가장 큰 y 칸들의 x 가운데, y는 반 칸 넘어.</summary>
+        static Vector2 FrontEdge(GridPos[] cells)
+        {
+            int maxY = int.MinValue;
+            foreach (var c in cells) if (c.Y > maxY) maxY = c.Y;
+            float x = 0;
+            int n = 0;
+            foreach (var c in cells) if (c.Y == maxY) { x += c.X; n++; }
+            return IsoMapper.GridToWorld(x / n, maxY + AreaLabelOutsideTiles + AreaLabelFrontExtraTiles);
         }
 
         void BuildMarks(FactoryDef f)

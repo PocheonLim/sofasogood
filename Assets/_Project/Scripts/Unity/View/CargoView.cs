@@ -23,6 +23,7 @@ namespace SofaSoGood.Unity.View
         const int PalletSizePx = 44, PalletHeightPx = 4;
         const int BoxW = 10, BoxH = 7, RowStepPx = 5, ColStepPx = 9;
         const int DropBoxW = 16, DropBoxH = 12;
+        const int BoxBaseRaisePx = 2, LabelGapPx = 1;
         const float HaulOffsetTiles = 0.55f;
         const float FrontEpsilon = 0.002f;
 
@@ -65,7 +66,7 @@ namespace SofaSoGood.Unity.View
             int rows = PalletBoxes / 2;
             _boxSprites = new Sprite[rows];
             for (int r = 0; r < rows; r++)
-                _boxSprites[r] = PlaceholderSprites.OutlinedBox(BoxW, BoxH, new Vector2(0.5f, -(float)(r * RowStepPx + 2) / BoxH));
+                _boxSprites[r] = PlaceholderSprites.OutlinedBox(BoxW, BoxH, new Vector2(0.5f, -(float)(r * RowStepPx + BoxBaseRaisePx) / BoxH));
             _dropSprite = PlaceholderSprites.OutlinedBox(DropBoxW, DropBoxH, new Vector2(0.5f, -2f / DropBoxH));
             var cartBase = SpriteCatalog.Get("obj_cart", () => PlaceholderSprites.MiniBlock("obj_cart", CartSizePx, CartHeightPx, PlaceholderSprites.ColorOf("obj_cart")));
             var palletBase = SpriteCatalog.Get("obj_pallet", () => PlaceholderSprites.MiniBlock("obj_pallet", PalletSizePx, PalletHeightPx, PlaceholderSprites.ColorOf("obj_pallet")));
@@ -114,8 +115,7 @@ namespace SofaSoGood.Unity.View
                 b.enabled = false;
                 pile.Boxes[i] = b;
             }
-            float top = (baseHeightPx + BoxH + RowStepPx * (boxes / 2 - 1) + 12f) / PlaceholderSprites.PixelsPerUnit;
-            pile.Count = _labels.Add(root, new Vector3(0, top, 0), string.Empty, "stack-count");
+            pile.Count = _labels.Add(root, CountOffset(1), string.Empty, "stack-count");
             pile.Count.style.display = DisplayStyle.None;
             return pile;
         }
@@ -179,8 +179,16 @@ namespace SofaSoGood.Unity.View
             pile.ShownCount = count;
             pile.ShownClosed = closed;
             pile.Count.text = count.ToString();
+            _labels.SetOffset(pile.Count, CountOffset((n + 1) / 2));
             pile.Count.style.display = count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             pile.Count.EnableInClassList("stack-count--closed", closed);
+        }
+
+        /// <summary>개수 라벨 위치: 그려진 맨 위 상자 윗면에서 LabelGapPx 위 (rows = 그려진 단 수).</summary>
+        static Vector3 CountOffset(int rows)
+        {
+            int topPx = BoxBaseRaisePx + System.Math.Max(0, rows - 1) * RowStepPx + BoxH + LabelGapPx;
+            return new Vector3(0, (float)topPx / PlaceholderSprites.PixelsPerUnit, 0);
         }
 
         /// <summary>플레이스홀더 색 ID item_{stage} (제품·단계별 캐시).</summary>
