@@ -1,4 +1,6 @@
 using UnityEngine;
+using System.Collections.Generic;
+using UnityEngine.TextCore.LowLevel;
 using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
 
@@ -16,10 +18,20 @@ namespace SofaSoGood.Unity.UI
         /// <summary>Resources 안의 기본 테마 경로.</summary>
         public const string ThemeResourcePath = "UI/DefaultTheme";
 
-        /// <summary>도트 폰트가 들어오기 전까지 쓰는 OS 한글 폰트 후보 (M7 전 임시).</summary>
+        /// <summary>기본 도트 폰트 (Fusion Pixel 12px Proportional, KR). Resources 기준 경로.</summary>
+        public const string FontResourcePath = "FusionPixel12/fusion-pixel-12px-proportional-ko";
+
+        /// <summary>도트 폰트의 기준 크기(px). UI 글자 크기는 이 값의 정수배만 쓴다.</summary>
+        public const int BaseFontSize = 12;
+
+        const int FontAtlasSize = 2048;
+        const int FontSamplingScale = 4;
+        const int FontAtlasPadding = 6;
+
+        /// <summary>도트 폰트에 없는 글자를 위한 OS 폰트 후보 (대체용).</summary>
         static readonly string[] FallbackFontFamilies = { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR" };
 
-        static FontAsset _fallbackFont;
+        static FontAsset _font;
 
         PanelSettings _panel;
         UIDocument _document;
@@ -79,19 +91,45 @@ namespace SofaSoGood.Unity.UI
             _panel.scale = ScaleFor(h);
         }
 
+        /// <summary>UI 전체에 쓰는 폰트 에셋 (도트 폰트 + OS 폰트 대체).</summary>
+        public static FontAsset Font
+        {
+            get
+            {
+                if (_font == null) _font = CreateFont();
+                return _font;
+            }
+        }
+
+        static FontAsset CreateFont()
+        {
+            FontAsset fallback = null;
+            foreach (var family in FallbackFontFamilies)
+            {
+                fallback = FontAsset.CreateFontAsset(family, "Regular");
+                if (fallback != null) break;
+            }
+
+            var ttf = Resources.Load<Font>(FontResourcePath);
+            if (ttf == null)
+            {
+                Debug.LogWarning($"[UIRoot] 도트 폰트를 찾지 못했습니다: Resources/{FontResourcePath}");
+                return fallback;
+            }
+            // UI Toolkit은 비트맵(RASTER) 폰트 에셋을 제대로 그리지 못한다. 도트 외곽선을 기준 크기의 정수배로 SDF 샘플링하면
+            // 정수 배율에서 선명하게 나온다.
+            var fa = FontAsset.CreateFontAsset(ttf, BaseFontSize * FontSamplingScale, FontAtlasPadding, GlyphRenderMode.SDFAA, FontAtlasSize, FontAtlasSize, AtlasPopulationMode.Dynamic, true);
+            if (fa == null) return fallback;
+            fa.name = "FusionPixel12_KR";
+            if (fallback != null) fa.fallbackFontAssetTable = new List<FontAsset> { fallback };
+            return fa;
+        }
+
         void ApplyFont()
         {
-            if (_fallbackFont == null)
-            {
-                foreach (var family in FallbackFontFamilies)
-                {
-                    _fallbackFont = FontAsset.CreateFontAsset(family, "Regular");
-                    if (_fallbackFont != null) break;
-                }
-                if (_fallbackFont == null) Debug.LogWarning("[UIRoot] 한글 폰트를 찾지 못했습니다. 기본 폰트를 씁니다.");
-            }
-            if (_fallbackFont != null)
-                Root.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromSDFFont(_fallbackFont));
+            var font = Font;
+            if (font != null) Root.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromSDFFont(font));
+            Root.style.fontSize = BaseFontSize;
         }
     }
 }

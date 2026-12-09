@@ -23,13 +23,12 @@ namespace SofaSoGood.Unity.UI
             screen.style.paddingTop = 12; screen.style.paddingBottom = 12;
 
             var title = new Label(Loc.Get("ui.error.data.title")) { name = "title" };
-            title.style.fontSize = 16;
+            title.style.fontSize = UIRoot.BaseFontSize * 2;
             title.style.color = (Color)new Color32(0xF2, 0x8B, 0x6B, 0xFF);
-            title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            screen.Add(title);
+                        screen.Add(title);
 
             var hint = new Label(Loc.Get("ui.error.data.hint", errors.Count)) { name = "hint" };
-            hint.style.fontSize = 12;
+            hint.style.fontSize = UIRoot.BaseFontSize;
             hint.style.color = (Color)new Color32(0xD8, 0xCF, 0xC4, 0xFF);
             hint.style.marginBottom = 8;
             hint.style.whiteSpace = WhiteSpace.Normal;
@@ -42,7 +41,7 @@ namespace SofaSoGood.Unity.UI
             {
                 var e = errors[i];
                 var line = new Label(Loc.Get(e.Code, e.File, e.Where, e.Detail));
-                line.style.fontSize = 12;
+                line.style.fontSize = UIRoot.BaseFontSize;
                 line.style.color = Color.white;
                 line.style.whiteSpace = WhiteSpace.Normal;
                 line.style.marginBottom = 2;
