@@ -102,6 +102,27 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
+        public void NoFreeCell_SwapsWithParkedEmptyCart()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = false;
+            var shipper = SimTestKit.PlaceWorker(sim, "st_pack");
+            shipper.Assignment = Worker.ShippingAssignment;
+            shipper.TargetStation = null;
+            shipper.State = WorkerState.Idle;
+            // 세 칸은 다른 품목 더미, 네 번째 칸(outbound.3)에는 처음부터 빈 대차가 서 있다
+            PutStack(sim, "outbound.0", 4, "bookshelf");
+            PutStack(sim, "outbound.1", 4, "bed_headboard");
+            PutStack(sim, "outbound.2", Cap());
+            var empty = sim.State.CartAt("outbound.3");
+            Assert.IsTrue(empty.IsEmpty);
+            var full = SimTestKit.PutCart(sim, "st_pack.out", 12, null, closed: true);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => empty.SpotId == "st_pack.out" && full.SpotId == "outbound.3" && full.HaulerId < 0, 3000), 0, SimTestKit.Dump(sim));
+            Assert.AreEqual(12, full.Items.Count, "내릴 더미 자리가 없어 대차째 둔다");
+            Assert.IsTrue(sim.State.CartAt("st_pack.out").IsEmpty, "포장은 빈 대차로 다시 돈다");
+        }
+
+        [Test]
         public void FloorSpaceFreed_ParkedCartTidiedToFloor()
         {
             var sim = NewSim(out var w);

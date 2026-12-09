@@ -8,7 +8,7 @@
       { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "pack",     "baseTime": 2.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [100, 130]
+    "subcontractFee": [160, 190]
   },
   {
     "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
@@ -19,7 +19,7 @@
       { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "pack",     "baseTime": 2.5, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [140, 180]
+    "subcontractFee": [200, 240]
   },
   {
     "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
@@ -30,6 +30,6 @@
       { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
       { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [260, 320]
+    "subcontractFee": [320, 380]
   }
 ]

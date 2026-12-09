@@ -449,11 +449,29 @@ namespace SofaSoGood.Core.Systems
                 if (!ProductionOps.IsFinished(ctx.Data, s.Item(c.Items[0]))) continue;
                 if (!IsPullable(s, ctx, sp, c)) continue;
                 var target = FreeOutbound(s, ctx);
-                if (target == null) return null;
+                Cart swap = null;
+                if (target == null)
+                {
+                    // 빈 칸이 없어도 출고 칸에 세워 둔 빈 대차가 있으면 맞바꾼다: 빈 대차를 끌고 와 완료 자리에 두고 찬 대차를 그 칸으로
+                    target = OutboundWithEmptyCart(s, ctx, out swap);
+                    if (target == null) return null;
+                }
                 string b = s.Stations[i].Blocked;
                 blocked = b == StationBlock.OutputFull || b == StationBlock.OutputClosed;
-                return new HaulTask { Kind = HaulKind.MoveToOutbound, StationIndex = i, CartId = c.Id, SourceSpot = sp.Id, TargetSpot = target.Id };
+                return new HaulTask { Kind = HaulKind.MoveToOutbound, StationIndex = i, CartId = c.Id, SwapCartId = swap?.Id ?? -1, SourceSpot = sp.Id, TargetSpot = target.Id };
             }
+            return null;
+        }
+
+        /// <summary>예약되지 않은 빈 대차가 서 있는 출고 칸 (맞바꾸기용). 없으면 null.</summary>
+        public static Spot OutboundWithEmptyCart(GameState s, StepContext ctx, out Cart cart)
+        {
+            foreach (var sp in ctx.Spots.Outbound)
+            {
+                var c = s.CartAt(sp.Id);
+                if (c != null && c.IsEmpty && c.ReservedBy < 0 && !SpotTargeted(s, sp.Id)) { cart = c; return sp; }
+            }
+            cart = null;
             return null;
         }
 
@@ -641,7 +659,7 @@ namespace SofaSoGood.Core.Systems
                 var sp = spots.StationOut[i];
                 var c = sp == null ? null : s.CartAt(sp.Id);
                 if (c == null || c.IsEmpty || !ProductionOps.IsFinished(ctx.Data, s.Item(c.Items[0]))) continue;
-                if (FreeOutbound(s, ctx) == null) return StallReasons.OutboundFull;
+                if (FreeOutbound(s, ctx) == null && OutboundWithEmptyCart(s, ctx, out _) == null) return StallReasons.OutboundFull;
             }
             bool needCart = false;
             for (int i = 0; i < spots.StationOut.Length; i++)

@@ -171,8 +171,8 @@ docs/
   "simStep": 0.05, "maxStepsPerFrame": 64,
   "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16,
   "endingYear": 20,
-  "startCash": 8000, "startFactory": "tier1", "startWorkers": 3,
-  "startAssignments": ["st_cut", "st_edge", "st_pack"],
+  "startCash": 8000, "startFactory": "tier1", "startWorkers": 4,
+  "startAssignments": ["st_cut", "st_edge", "st_asm", "st_pack"],
   "rentPerMonth": { "tier1": 600 },
   "bankruptcyMonths": 3,
   "currencySymbolKey": "ui.currency.symbol",
@@ -209,7 +209,7 @@ docs/
       { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "pack",     "baseTime": 2.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [100, 130]
+    "subcontractFee": [160, 190]
   },
   {
     "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
@@ -220,7 +220,7 @@ docs/
       { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "pack",     "baseTime": 2.5, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [140, 180]
+    "subcontractFee": [200, 240]
   },
   {
     "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
@@ -231,7 +231,7 @@ docs/
       { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
       { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [260, 320]
+    "subcontractFee": [320, 380]
   }
 ]
 ```
@@ -406,6 +406,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - **자재 투입(디버그)**: `palletCap`개씩 파렛트로 빈 파렛트 자리에 내린다. 자리가 모자라면 남는 수량은 버리고 `MaterialOverflow` 이벤트(로그 경고)를 낸다.
 - **자재 싣기**: 자재 적재 자리 대차에 파렛트 자재를 `cartLoadSecondsPerUnit`마다 하나씩 (픽업일 빠른 것 먼저, 한 품목). 그 품목 파렛트가 떨어지고 다른 품목만 남으면 대차를 닫는다.
 - **출고 이동 (M1.5R.6)**: 완성품 완료 대차를 출고 영역 빈 칸으로 끌고 가서 바닥 더미로 하나씩(`floorStackSecondsPerUnit`) 내린다. 더미 자리는 같은 품목의 덜 찬 더미(그 칸에 대차 없음) → 빈 칸 순, 더미 하나는 한 품목 최대 `floorStackCap`개. 다 내리면 빈 대차를 원래 완료 자리로 끌고 돌아간다(차 있으면 대체 자리). 바닥 자리가 모자라 다 못 내리면 남은 것은 대차째 그 칸에 둔다.
+- **출고 칸이 다 차 있을 때**: 빈 칸이 없어도 출고 칸에 세워 둔 빈 대차가 있으면 맞바꾼다 (빈 대차를 먼저 끌고 와 완료 자리에 두고 찬 대차를 그 칸으로). 정체 사유 `outbound_full`은 빈 칸도 맞바꿀 빈 대차도 없을 때.
 - **출고 칸**: 칸 하나에 바닥 더미 하나 또는 대차 하나. 더미가 있는 칸은 대차를 놓을 수 없다.
 - **대차째 둔 것 정리**: 출고 칸에 세워 둔 포장품 대차가 있고 바닥에 내릴 자리가 생기면 그 칸에서 바닥 더미로 옮긴다(끌지 않음). 다 옮기면 대차는 빈 대차로 남아 반납 후보가 된다.
 - 바닥 더미의 포장품(`OnFloor`)은 끝난 아이템으로 친다 (정체 판정). 화면: 출고 칸에 상자 최대 10개(2열 × 5단) + 개수, 가득 찬 더미는 개수 색이 바뀐다.
@@ -455,7 +456,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - 매월 초 지원자 `candidatesPerMonth`명 생성 (능력치 `statMin`~`statMax`, 이름은 이름 풀에서).
 - 고용 시 즉시 합류. 직원 수가 `workerCap`이면 고용 불가.
 - 해고 시 퇴직금 = 월급 × `severanceMonths`.
-- 새 게임 시작 시 `startWorkers`명을 무작위로 만들어 가공·엣지·포장에 1명씩 배치한다.
+- 새 게임 시작 시 `startWorkers`명을 무작위로 만들어 가공·엣지·조립·포장에 1명씩 배치한다 (M1.5R.8: 3명이면 운반 시간 비율이 목표 20~25%를 넘어 4명으로. 늘어난 월급은 `subcontractFee`를 품목마다 +60 올려 맞춤).
 
 ### 7.9 세이브
 
@@ -519,6 +520,8 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | `LogisticsFlowTests` | (M1.5R) 자재 파렛트 10개 → 모든 공정 → 출고 영역 10개 (대차로), 아이템·대차 보존, 같은 시드 같은 결과 |
 | `CartTests` | (M1.5R) 한 품목 적재, 품목 변경·가득 시 닫힘과 막힘 사유, 투입 픽업일 우선, 내려놓는 자리, 디버그 자재 파렛트 |
 | `HaulTests` | (M1.5R) 교환·빈손 당겨 오기와 걸린 시간, 끄는 속도, pullMinLoad와 쉬는 중, 예약 중복 없음, 자재 싣기, 출고 이동(바닥에 내리고 빈 대차 복귀)·빈 대차 반납 |
+| `LogisticsSoakTests` | (M1.5R.8) 시작 직원 + 조립 1명, 주마다 디버그 주문 2개월 + 비우기, 하루 한 번 출고 완성품을 실어 감(트럭 대신): 매 스텝 아이템 보존, 정체 경고 0, 모두 출하, 같은 시드 같은 결과. 운반 시간 비율 측정 출력 |
+| `ShippingAssignTests` | (M1.5R.7) shipping 배치와 출고 작업 자리, 끌기 전 운반 일 놓기, 출하 담당이 출고 이동, 없으면 포장 작업자, 옛 값 warehouse 무시 |
 | `OutboundTests` | (M1.5R.6) 같은 품목 덜 찬 더미 먼저, `floorStackCap`·품목 섞지 않음, 내리는 시간, 바닥 가득 → 대차째 두기와 빈 대차 반납, 자리 생기면 정리 |
 | `AssemblyDropTests`, `PairCarryTests` | (M1.5R.5) 조립 → 내려놓는 자리, 포장 들어 오기, 2인 운반 조건·속도·짝 기다림 |
 | `MaterialTests` | (M1.5R.4) 파렛트 단위·넘침 경고, 싣는 시간, 픽업일 우선, 일부만 찬 대차 당겨 가기, 자재 적재 자리 빈 대차 |

@@ -55,7 +55,7 @@ namespace SofaSoGood.Tests
         public void StartCrew_TenNightstands_ReachOutbound()
         {
             var sim = Run(1, false, 10, out int steps);
-            Report(sim, "시작 직원 3명", steps, _data.Config.SimStep);
+            Report(sim, "시작 직원", steps, _data.Config.SimStep);
             Assert.Greater(steps, 0, "10개가 모두 출고 영역에 도착\n" + SimTestKit.Dump(sim));
             Assert.AreEqual(10, sim.State.Items.Count, "아이템 보존");
             Assert.IsFalse(sim.State.StallWarned);
