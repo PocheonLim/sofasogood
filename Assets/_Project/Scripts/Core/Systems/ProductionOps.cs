@@ -123,6 +123,7 @@ namespace SofaSoGood.Core.Systems
         {
             s.SinceProgress = 0;
             s.StallWarned = false;
+            s.StallReason = null;
         }
     }
 }

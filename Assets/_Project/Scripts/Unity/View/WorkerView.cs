@@ -19,6 +19,7 @@ namespace SofaSoGood.Unity.View
 
         static readonly Color WorkingColor = new Color32(0x5B, 0xB0, 0x5B, 0xFF);
         static readonly Color WalkingColor = new Color32(0x5B, 0x8B, 0xD0, 0xFF);
+        static readonly Color HaulingColor = new Color32(0x6C, 0xC8, 0xE8, 0xFF);
         static readonly Color IdleColor = new Color32(0x9A, 0x9A, 0x9A, 0xFF);
         static readonly Color HelpingColor = new Color32(0xE0, 0x90, 0x40, 0xFF);
         static readonly Color SelectColor = new Color32(0xFF, 0xD8, 0x50, 0xFF);
@@ -135,6 +136,8 @@ namespace SofaSoGood.Unity.View
             {
                 case WorkerState.Working: return w.Helping ? HelpingColor : WorkingColor;
                 case WorkerState.Walking: return WalkingColor;
+                case WorkerState.Hauling:
+                case WorkerState.Handling: return HaulingColor;
                 default: return IdleColor;
             }
         }
@@ -164,12 +167,15 @@ namespace SofaSoGood.Unity.View
             }
         }
 
-        string AssignmentName(string assignment)
+        string AssignmentName(string assignment) => AssignmentName(_sim, assignment);
+
+        /// <summary>담당 표시 이름: 공정 이름, "재고·출하", "담당 없음".</summary>
+        public static string AssignmentName(Simulation sim, string assignment)
         {
             if (assignment == null) return Loc.Get("ui.worker.unassigned");
             if (assignment == Worker.ShippingAssignment) return Loc.Get("ui.worker.shipping");
-            var st = WorkerOps.FindStation(_sim.Factory, assignment);
-            return st != null ? Loc.Get(_sim.Data.Process(st.Process).NameKey) : assignment;
+            var st = WorkerOps.FindStation(sim.Factory, assignment);
+            return st != null ? Loc.Get(sim.Data.Process(st.Process).NameKey) : assignment;
         }
 
         void SpawnFloaters()

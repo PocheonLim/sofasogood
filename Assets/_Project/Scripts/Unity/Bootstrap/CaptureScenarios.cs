@@ -32,6 +32,12 @@ namespace SofaSoGood.Unity.Bootstrap
 
         /// <summary>뷰를 만든 뒤 화면 상태를 꾸민다 (직원 선택 등).</summary>
         public Action<Boot> ViewSetup;
+
+        /// <summary>디버그 오버레이(F1)를 켠 채 찍는다.</summary>
+        public bool DebugOverlay;
+
+        /// <summary>찍을 시각(캡처 초). 비어 있으면 -seconds를 -shots로 고르게 나눈다.</summary>
+        public float[] ShotSeconds;
     }
 
     /// <summary>캡처 시나리오 등록부. 새 시나리오는 여기에 추가한다.</summary>
@@ -43,13 +49,21 @@ namespace SofaSoGood.Unity.Bootstrap
         {
             Add(new CaptureScenario { Id = "factory_idle" });
             Add(new CaptureScenario { Id = "factory_zoomout", ZoomIndex = 1 });
-            Add(new CaptureScenario { Id = "factory_busy", Setup = DebugScenarios.AddSampleOrders });
+            Add(new CaptureScenario { Id = "factory_busy", Setup = DebugScenarios.AddSampleOrders, DebugOverlay = true });
             Add(new CaptureScenario
             {
                 Id = "bottleneck_edge",
                 SpeedIndex = 3,
                 Setup = DebugScenarios.BottleneckEdge,
                 ViewSetup = boot => boot.Workers.Select(DebugScenarios.FindWorkerAt(boot.Simulation, "st_edge")),
+            });
+            Add(new CaptureScenario
+            {
+                Id = "logistics_flow",
+                SpeedIndex = 3,
+                DebugOverlay = true,
+                Setup = DebugScenarios.LogisticsFlow,
+                ShotSeconds = new[] { 4f, 30f, 110f }, // 4배속: 게임 16초(시작) · 120초(중간) · 440초(막힘)
             });
             Add(new CaptureScenario
             {

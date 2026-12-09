@@ -95,11 +95,13 @@ namespace SofaSoGood.Unity.Bootstrap
         void LateUpdate()
         {
             if (_finished) return;
-            float next = _args.Seconds * (_shotIndex + 1) / _args.Shots;
+            var times = _scenario.ShotSeconds;
+            int shots = times != null && times.Length > 0 ? times.Length : _args.Shots;
+            float next = times != null && times.Length > 0 ? times[_shotIndex] : _args.Seconds * (_shotIndex + 1) / _args.Shots;
             if (_elapsed + 1e-4f < next) return;
             _shotIndex++;
             TakeShot(_shotIndex);
-            if (_shotIndex >= _args.Shots) Finish();
+            if (_shotIndex >= shots) Finish();
         }
 
         void TakeShot(int n)

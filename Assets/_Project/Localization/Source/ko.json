@@ -28,7 +28,20 @@
     "ui.fx.processed": "+1",
     "data.error.unreachable": "[{0}] {1}: 걸어서 갈 수 없는 칸 {2}",
     "ui.factory.outbound": "출고",
-    "ui.worker.shipping": "재고·출하"
+    "ui.worker.shipping": "재고·출하",
+    "ui.debug.title": "디버그 (F1)",
+    "ui.debug.haul_ratio": "운반 시간 비율 {0}",
+    "ui.debug.haul_worker": "{0} ({1}) {2}",
+    "ui.debug.blocked": "{0} 막힘: {1}",
+    "ui.debug.block.no_output_cart": "완료 대차 없음",
+    "ui.debug.block.output_full": "완료 대차 가득",
+    "ui.debug.block.output_closed": "완료 대차 닫힘 (품목 바뀜)",
+    "ui.debug.block.drop_full": "내려놓는 자리 꽉 참",
+    "ui.debug.stall": "정체 {0}초: {1}",
+    "ui.debug.stall.outbound_full": "출고 영역 가득",
+    "ui.debug.stall.no_empty_cart": "빈 대차 없음",
+    "ui.debug.stall.no_free_spot": "대차 놓을 자리 없음",
+    "ui.debug.stall.unknown": "원인 모름"
   },
   "Game": {
     "process.cut.name": "가공",

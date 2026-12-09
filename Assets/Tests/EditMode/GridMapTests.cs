@@ -58,17 +58,17 @@ namespace SofaSoGood.Tests
         {
             var astar = new AStar(_map);
             var path = new List<GridPos>();
-            // (3,2) → (3,0): 가공기 (3,1)을 돌아가야 한다 → 4칸
-            Assert.IsTrue(astar.FindPath(new GridPos(3, 2), new GridPos(3, 0), path));
+            // (4,2) → (4,0): 가공기 (4,1)을 돌아가야 한다 → 4칸
+            Assert.IsTrue(astar.FindPath(new GridPos(4, 2), new GridPos(4, 0), path));
             Assert.AreEqual(4, path.Count);
-            var prev = new GridPos(3, 2);
+            var prev = new GridPos(4, 2);
             foreach (var p in path)
             {
                 Assert.IsTrue(_map.IsWalkable(p));
                 Assert.AreEqual(1, System.Math.Abs(p.X - prev.X) + System.Math.Abs(p.Y - prev.Y));
                 prev = p;
             }
-            Assert.AreEqual(new GridPos(3, 0), path[path.Count - 1]);
+            Assert.AreEqual(new GridPos(4, 0), path[path.Count - 1]);
         }
 
         [Test]
@@ -84,7 +84,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void BlockedTargetFails()
         {
-            Assert.IsFalse(new AStar(_map).FindPath(new GridPos(1, 3), new GridPos(3, 1), new List<GridPos>()));
+            Assert.IsFalse(new AStar(_map).FindPath(new GridPos(1, 3), new GridPos(4, 1), new List<GridPos>()));
         }
 
         [Test]

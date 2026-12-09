@@ -13,6 +13,10 @@ namespace SofaSoGood.Core.Model
         Walking,
         /// <summary>스테이션에서 작업 중.</summary>
         Working,
+        /// <summary>대차를 끄는 중 (M1.5R).</summary>
+        Hauling,
+        /// <summary>대차 붙이기·교환·싣기 중 (M1.5R).</summary>
+        Handling,
         /// <summary>자재 하역 중 (M1.6).</summary>
         Unloading,
         /// <summary>상차 중 (M1.6).</summary>
@@ -44,7 +48,7 @@ namespace SofaSoGood.Core.Model
         /// <summary>영업 0~100 (M5).</summary>
         public int Sales;
 
-        /// <summary>담당: 스테이션 ID, "warehouse", 또는 null(담당 없음).</summary>
+        /// <summary>담당: 스테이션 ID, "shipping", 또는 null(담당 없음).</summary>
         public string Assignment;
 
         /// <summary>현재 상태.</summary>
@@ -79,6 +83,15 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>다음 판단까지 남은 시간(초).</summary>
         public double DecisionTimer;
+
+        /// <summary>잡고 있는 운반 일. 없으면 null.</summary>
+        public HaulTask Task;
+
+        /// <summary>운반 일을 잡고 있던 누적 시간(초). 운반 시간 비율 측정용.</summary>
+        public double HaulSeconds;
+
+        /// <summary>누적 시간(초).</summary>
+        public double TotalSeconds;
 
         /// <summary>지금 서 있는 칸 (반올림).</summary>
         public GridPos Tile => new GridPos((int)Math.Round(X), (int)Math.Round(Y));

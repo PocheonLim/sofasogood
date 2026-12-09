@@ -12,16 +12,16 @@
     },
     "dockOut": { "truckPos": [-1, 7], "workSpots": [[0, 5]] },
     "stations": [
-      { "id": "st_cut",  "process": "cut",      "pos": [3, 1], "footprint": [1, 1],
-        "operatorSpots": [[3, 2]], "inputCart": [2, 2], "outputCart": [4, 2] },
-      { "id": "st_edge", "process": "edge",     "pos": [7, 1], "footprint": [3, 1],
-        "operatorSpots": [[7, 2], [9, 2]], "inputCart": [6, 2], "outputCart": [10, 1], "autoOutput": true },
+      { "id": "st_cut",  "process": "cut",      "pos": [4, 1], "footprint": [1, 1],
+        "operatorSpots": [[4, 2]], "inputCart": [3, 2], "outputCart": [5, 2] },
+      { "id": "st_edge", "process": "edge",     "pos": [8, 1], "footprint": [3, 1],
+        "operatorSpots": [[8, 2], [10, 2]], "inputCart": [7, 2], "outputCart": [11, 1], "autoOutput": true },
       { "id": "st_asm",  "process": "assemble", "pos": [8, 6], "footprint": [2, 1],
         "operatorSpots": [[8, 5], [9, 5]], "inputCart": [10, 5], "dropSpots": [[7, 6], [6, 6], [6, 7]] },
       { "id": "st_pack", "process": "pack",     "pos": [3, 6], "footprint": [1, 1],
         "operatorSpots": [[3, 5], [4, 5]], "inputFrom": "st_asm", "outputCart": [2, 5] }
     ],
-    "carts": [[0, 1], [2, 2], [4, 2], [6, 2], [10, 1], [10, 5], [2, 5], [1, 7]],
+    "carts": [[0, 1], [3, 2], [5, 2], [7, 2], [11, 1], [10, 5], [2, 5], [1, 7]],
     "walls": []
   }
 ]

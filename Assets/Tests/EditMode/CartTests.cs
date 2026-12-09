@@ -7,13 +7,23 @@ using SofaSoGood.Core.Systems;
 
 namespace SofaSoGood.Tests
 {
-    /// <summary>대차 한 품목 적재·닫기, 스테이션 막힘, 투입 우선순위, 파렛트 (M1.5R.2).</summary>
+    /// <summary>
+    /// 대차 한 품목 적재·닫기, 스테이션 막힘, 투입 우선순위, 파렛트 (M1.5R.2).
+    /// 생산만 보려고 겸업을 끈다 (겸업이 켜져 있으면 쉬는 직원이 완료 대차를 당겨 간다 — HaulTests).
+    /// </summary>
     public class CartTests
     {
         DataSet _data;
 
         [SetUp]
         public void SetUp() => _data = TestData.Load();
+
+        Simulation NewSim()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = false;
+            return sim;
+        }
 
         static List<int> ProcessedOrder(Simulation sim, string stationId, int count, int maxSteps = 40000)
         {
@@ -33,7 +43,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void Output_GoesOntoOutputCart_WithProduct()
         {
-            var sim = SimTestKit.NewSim(_data);
+            var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_cut");
             var items = SimTestKit.PutOnInput(sim, "st_cut", 2);
             ProcessedOrder(sim, "st_cut", 2);
@@ -50,7 +60,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void DifferentProduct_ClosesCart_AndBlocks()
         {
-            var sim = SimTestKit.NewSim(_data);
+            var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_cut");
             SimTestKit.PutOnInput(sim, "st_cut", 1, "nightstand", pickupDay: 10);
             var other = SimTestKit.PutOnInput(sim, "st_cut", 1, "bookshelf", pickupDay: 11)[0];
@@ -76,7 +86,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void FullCart_Closes_AndBlocksWithOutputFull()
         {
-            var sim = SimTestKit.NewSim(_data);
+            var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_cut", craft: 100);
             int cap = _data.Product("nightstand").CartCapFor("cut");
             SimTestKit.PutOnInput(sim, "st_cut", cap + 1);
@@ -91,7 +101,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void NoOutputCart_Blocks()
         {
-            var sim = SimTestKit.NewSim(_data);
+            var sim = NewSim();
             sim.State.Carts.Remove(sim.State.CartAt("st_cut.out"));
             SimTestKit.PlaceWorker(sim, "st_cut");
             SimTestKit.PutOnInput(sim, "st_cut", 1);
@@ -103,8 +113,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void Assembly_UsesDropSpots_ThenBlocksWhenFull()
         {
-            var sim = SimTestKit.NewSim(_data);
-            sim.State.Multitask = false; // 내려놓는 자리가 차면 조립 작업자가 포장을 도우러 가므로 겸업을 끈다
+            var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_asm", craft: 100);
             int drops = sim.State.DropSlots.Count;
             SimTestKit.PutOnInput(sim, "st_asm", drops + 1);
@@ -119,7 +128,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void Pack_TakesFromDropSpots_EarliestPickupFirst()
         {
-            var sim = SimTestKit.NewSim(_data);
+            var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_pack");
             var late = SimTestKit.PutOnInput(sim, "st_pack", 1, pickupDay: 20)[0];
             var early = SimTestKit.PutOnInput(sim, "st_pack", 1, pickupDay: 12)[0];
@@ -131,7 +140,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void InputCart_EarliestPickupFirst_ThenId()
         {
-            var sim = SimTestKit.NewSim(_data);
+            var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_cut");
             var a = SimTestKit.PutOnInput(sim, "st_cut", 2, pickupDay: 20);
             var b = SimTestKit.PutOnInput(sim, "st_cut", 1, pickupDay: 12);
@@ -143,7 +152,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void NoWorker_DoesNotTakeFromInput()
         {
-            var sim = SimTestKit.NewSim(_data);
+            var sim = NewSim();
             SimTestKit.PutOnInput(sim, "st_cut", 3);
             SimTestKit.Run(sim, 200);
             Assert.AreEqual(-1, sim.State.Station("st_cut").Current);
@@ -151,9 +160,41 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
+        public void ClosedCart_IsPullable_RegardlessOfLoad()
+        {
+            var sim = NewSim();
+            var cart = sim.State.CartAt("st_cut.out");
+            var it = SimTestKit.PutOnInput(sim, "st_edge", 1)[0]; // 엣지 단계 아이템 하나를 만들어 가공 완료 대차로 옮긴다
+            sim.State.CartAt("st_edge.in").Items.Clear();
+            cart.Items.Add(it.Id);
+            cart.ProductId = it.ProductId;
+            var ctx = TestCtx(sim);
+            var spot = sim.Spots.Get("st_cut.out");
+            SimTestKit.PutOnInput(sim, "st_cut", 1); // 가공을 거칠 협탁이 남아 있다 → 쉬는 중이 아님
+            Assert.IsFalse(Logistics.IsPullable(sim.State, ctx, spot, cart), "1/12 < pullMinLoad");
+            cart.Closed = true;
+            Assert.IsTrue(Logistics.IsPullable(sim.State, ctx, spot, cart));
+        }
+
+        [Test]
+        public void EmptiedCart_ResetsProductAndClosed()
+        {
+            var c = new Cart { Id = 1, ProductId = "bookshelf", Closed = true };
+            c.Items.Add(5);
+            c.ResetIfEmpty();
+            Assert.IsTrue(c.Closed, "비어 있지 않으면 그대로");
+            c.Items.Clear();
+            c.ResetIfEmpty();
+            Assert.IsNull(c.ProductId);
+            Assert.IsFalse(c.Closed);
+        }
+
+        static StepContext TestCtx(Simulation sim) => sim.Context;
+
+        [Test]
         public void DebugMaterial_MakesPallets_UpToPalletSpots()
         {
-            var sim = SimTestKit.NewSim(_data);
+            var sim = NewSim();
             int cap = _data.Product("bed_headboard").PalletCap;
             int spots = sim.Spots.Pallets.Count;
             sim.Enqueue(new DebugAddMaterialCommand("bed_headboard", cap * spots + 3, 10));
@@ -167,7 +208,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void DebugMaterial_IgnoredWithoutDebug()
         {
-            var sim = SimTestKit.NewSim(_data);
+            var sim = NewSim();
             sim.AllowDebug = false;
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 3, 10));
             SimTestKit.Run(sim, 1);

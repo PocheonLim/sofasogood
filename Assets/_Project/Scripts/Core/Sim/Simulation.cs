@@ -32,6 +32,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>물건 자리 목록.</summary>
         public SpotTable Spots => _ctx.Spots;
 
+        /// <summary>스텝 문맥 (테스트·디버그 조회용. 상태 변경은 커맨드로).</summary>
+        public StepContext Context => _ctx;
+
         /// <summary>디버그 커맨드 허용 여부.</summary>
         public bool AllowDebug
         {
@@ -50,6 +53,7 @@ namespace SofaSoGood.Core.Sim
             // Step 순서는 SPEC 3장
             _systems.Add(new ClockSystem());
             // OfferSystem, TruckSystem (M1.6)
+            _systems.Add(new LogisticsSystem());
             _systems.Add(new WorkerSystem());
             _systems.Add(new ProductionSystem());
         }

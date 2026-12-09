@@ -131,6 +131,58 @@ MonoBehaviour:
     m_Key: ui.worker.shipping
     m_Metadata:
       m_Items: []
+  - m_Id: 311154730881024
+    m_Key: ui.debug.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018368
+    m_Key: ui.debug.haul_ratio
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018369
+    m_Key: ui.debug.haul_worker
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018370
+    m_Key: ui.debug.blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018371
+    m_Key: ui.debug.block.no_output_cart
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018372
+    m_Key: ui.debug.block.output_full
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018373
+    m_Key: ui.debug.block.output_closed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018374
+    m_Key: ui.debug.block.drop_full
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018375
+    m_Key: ui.debug.stall
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018376
+    m_Key: ui.debug.stall.outbound_full
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018377
+    m_Key: ui.debug.stall.no_empty_cart
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018378
+    m_Key: ui.debug.stall.no_free_spot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 311154777018379
+    m_Key: ui.debug.stall.unknown
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

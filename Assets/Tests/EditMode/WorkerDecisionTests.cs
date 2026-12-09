@@ -70,6 +70,7 @@ namespace SofaSoGood.Tests
         public void AssignedWorker_WalksToStation_AndWorks()
         {
             var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = false; // 끝난 뒤 완료 대차를 당겨 가지 않게
             var w = AddIdle(sim, "st_cut", new GridPos(0, 0));
             Queue(sim, "st_cut", 1);
             SimTestKit.Run(sim, 1);
@@ -128,9 +129,39 @@ namespace SofaSoGood.Tests
             var sim = SimTestKit.NewSim(_data);
             var helper = AddIdle(sim, "st_pack", Spot(sim, "st_pack"));
             Queue(sim, "st_asm", _data.Workers.HelpThreshold - 1);
+            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 5, 10)); // 조립으로 더 올 아이템이 있다 (없으면 꼬리라 돕는다)
             SimTestKit.Run(sim, 20);
-            Assert.IsNull(helper.TargetStation);
-            Assert.IsFalse(helper.Helping);
+            Assert.AreNotEqual("st_asm", helper.TargetStation);
+        }
+
+        [Test]
+        public void BelowHelpThreshold_HelpsTail_WhenNothingMoreComing()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            var helper = AddIdle(sim, "st_pack", Spot(sim, "st_pack"));
+            Queue(sim, "st_asm", _data.Workers.HelpThreshold - 1);
+            SimTestKit.Run(sim, 20);
+            Assert.AreEqual("st_asm", helper.TargetStation);
+            Assert.IsTrue(helper.Helping);
+        }
+
+        [Test]
+        public void Helper_LeavesBlockedStation()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = true;
+            var helper = AddIdle(sim, null, new GridPos(5, 4));
+            Queue(sim, "st_asm", 6);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => helper.TargetStation == "st_asm", 100), -1);
+            // 내려놓는 자리를 미리 채워 조립이 막히게 한다
+            foreach (var d in sim.State.DropSlots)
+            {
+                var it = new Item { Id = sim.State.NextItemId++, ProductId = "nightstand", StepIndex = 3, State = ItemState.OnDropSpot, PickupDay = 10, Location = d.SpotId };
+                sim.State.Items.Add(it);
+                d.ItemId = it.Id;
+            }
+            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.Station("st_asm").Blocked == StationBlock.DropFull, 400), 0);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => helper.TargetStation == "st_pack", 40), -1, "막힌 조립을 떠나 포장을 돕는다");
         }
 
         [Test]

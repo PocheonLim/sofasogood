@@ -20,7 +20,7 @@ namespace SofaSoGood.Unity.Bootstrap
 
         /// <summary>
         /// 엣지 병목: 가공·엣지·조립·포장에 1명씩, 겸업 끔, 2인 작업인 침대 헤드 자재 20개.
-        /// 엣지는 1명이라 3배 느려져 엣지 입력 버퍼와 가공 출력 버퍼가 꽉 찬다.
+        /// 엣지는 1명이라 3배 느려져 엣지 투입 대차와 가공 완료 대차가 가득 찬다 (파렛트 2개).
         /// </summary>
         public static void BottleneckEdge(Simulation sim)
         {
@@ -34,6 +34,19 @@ namespace SofaSoGood.Unity.Bootstrap
             }
             sim.Enqueue(new SetMultitaskCommand(false));
             sim.Enqueue(new DebugAddMaterialCommand("bed_headboard", 20, s.TotalDays + 14, -1));
+        }
+
+        /// <summary>
+        /// 물류 흐름 (M1.5R): 시작 직원 3명 + 조립 1명, 주문 3개 분량 자재 파렛트 3개.
+        /// 출고 바닥 쌓기(R.6) 전이라 출고 영역 4칸이 대차로 차면 막힌다 (막힘 장면).
+        /// </summary>
+        public static void LogisticsFlow(Simulation sim)
+        {
+            var s = sim.State;
+            var rng = new Rng(s.Rng);
+            s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
+            s.Rng = rng.State;
+            AddSampleOrders(sim);
         }
 
         /// <summary>담당이 stationId인 첫 직원 ID. 없으면 -1.</summary>

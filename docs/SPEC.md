@@ -73,11 +73,15 @@ Game.Unity (MonoBehaviour)
 2. `ClockSystem` — 시간 진행, 일·주·월·년 경계 이벤트
 3. `OfferSystem` — 주문 제안 생성·만료
 4. `TruckSystem` — 트럭 도착·대기·출발
-5. `ProductionSystem` — 스테이션 작업 진행, 아이템 넘기기
-6. `WorkerSystem` — 직원 판단, 경로 이동
-7. `BreakdownSystem` — 고장 판정(하루 1회), 수리 진행
-8. `EconomySystem` — 일·월 경계 정산
-9. `HiringSystem` — 월 경계 지원자 갱신
+5. `LogisticsSystem` — (M1.5R) 자재 적재 대차 닫기, 정체 시간 누적·정체 경고
+6. `WorkerSystem` — 직원 판단, 운반 일 실행, 경로 이동
+7. `ProductionSystem` — 스테이션 작업 진행, 완료품을 완료 대차·내려놓는 자리에 놓기
+
+> M1.5R 구현 순서: Clock → Logistics → Worker → Production (Offer·Truck 등은 해당 마일스톤에서 끼워 넣는다). 직원이 먼저 움직여야 같은 스텝에 자리에 도착한 작업자로 생산이 진행된다.
+
+8. `BreakdownSystem` — 고장 판정(하루 1회), 수리 진행
+9. `EconomySystem` — 일·월 경계 정산
+10. `HiringSystem` — 월 경계 지원자 갱신
 
 각 시스템은 `void Step(GameState s, StepContext ctx)`를 구현한다. `StepContext`는 `dt`, `DataSet`, `Rng`, `EventSink`를 가진다.
 
@@ -97,7 +101,7 @@ Game.Unity (MonoBehaviour)
 
 ### SimEvent (View·UI 알림용, M1)
 
-`DayStarted`, `MonthEnded(MonthReport)`, `OfferArrived`, `OfferExpired`, `TruckArrived(kind)`, `TruckDeparted`, `OrderCompleted(orderId, paid, lateDays)`, `OrderLate(orderId)`, `ItemProcessed(stationId)`, `StationBroken(stationId)`, `StationRepaired(stationId)`, `WorkerHired`, `WorkerFired`, `CashChanged(delta, reason)`, `GameOverWarning`.
+`DayStarted`, `MonthEnded(MonthReport)`, `OfferArrived`, `OfferExpired`, `TruckArrived(kind)`, `TruckDeparted`, `OrderCompleted(orderId, paid, lateDays)`, `OrderLate(orderId)`, `ItemProcessed(stationId)`, (M1.5R) `CartAttached(cartId, workerId)`, `CartDetached(cartId, spotId)`, `ItemPlaced(itemId, location)`, `StallWarning(reason, seconds)`, `StationBroken(stationId)`, `StationRepaired(stationId)`, `WorkerHired`, `WorkerFired`, `CashChanged(delta, reason)`, `GameOverWarning`.
 
 ## 4. 폴더 구조
 
@@ -252,16 +256,16 @@ docs/
     },
     "dockOut": { "truckPos": [-1, 7], "workSpots": [[0, 5]] },
     "stations": [
-      { "id": "st_cut",  "process": "cut",      "pos": [3, 1], "footprint": [1, 1],
-        "operatorSpots": [[3, 2]], "inputCart": [2, 2], "outputCart": [4, 2] },
-      { "id": "st_edge", "process": "edge",     "pos": [7, 1], "footprint": [3, 1],
-        "operatorSpots": [[7, 2], [9, 2]], "inputCart": [6, 2], "outputCart": [10, 1], "autoOutput": true },
+      { "id": "st_cut",  "process": "cut",      "pos": [4, 1], "footprint": [1, 1],
+        "operatorSpots": [[4, 2]], "inputCart": [3, 2], "outputCart": [5, 2] },
+      { "id": "st_edge", "process": "edge",     "pos": [8, 1], "footprint": [3, 1],
+        "operatorSpots": [[8, 2], [10, 2]], "inputCart": [7, 2], "outputCart": [11, 1], "autoOutput": true },
       { "id": "st_asm",  "process": "assemble", "pos": [8, 6], "footprint": [2, 1],
         "operatorSpots": [[8, 5], [9, 5]], "inputCart": [10, 5], "dropSpots": [[7, 6], [6, 6], [6, 7]] },
       { "id": "st_pack", "process": "pack",     "pos": [3, 6], "footprint": [1, 1],
         "operatorSpots": [[3, 5], [4, 5]], "inputFrom": "st_asm", "outputCart": [2, 5] }
     ],
-    "carts": [[0, 1], [2, 2], [4, 2], [6, 2], [10, 1], [10, 5], [2, 5], [1, 7]],
+    "carts": [[0, 1], [3, 2], [5, 2], [7, 2], [11, 1], [10, 5], [2, 5], [1, 7]],
     "walls": []
   }
 ]
@@ -381,25 +385,36 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - 고장 난 스테이션(`hasMachine` 공정만 해당)은 진행하지 않는다.
 - 예시: 2인 작업(침대 헤드 엣지 6초)을 craft 50 직원 1명이 하면 6 × 3 / 1.0 = 18초, 2명이면 6초, 3명은 슬롯이 2라 불가.
 
-### 7.3 직원 판단 (`WorkerSystem`)
+### 7.3 직원 판단 (`WorkerSystem`, M1.5R)
 
-직원 상태: `Idle`, `Walking`, `Working`, `Unloading`, `Loading`. 판단은 0.5초마다 (Working 중에도 재평가).
+상세: `docs/specs/M1R-logistics.md` 4장. 직원 상태: `Idle`, `Walking`, `Working`, `Hauling`(대차를 끄는 중), `Handling`(붙이기·교환·싣기 중), `Unloading`·`Loading`(M1.6). 판단은 `decisionInterval`(0.5초)마다.
 
 우선순위:
-1. **도크 일**: 직원이 창고·출하 담당이고, 트럭이 하역·상차를 기다리면 도크로 간다. 창고·출하 담당이 없거나 바쁘면, 겸업 허용 시 가장 한가한 직원이 간다.
-2. **담당 스테이션**: 담당 스테이션에 일감(입력 버퍼 또는 처리 중 아이템)이 있고 빈 workSpot이 있으면 그 자리로 가서 일한다.
-3. **겸업 지원** (`SetMultitask` true일 때): 담당 스테이션에 일감이 없으면, 일감 수 ≥ `helpThreshold`이고 빈 workSpot이 있는 스테이션 중 `queue * (present < required ? 2 : 1)` 점수가 가장 높은 곳으로 가서 돕는다. 담당 스테이션의 일감이 `returnThreshold` 이상 쌓이면 복귀한다.
-4. 담당이 없는 직원은 3번만 한다.
-5. 할 일이 없으면 담당 자리 근처에서 대기한다.
+0. **하던 운반 끝내기**: 운반 일(`Worker.Task`)을 잡고 있으면 끝날 때까지 다시 판단하지 않는다. 담당이 바뀌면 대차를 끌기 전인 일만 놓는다 (끄는 중이면 끝까지 옮긴다).
+1. **도크 일** (M1.6).
+2. **담당 스테이션 작업**: 일감이 있고 빈 작업자 자리가 있으면 그 자리로 가서 일한다. 자리가 없으면 돕던 직원의 자리를 넘겨받는다.
+3. **담당 공급**: 일감이 없으면(처리 중인 아이템이 없거나 완료품을 놓을 곳을 기다림) 당겨 오기 → (첫 공정이면) 자재 싣기 → 자기 완료 자리가 대차 없어 막혔으면 빈 대차 반납 → 완성품 대차면 출고 이동(일 없는 재고·출하 담당이 없을 때). 재고·출하 담당은 출고 이동 → 빈 대차 반납.
+4. **겸업** (`SetMultitask` true, 담당 일감 없음): 4a 운반 돕기 — 점수가 가장 높은 열린 운반 일 (출고 이동·포장 막힘 40, 빈 대차 반납 35, 당겨 오기·놀고 있음 30 + 서 있는 작업자 × 5, 출고 이동 25, 미리 당겨 오기 20, 자재 싣기 10; 같으면 가까운 것). 4b 현장 돕기 — 일감 ≥ `helpThreshold`인 스테이션 중 `queue × (present < required ? 2 : 1)`가 가장 높은 곳. **일감이 helpThreshold 미만이어도 그 공정으로 더 올 아이템이 없으면(꼬리) 돕는다.** 담당 일감이 `returnThreshold` 이상이면 복귀한다.
+5. 담당이 없는 직원은 4번만 한다.
+6. 할 일이 없으면 담당 자리에서 대기한다 (재고·출하 담당은 `outbound.workSpots`).
+
+운반 일 (`HaulTask`, 잡힌 것만 직원에 저장, 대차·목표 자리 예약):
+- **당겨 오기**: 투입 대차가 비었거나 없는 스테이션에, 다음 공정이 그 공정인 완료 대차(또는 자재 적재 대차)가 닫혔거나 적재율 ≥ `pullMinLoad`이거나 앞 공정이 쉬는 중이면. 빈 투입 대차가 있으면 교환(붙이기 → 앞 완료 자리로 끌고 감 → 교환 → 끌고 와서 둠), 없으면 빈손으로 가서 끌어온다. **쉬는 중** = 그 공정을 아직 거쳐야 하는 같은 품목 아이템이 공장에 없다 (자재 적재 자리는 그 품목 파렛트가 없다).
+- **자재 싣기**: 자재 적재 자리 대차에 파렛트 자재를 `cartLoadSecondsPerUnit`마다 하나씩 (픽업일 빠른 것 먼저, 한 품목). 그 품목 파렛트가 떨어지고 다른 품목만 남으면 대차를 닫는다.
+- **출고 이동**: 완성품 완료 대차를 출고 영역 빈 칸으로 끌고 가 대차째 둔다 (바닥 쌓기는 M1.5R.6).
+- **빈 대차 반납**: 대차가 없어 막힌 완료 자리 → 그 밖의 대차 없는 완료 자리(아래 공정부터) → 모든 완료 자리에 대차가 있을 때만 자재 적재 자리. 빈 대차는 출고 영역 → 당길 게 없는 투입 자리 → 파렛트가 없을 때 자재 적재 자리에서 가까운 것.
+- 대차를 끄는 동안 속도 = 걷기 속도 × `haulSpeedMultiplier`. 붙이기·교환은 `cartAttachSeconds`, 놓기는 즉시.
+- **교착 방지**: 도착했는데 예약한 대차가 없거나 목표 자리가 막혔으면 대체 자리(빈 대차: 대차 없는 완료 자리 → 출고 빈 칸 → 대차 없는 투입 자리, 찬 대차: 다음 공정 투입 자리 → 출고 빈 칸 → 원래 자리)에 둔다. 없으면 끈 채 기다리며 판단 주기마다 다시 찾는다.
+- **정체 경고**: 마지막 진행(공정 진행, 아이템 이동, 대차 붙이기·떼기) 뒤 `stallWarnSeconds` 동안 진행이 없고 끝나지 않은 아이템이 있으면 `StallWarning(reason)`을 한 번 낸다 (`outbound_full`, `no_empty_cart`, `no_free_spot`, `unknown`). 진행이 생기면 초기화.
+- **운반 시간 비율** = 직원별 `HaulSeconds / TotalSeconds` (운반 일을 잡고 있던 시간). 세이브에 누적, 디버그 오버레이에 표시.
 
 이동: 그리드 A* (4방향, 대각선 없음). 속도(타일/초) = `walkSpeedBase + stamina/100 * walkSpeedPerStamina`.
 
-구현 세부 (M1.5에서 정함):
-- **일감 수** = 입력 버퍼 + 이동해 오는 중 + 처리 중(출력이 막혀 끝난 채 대기 중인 것은 제외).
+구현 세부:
+- **일감 수** = 투입(대차 또는 내려놓는 자리)의 아이템 + 처리 중. 완료품을 놓을 곳이 없어 막힌 스테이션은 0 (할 수 있는 일이 없다).
 - **present**(겸업 점수용) = 그 스테이션에 자리를 잡은 직원 수(가는 중 포함). **required** = 처리 중 또는 다음 처리할 아이템의 `requiredWorkers`.
-- workSpot 하나에는 직원 한 명만 자리를 잡는다. 담당자가 돌아왔는데 자리가 없으면 돕던 직원의 자리를 넘겨받고, 그 직원은 바로 다시 판단한다.
-- 일감이 없는 담당 직원은 담당 스테이션의 빈 workSpot(지금 서 있는 자리 우선)에서 대기한다. 담당 없는 직원은 그 자리에 선다. 창고·출하 담당은 창고 workSpot에서 대기한다.
-- 작업 속도의 present(7.2)는 자리에 도착해 `Working`인 직원만 센다.
+- 작업자 자리 하나에는 직원 한 명만 자리를 잡는다. 담당자가 돌아왔는데 자리가 없으면 돕던 직원의 자리를 넘겨받고, 그 직원은 바로 다시 판단한다.
+- 작업 속도의 present(7.2)는 자리에 도착해 `Working`인 직원만 센다. 운반 중인 직원은 세지 않는다.
 
 ### 7.4 주문 제안과 주문
 
@@ -452,13 +467,15 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | 대차 | 작은 회청색 아이소 블록(36px) + 적재물 상자 최대 6개 + 개수 (닫히면 주황 글자) | `obj_cart` |
 | 파렛트 | 나무색 납작 블록(44px) + 자재 상자 최대 8개 + 개수 | `obj_pallet` |
 | 아이템 | 작은 사각형, 단계별 색: 자재 베이지, 가공 연한 나무색, 엣지 테두리 있는 나무색, 조립 갈색, 포장 골판지색 | `item_{productId}_{stage}` |
-| 직원 | 원. 상태별 색: 작업 초록, 이동 파랑, 대기 회색, 겸업 주황 | `char_worker` |
+| 직원 | 원. 상태별 색: 작업 초록, 이동 파랑, 운반(끄는 중·붙이기·싣기) 하늘색, 대기 회색, 겸업 주황 | `char_worker` |
+| 끌리는 대차 | 직원 이동 방향 반대쪽 반 칸 뒤에 대차와 적재물 | `obj_cart` |
 | 트럭 | 긴 사각형 (자재 트럭 흰색, 픽업 트럭 남색) | `truck_material`, `truck_pickup` |
 | 고장 | 스테이션 위 회색 원 깜빡임 | `fx_smoke` |
 | 느낌표·숫자 | TMP 텍스트, 위로 떠오르며 사라짐 | — |
 
 - 직원 머리 위에 처리 완료 시 작은 "+1"이 뜬다 (공정 진행이 눈에 보이게).
 - 스테이션 위에 진행 바 (0~1).
+- **디버그 오버레이 (F1, 개발 빌드·에디터)**: 왼쪽 아래. 운반 시간 비율(평균·직원별), 스테이션 막힘 사유, 정체 경고("정체 n초: 사유"). 정체 경고는 로그에도 `Debug.LogWarning`으로 남긴다.
 - 클릭: 직원 클릭 → 선택. 선택 상태에서 스테이션 또는 출고 영역 칸 클릭 → `AssignWorker` (출고 영역 = `"shipping"`).
 
 ## 9. UI (M1)
@@ -489,9 +506,11 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | --- | --- |
 | `CalendarTests` | 일·주·월·년 경계, 28일 = 1개월 |
 | `StationSpeedTests` | 7.2 공식: 인원 부족 3배, 초과 보너스, 고장 시 정지 |
-| `FlowTests` | 자재 10개 → 모든 공정 → 창고 10개, 버퍼 용량 지킴 |
-| `PriorityTests` | 픽업일 빠른 주문이 먼저 처리됨 |
-| `WorkerDecisionTests` | 도크 우선, 담당 우선, 겸업 임계값과 복귀 |
+| `LogisticsFlowTests` | (M1.5R) 자재 파렛트 10개 → 모든 공정 → 출고 영역 10개 (대차로), 아이템·대차 보존, 같은 시드 같은 결과 |
+| `CartTests` | (M1.5R) 한 품목 적재, 품목 변경·가득 시 닫힘과 막힘 사유, 투입 픽업일 우선, 내려놓는 자리, 디버그 자재 파렛트 |
+| `HaulTests` | (M1.5R) 교환·빈손 당겨 오기와 걸린 시간, 끄는 속도, pullMinLoad와 쉬는 중, 예약 중복 없음, 자재 싣기, 출고 이동·빈 대차 반납 |
+| `DeadlockTests` | (M1.5R) 교착 방지 세 경우, 자재 적재 자리 반납 제한, 정체 경고 한 번·초기화 |
+| `WorkerDecisionTests` | 도크 우선, 담당 우선, 겸업 임계값·꼬리 돕기·막힌 스테이션 떠나기와 복귀 |
 | `TruckOrderTests` | 정시 완료 대금, 지연 패널티, 재방문 |
 | `EconomyTests` | 월말 정산 금액, 퇴직금 |
 | `DeterminismTests` | 같은 시드로 3개월 시뮬레이션 → GameState 해시 동일 |
@@ -525,6 +544,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | M1.3 아이템 흐름 | 7.1, `FlowTests`·`PriorityTests` 통과, 버퍼 쌓임 표시 |
 | M1.4 작업 속도 | 7.2, `StationSpeedTests` 통과, 진행 바 표시 |
 | M1.5 직원 판단·이동 | 7.3, `WorkerDecisionTests` 통과, 클릭으로 배치 |
+| M1.5R 물류 개편 | `docs/specs/M1R-logistics.md` 10장 (R.1~R.8). 직원이 대차로 옮기고 출고 대기 영역에 둔다 |
 | M1.6 제안·주문·트럭 | 7.4·7.5, `TruckOrderTests` 통과, 주문 패널 |
 | M1.7 돈·정산 | 7.6, `EconomyTests` 통과, 정산 팝업 |
 | M1.8 고장 | 7.7, 수리 흐름 동작 |
@@ -588,4 +608,4 @@ Claude Code는 MCP 없이 배치 모드로 Unity를 다룬다. 공통 인자: `"
 - 스크립트 인자: `capture <시나리오> [초] [-Shots n] [-Resolution WxH]`, `build win|mac [-Release]` (기본은 Development 빌드).
 - M0 시나리오: `factory_idle`, `factory_zoomout`(축소 줌), `data_error`(데이터를 일부러 깨뜨려 오류 화면 확인).
 
-M1 기본 시나리오: `factory_idle`(시작 직후), `factory_busy`(주문 3개 진행 중 30초 뒤), `bottleneck_edge`(엣지에 1명만 배치), `ui_orders`, `ui_workers`, `settlement`(월말 팝업).
+M1 기본 시나리오: `factory_idle`(시작 직후), `factory_busy`(주문 3개 진행 중, 디버그 오버레이), `bottleneck_edge`(엣지에 1명만 배치), `logistics_flow`(M1.5R: 시작 직원 + 조립 1명, 주문 3개, 4배속, 시작·중간·막힘 3장 — 시나리오의 `ShotSeconds`가 찍을 시각을 정한다), `ui_orders`, `ui_workers`, `settlement`(월말 팝업).

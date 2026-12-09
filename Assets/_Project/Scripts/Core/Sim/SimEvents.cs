@@ -41,6 +41,74 @@ namespace SofaSoGood.Core.Sim
         public ItemProcessed(string stationId, int itemId) { StationId = stationId; ItemId = itemId; }
     }
 
+    /// <summary>직원이 대차에 붙었음.</summary>
+    public sealed class CartAttached : SimEvent
+    {
+        /// <summary>대차 ID.</summary>
+        public readonly int CartId;
+
+        /// <summary>직원 ID.</summary>
+        public readonly int WorkerId;
+
+        /// <summary>대차와 직원으로 만든다.</summary>
+        public CartAttached(int cartId, int workerId) { CartId = cartId; WorkerId = workerId; }
+    }
+
+    /// <summary>대차를 자리에 놓았음.</summary>
+    public sealed class CartDetached : SimEvent
+    {
+        /// <summary>대차 ID.</summary>
+        public readonly int CartId;
+
+        /// <summary>놓은 자리 ID.</summary>
+        public readonly string SpotId;
+
+        /// <summary>대차와 자리로 만든다.</summary>
+        public CartDetached(int cartId, string spotId) { CartId = cartId; SpotId = spotId; }
+    }
+
+    /// <summary>아이템을 대차·자리에 놓았음 (자재 싣기 등).</summary>
+    public sealed class ItemPlaced : SimEvent
+    {
+        /// <summary>아이템 ID.</summary>
+        public readonly int ItemId;
+
+        /// <summary>놓은 곳 (cart.{id} 또는 자리 ID).</summary>
+        public readonly string Location;
+
+        /// <summary>아이템과 위치로 만든다.</summary>
+        public ItemPlaced(int itemId, string location) { ItemId = itemId; Location = location; }
+    }
+
+    /// <summary>stallWarnSeconds 동안 진행이 없었음 (한 번만, 진행이 생기면 초기화).</summary>
+    public sealed class StallWarning : SimEvent
+    {
+        /// <summary>사유 (StallReasons).</summary>
+        public readonly string Reason;
+
+        /// <summary>진행 없이 지난 시간(초).</summary>
+        public readonly double Seconds;
+
+        /// <summary>사유와 시간으로 만든다.</summary>
+        public StallWarning(string reason, double seconds) { Reason = reason; Seconds = seconds; }
+    }
+
+    /// <summary>정체 경고 사유 (Loc 키 ui.debug.stall.{reason}).</summary>
+    public static class StallReasons
+    {
+        /// <summary>출고 영역이 가득 차서 완성품 대차를 둘 곳이 없다 (트럭이 와야 풀림).</summary>
+        public const string OutboundFull = "outbound_full";
+
+        /// <summary>대차가 필요한 자리가 있는데 빈 대차가 하나도 없다.</summary>
+        public const string NoEmptyCart = "no_empty_cart";
+
+        /// <summary>대차를 끈 직원이 놓을 자리를 찾지 못하고 기다린다.</summary>
+        public const string NoFreeSpot = "no_free_spot";
+
+        /// <summary>그 밖.</summary>
+        public const string Unknown = "unknown";
+    }
+
     /// <summary>시스템이 이벤트를 내보내는 곳.</summary>
     public interface IEventSink
     {

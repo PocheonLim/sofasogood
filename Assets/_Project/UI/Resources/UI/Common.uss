@@ -111,3 +111,17 @@
 .stack-count--closed {
     color: rgb(255, 170, 120);
 }
+.debug-overlay {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    padding: 4px 6px;
+    background-color: rgba(20, 18, 16, 0.78);
+    border-color: rgb(90, 80, 70);
+    border-width: 1px;
+}
+.debug-overlay__text {
+    color: rgb(230, 225, 210);
+    -unity-text-align: upper-left;
+    white-space: normal;
+}

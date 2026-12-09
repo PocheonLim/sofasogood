@@ -44,6 +44,9 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>직원 뷰 (선택 상태 포함).</summary>
         public WorkerView Workers { get; private set; }
 
+        /// <summary>디버그 오버레이 (F1). 디버그가 허용되지 않으면 null.</summary>
+        public DebugOverlay Overlay { get; private set; }
+
         /// <summary>대차·파렛트·내려놓는 자리 뷰.</summary>
         public CargoView Cargo { get; private set; }
 
@@ -117,6 +120,11 @@ namespace SofaSoGood.Unity.Bootstrap
             Scenario?.ViewSetup?.Invoke(this);
             CameraController.PointerBlocked = UI.IsPointerOverUI;
             Hud = new HudController(UI, Simulation, CameraController);
+            if (Simulation.AllowDebug)
+            {
+                Overlay = new DebugOverlay(UI, Simulation);
+                if (Scenario != null && Scenario.DebugOverlay) Overlay.SetVisible(true);
+            }
         }
 
         void Update()
@@ -135,7 +143,10 @@ namespace SofaSoGood.Unity.Bootstrap
             for (int i = 0; i < steps; i++) Simulation.Step(dt);
             LastFrameSteps = steps;
             Simulation.DrainEvents(_events);
+            for (int i = 0; i < _events.Count; i++)
+                if (_events[i] is StallWarning sw) Debug.LogWarning($"[Stall] {sw.Reason} ({sw.Seconds:F0}s) ui.debug.stall.{sw.Reason}");
             Hud.Refresh();
+            Overlay?.Refresh(frameDelta);
         }
 
         void HandleInput()
@@ -153,6 +164,7 @@ namespace SofaSoGood.Unity.Bootstrap
             else if (kb.digit3Key.wasPressedThisFrame) RequestSpeed(3);
             else if (kb.f9Key.wasPressedThisFrame && Simulation.AllowDebug) RequestSpeed(SpeedTable.DebugIndex(cfg));
             else if (kb.f10Key.wasPressedThisFrame && Simulation.AllowDebug) DebugScenarios.AddSampleOrders(Simulation);
+            else if (kb.f1Key.wasPressedThisFrame && Overlay != null) Overlay.SetVisible(!Overlay.Visible);
         }
 
         /// <summary>

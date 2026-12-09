@@ -65,6 +65,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>정체 경고를 이미 냈는지 (진행이 생기면 false).</summary>
         public bool StallWarned;
 
+        /// <summary>마지막 정체 경고 사유 (StallReasons). 진행이 다시 생기면 null.</summary>
+        public string StallReason;
+
         /// <summary>직원 목록.</summary>
         public List<Worker> Workers = new List<Worker>();
 
