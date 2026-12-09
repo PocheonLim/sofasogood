@@ -67,6 +67,14 @@ namespace SofaSoGood.Unity.Bootstrap
             });
             Add(new CaptureScenario
             {
+                Id = "assembly_pair",
+                SpeedIndex = 1,
+                DebugOverlay = true,
+                Setup = DebugScenarios.AssemblyPair,
+                ShotSeconds = new[] { 9f, 10.5f, 13f, 20f }, // 1배속: 조립 중 · 둘이 들고 이동 · 포장 · 완료 대차에 싣고 복귀
+            });
+            Add(new CaptureScenario
+            {
                 Id = "data_error",
                 ExpectDataErrors = true,
                 ConfigureData = src => new OverrideDataSource(src)

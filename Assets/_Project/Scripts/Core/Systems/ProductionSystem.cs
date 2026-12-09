@@ -67,20 +67,8 @@ namespace SofaSoGood.Core.Systems
                 cart.ResetIfEmpty();
                 return id;
             }
-            int from = spots.InputFrom[index];
-            if (from < 0) return -1;
-            DropSlot best = null;
-            Item bi = null;
-            foreach (var sp in spots.StationDrops[from])
-            {
-                var slot = s.Drop(sp.Id);
-                if (slot.ItemId < 0) continue;
-                var it = s.Item(slot.ItemId);
-                if (bi == null || it.PickupDay < bi.PickupDay || (it.PickupDay == bi.PickupDay && it.Id < bi.Id)) { best = slot; bi = it; }
-            }
-            if (best == null) return -1;
-            best.ItemId = -1;
-            return bi.Id;
+            // 내려놓는 자리에서 받는 스테이션(포장)은 직원이 들어 와서 올린다 (WorkerSystem 들어 오기 일)
+            return -1;
         }
 
         /// <summary>완료품을 놓는다. 성공하면 null, 못 놓으면 막힘 사유.</summary>
@@ -90,6 +78,11 @@ namespace SofaSoGood.Core.Systems
             var drops = spots.StationDrops[index];
             if (drops.Count > 0)
             {
+                var st = s.Stations[index];
+                var pair = Logistics.TryPairCarry(s, ctx, index, item);
+                if (pair == Logistics.PairResult.Started) { st.PairWait = 0; return null; }
+                if (pair == Logistics.PairResult.Wait) return StationBlock.PairWait;
+                st.PairWait = 0;
                 foreach (var sp in drops)
                 {
                     var slot = s.Drop(sp.Id);

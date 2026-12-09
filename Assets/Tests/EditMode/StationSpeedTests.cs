@@ -55,14 +55,20 @@ namespace SofaSoGood.Tests
 
         int Steps(double seconds) => (int)System.Math.Ceiling(seconds / _data.Config.SimStep - 1e-6);
 
-        /// <summary>아이템 하나를 스테이션 입력에 넣고 출력에 나올 때까지 걸린 스텝 수.</summary>
+        /// <summary>
+        /// 아이템 하나를 스테이션 입력에 넣고 처리 시작부터 완료까지 걸린 스텝 수.
+        /// 포장처럼 직원이 들어 와서 올리는 스테이션은 작업대에 올라간 뒤부터 센다 (들고 오는 시간은 처리 시간이 아니다).
+        /// </summary>
         int StepsToFinish(Simulation sim, string stationId, string productId, int stepIndex)
         {
             var it = SimTestKit.PutOnInput(sim, stationId, 1, productId)[0];
             Assert.AreEqual(stepIndex, it.StepIndex);
-            for (int n = 1; n < 100000; n++)
+            int n = 0;
+            for (int k = 0; k < 100000; k++)
             {
+                bool before = it.State == ItemState.InProcess || it.State == ItemState.OnCart;
                 sim.Step(_data.Config.SimStep);
+                if (before || it.State == ItemState.InProcess) n++;
                 if (it.StepIndex > stepIndex) return n; // 완료 판정은 StepIndex로 (완료품이 대차·내려놓는 자리로 바로 간다)
             }
             return -1;

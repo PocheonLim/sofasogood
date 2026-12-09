@@ -161,7 +161,8 @@ namespace SofaSoGood.Tests
                 d.ItemId = it.Id;
             }
             Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.Station("st_asm").Blocked == StationBlock.DropFull, 400), 0);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => helper.TargetStation == "st_pack", 40), -1, "막힌 조립을 떠나 포장을 돕는다");
+            // 포장을 돕는 것은 내려놓는 자리의 조립품을 들어 오는 것부터다 (M1.5R.5)
+            Assert.Greater(SimTestKit.RunUntil(sim, () => helper.TargetStation == "st_pack" || (helper.Task != null && helper.Task.Kind == HaulKind.Carry), 40), -1, "막힌 조립을 떠나 포장을 돕는다");
         }
 
         [Test]
@@ -191,7 +192,9 @@ namespace SofaSoGood.Tests
 
             Queue(sim, "st_pack", 1);
             SimTestKit.Run(sim, 12);
-            Assert.AreEqual("st_pack", helper.TargetStation);
+            // 포장 담당은 돌아와서 내려놓는 자리의 조립품을 들어 오는 것부터 한다 (M1.5R.5)
+            bool carrying = helper.Task != null && helper.Task.Kind == HaulKind.Carry && sim.Factory.Stations[helper.Task.StationIndex].Id == "st_pack";
+            Assert.IsTrue(helper.TargetStation == "st_pack" || carrying, SimTestKit.Dump(sim));
             Assert.IsFalse(helper.Helping);
         }
 
@@ -236,7 +239,7 @@ namespace SofaSoGood.Tests
             {
                 SimTestKit.Run(sim, 1);
                 var spots = sim.State.Workers.Where(w => w.HasTargetSpot).Select(w => w.TargetSpot).ToList();
-                Assert.AreEqual(spots.Count, spots.Distinct().Count(), "step " + k);
+                Assert.AreEqual(spots.Count, spots.Distinct().Count(), "step " + k + "\n" + SimTestKit.Dump(sim) + string.Join(",", sim.State.Workers.Select(w => w.HasTargetSpot ? w.TargetSpot.ToString() : "-")));
             }
         }
 

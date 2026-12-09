@@ -1,3 +1,4 @@
+using SofaSoGood.Core.Model;
 using SofaSoGood.Core.Sim;
 using SofaSoGood.Core.Systems;
 
@@ -47,6 +48,29 @@ namespace SofaSoGood.Unity.Bootstrap
             s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
             s.Rng = rng.State;
             AddSampleOrders(sim);
+        }
+
+        /// <summary>
+        /// 2인 운반 (assembly_pair): 포장 담당을 조립으로 바꾸고 조립 담당 1명을 더해 조립 2명·포장 담당 없음.
+        /// 엣지까지 끝난 침대 헤드 4개를 조립 투입 대차에 싣고 시작한다.
+        /// </summary>
+        public static void AssemblyPair(Simulation sim)
+        {
+            var s = sim.State;
+            foreach (var w in s.Workers) if (w.Assignment == "st_pack") w.Assignment = "st_asm";
+            var rng = new Rng(s.Rng);
+            s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
+            s.Rng = rng.State;
+            var cart = s.CartAt("st_asm.in");
+            var route = sim.Data.Product("bed_headboard").Route;
+            int step = 0;
+            while (step < route.Length && route[step].Process != "assemble") step++;
+            for (int i = 0; i < 4; i++)
+            {
+                var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "bed_headboard", StepIndex = step, PickupDay = 10 + i };
+                s.Items.Add(it);
+                ProductionOps.LoadOnto(s, sim.Data, cart, it);
+            }
         }
 
         /// <summary>담당이 stationId인 첫 직원 ID. 없으면 -1.</summary>

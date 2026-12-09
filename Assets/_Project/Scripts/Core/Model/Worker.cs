@@ -17,6 +17,10 @@ namespace SofaSoGood.Core.Model
         Hauling,
         /// <summary>대차 붙이기·교환·싣기 중 (M1.5R).</summary>
         Handling,
+        /// <summary>조립품을 손으로 들고 걷는 중 (M1.5R.5).</summary>
+        Carrying,
+        /// <summary>둘이 함께 들고 걷는 중 (M1.5R.5).</summary>
+        PairCarrying,
         /// <summary>자재 하역 중 (M1.6).</summary>
         Unloading,
         /// <summary>상차 중 (M1.6).</summary>

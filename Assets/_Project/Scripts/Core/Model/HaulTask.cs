@@ -13,6 +13,10 @@ namespace SofaSoGood.Core.Model
         MoveToOutbound,
         /// <summary>빈 대차 반납: 대차 없는 완료 자리(또는 자재 적재 자리)로.</summary>
         ReturnEmpty,
+        /// <summary>내려놓는 자리의 조립품을 들고 포장대로 (M1.5R.5).</summary>
+        Carry,
+        /// <summary>조립 직후 두 사람이 함께 들고 포장대로 (M1.5R.5).</summary>
+        PairCarry,
     }
 
     /// <summary>운반 일의 진행 단계.</summary>
@@ -34,6 +38,14 @@ namespace SofaSoGood.Core.Model
         GoToLoad,
         /// <summary>파렛트에서 대차로 하나씩 싣는 중.</summary>
         Loading,
+        /// <summary>내려놓는 자리로 가는 중 (Carry).</summary>
+        GoToPick,
+        /// <summary>들고 포장대로 가는 중 (Carry, PairCarry 리더).</summary>
+        CarryToTable,
+        /// <summary>리더를 따라가는 중 (PairCarry 팔로워). 위치는 리더와 같다.</summary>
+        PairFollow,
+        /// <summary>포장대에 올려 포장하는 중. 포장이 끝나면(진행 1) 일을 마친다.</summary>
+        Process,
     }
 
     /// <summary>직원이 잡은 운반 일. 잡히지 않은 후보는 상태에 저장하지 않는다.</summary>
@@ -69,5 +81,14 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>지금 끌고 있는 대차. 없으면 -1.</summary>
         public int Attached = -1;
+
+        /// <summary>들고 있는(들러 가는) 아이템 ID (Carry, PairCarry).</summary>
+        public int ItemId = -1;
+
+        /// <summary>2인 운반의 짝 직원 ID.</summary>
+        public int PartnerId = -1;
+
+        /// <summary>들고 다니는 일인지 (Carry, PairCarry).</summary>
+        public bool IsCarry => Kind == HaulKind.Carry || Kind == HaulKind.PairCarry;
     }
 }

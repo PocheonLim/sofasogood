@@ -16,6 +16,8 @@ namespace SofaSoGood.Unity.View
         const int BodyDiameterPx = 12;
         const float FloatSeconds = 0.9f;
         const float FloatRisePx = 14f;
+        const int CarryBoxW = 16, CarryBoxH = 12, CarryBoxRaisePx = 8;
+        const float PairSideTiles = 0.5f; // 2인 운반 팔로워 표시 오프셋 (시뮬레이션 위치는 리더와 같다)
 
         static readonly Color WorkingColor = new Color32(0x5B, 0xB0, 0x5B, 0xFF);
         static readonly Color WalkingColor = new Color32(0x5B, 0x8B, 0xD0, 0xFF);
@@ -29,6 +31,7 @@ namespace SofaSoGood.Unity.View
             public int WorkerId;
             public Transform Root;
             public SpriteRenderer Sprite;
+            public SpriteRenderer Box; // 손으로 들고 있는 조립품
         }
 
         sealed class Floater
@@ -49,6 +52,8 @@ namespace SofaSoGood.Unity.View
         Transform _nameAnchor;
         Label _nameLabel;
         int _shownNameFor = -1;
+        Sprite _carrySprite;
+        readonly Dictionary<string, string> _colorIds = new Dictionary<string, string>();
         string _shownAssignment;
 
         /// <summary>선택된 직원 ID. 없으면 -1.</summary>
@@ -122,12 +127,32 @@ namespace SofaSoGood.Unity.View
                 b.WorkerId = w.Id;
                 float gx = Mathf.Lerp((float)w.PrevX, (float)w.X, a);
                 float gy = Mathf.Lerp((float)w.PrevY, (float)w.Y, a);
+                var t = w.Task;
+                bool follower = t != null && t.Phase == HaulPhase.PairFollow;
+                if (follower) gx += PairSideTiles;
                 b.Root.localPosition = IsoMapper.GridToWorld(gx, gy);
                 b.Sprite.color = ColorFor(w);
+                UpdateCarryBox(b, w);
             }
             UpdateSelection(workers);
             SpawnFloaters();
             UpdateFloaters();
+        }
+
+        /// <summary>들고 걷는 동안 머리 위에 조립품 상자. 2인 운반은 리더 쪽에 두 사람 사이로 그린다.</summary>
+        void UpdateCarryBox(Body b, Worker w)
+        {
+            var t = w.Task;
+            bool on = t != null && t.Phase == HaulPhase.CarryToTable && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
+            if (b.Box.enabled != on) b.Box.enabled = on;
+            if (!on) return;
+            var it = _sim.State.Item(t.ItemId);
+            string key = it.ProductId + "#" + it.StepIndex;
+            if (!_colorIds.TryGetValue(key, out var id)) { id = "item_" + ProductionOps.Stage(_sim.Data, it); _colorIds[key] = id; }
+            b.Box.color = PlaceholderSprites.ColorOf(id);
+            float side = t.Kind == HaulKind.PairCarry ? PairSideTiles * 0.5f : 0f;
+            var off = IsoMapper.GridToWorld(side, 0) - IsoMapper.GridToWorld(0, 0);
+            b.Box.transform.localPosition = new Vector3(off.x, off.y + (float)(BodyDiameterPx + CarryBoxRaisePx - CarryBoxH) / PlaceholderSprites.PixelsPerUnit, 0);
         }
 
         static Color ColorFor(Worker w)
@@ -137,7 +162,9 @@ namespace SofaSoGood.Unity.View
                 case WorkerState.Working: return w.Helping ? HelpingColor : WorkingColor;
                 case WorkerState.Walking: return WalkingColor;
                 case WorkerState.Hauling:
-                case WorkerState.Handling: return HaulingColor;
+                case WorkerState.Handling:
+                case WorkerState.Carrying:
+                case WorkerState.PairCarrying: return HaulingColor;
                 default: return IdleColor;
             }
         }
@@ -244,7 +271,16 @@ namespace SofaSoGood.Unity.View
             sr.sprite = SpriteCatalog.Get("char_worker", () => PlaceholderSprites.Circle(BodyDiameterPx));
             sr.sortingOrder = SortOrders.Objects;
             sr.spriteSortPoint = SpriteSortPoint.Pivot;
-            return new Body { Root = go.transform, Sprite = sr, WorkerId = -1 };
+            if (_carrySprite == null) _carrySprite = PlaceholderSprites.OutlinedBox(CarryBoxW, CarryBoxH, new Vector2(0.5f, 0f));
+            var box = new GameObject("carry").AddComponent<SpriteRenderer>();
+            box.transform.SetParent(go.transform, false);
+            box.sprite = _carrySprite;
+            box.sortingOrder = SortOrders.Objects;
+            box.sortingLayerID = sr.sortingLayerID;
+            box.enabled = false;
+            // 상자는 몸보다 앞에 보이게 같은 정렬점에서 살짝 위로 (Pivot 정렬이라 y가 같으면 순서로)
+            box.spriteSortPoint = SpriteSortPoint.Pivot;
+            return new Body { Root = go.transform, Sprite = sr, Box = box, WorkerId = -1 };
         }
     }
 }

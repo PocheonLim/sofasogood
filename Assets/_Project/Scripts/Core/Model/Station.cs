@@ -23,6 +23,9 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>막힘 사유 (StationBlock 상수). 막히지 않았으면 null.</summary>
         public string Blocked;
+
+        /// <summary>2인 운반 짝을 기다린 시간(초). 내려놓거나 출발하면 0.</summary>
+        public double PairWait;
     }
 
     /// <summary>스테이션 막힘 사유 (디버그 오버레이·로그 키의 끝부분).</summary>
@@ -39,5 +42,8 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>내려놓는 자리가 꽉 참.</summary>
         public const string DropFull = "drop_full";
+
+        /// <summary>2인 운반 짝을 기다리는 중 (pairWaitTimeout까지).</summary>
+        public const string PairWait = "pair_wait";
     }
 }

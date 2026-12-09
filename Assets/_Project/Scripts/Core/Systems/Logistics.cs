@@ -22,6 +22,8 @@ namespace SofaSoGood.Core.Systems
         public const int ScoreOutbound = 25;
         /// <summary>겸업 운반 점수: 미리 당겨 오기 (마지막 아이템 처리 중).</summary>
         public const int ScorePullPrefetch = 20;
+        /// <summary>겸업 운반 점수: 포장대로 조립품 들어 옮기기 (포장 작업자가 와 있음).</summary>
+        public const int ScoreCarry = 15;
         /// <summary>겸업 운반 점수: 자재 싣기.</summary>
         public const int ScoreLoadMaterial = 10;
 
@@ -45,7 +47,7 @@ namespace SofaSoGood.Core.Systems
         public static void Claim(GameState s, Worker w, HaulTask t)
         {
             t.Id = s.NextTaskId++;
-            t.Phase = t.Kind == HaulKind.LoadMaterial ? HaulPhase.GoToLoad : HaulPhase.GoToFirst;
+            t.Phase = t.Kind == HaulKind.LoadMaterial ? HaulPhase.GoToLoad : t.Kind == HaulKind.Carry ? HaulPhase.GoToPick : HaulPhase.GoToFirst;
             if (t.Kind != HaulKind.LoadMaterial) Reserve(s, t.CartId, t.Id);
             Reserve(s, t.SwapCartId, t.Id);
             w.Task = t;
@@ -97,6 +99,7 @@ namespace SofaSoGood.Core.Systems
         public static GridPos FirstPos(StepContext ctx, HaulTask t)
         {
             if (t.Kind == HaulKind.LoadMaterial) return LoadPos(ctx);
+            if (t.IsCarry) return ctx.Spots.Get(t.SourceSpot).Pos;
             return ctx.Spots.Get(t.SwapCartId >= 0 ? t.TargetSpot : t.SourceSpot).Pos;
         }
 
@@ -105,6 +108,117 @@ namespace SofaSoGood.Core.Systems
         {
             var ws = ctx.Factory.MaterialIn.WorkSpots;
             return ws != null && ws.Length > 0 ? ws[0] : ctx.Spots.MaterialCart.Pos;
+        }
+
+        // ───────────── 들고 옮기기 (M1.5R.5) ─────────────
+
+        /// <summary>2인 운반 판단 결과.</summary>
+        public enum PairResult { No, Wait, Started }
+
+        /// <summary>투입이 내려놓는 자리(손으로 들어 옴)인 스테이션인지 (포장).</summary>
+        public static bool IsCarryFed(StepContext ctx, int index) => ctx.Spots.InputFrom[index] >= 0;
+
+        /// <summary>index 스테이션의 내려놓는 자리에서 받아 가는 스테이션. 없으면 -1.</summary>
+        public static int CarryTarget(StepContext ctx, int index)
+        {
+            var from = ctx.Spots.InputFrom;
+            for (int k = 0; k < from.Length; k++) if (from[k] == index) return k;
+            return -1;
+        }
+
+        /// <summary>그 스테이션으로 들고 가는(올려서 포장 중인 것 포함) 일이 있는지. 포장대 하나에 한 건만 잡는다.</summary>
+        public static bool CarryHeadingTo(GameState s, int index)
+        {
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var t = s.Workers[i].Task;
+                if (t != null && t.IsCarry && t.StationIndex == index) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 들어 오기 일: 포장대가 비어 있고 들고 오는 사람이 없으면 내려놓는 자리에서 픽업일이 빠른 조립품 하나를 들어 온다.
+        /// </summary>
+        public static HaulTask FindCarry(GameState s, StepContext ctx, int index)
+        {
+            int from = ctx.Spots.InputFrom[index];
+            if (from < 0 || s.Stations[index].Current >= 0 || CarryHeadingTo(s, index)) return null;
+            Spot best = null;
+            Item bi = null;
+            foreach (var sp in ctx.Spots.StationDrops[from])
+            {
+                int id = s.Drop(sp.Id).ItemId;
+                if (id < 0) continue;
+                var it = s.Item(id);
+                if (bi == null || it.PickupDay < bi.PickupDay || (it.PickupDay == bi.PickupDay && it.Id < bi.Id)) { best = sp; bi = it; }
+            }
+            if (best == null) return null;
+            return new HaulTask { Kind = HaulKind.Carry, StationIndex = index, ItemId = bi.Id, SourceSpot = best.Id };
+        }
+
+        /// <summary>
+        /// 조립 완료 직후 2인 운반 판단 (M1R 2.5): 큰 가구, 받는 스테이션 담당 없음, 그 작업대가 비었고 들고 오는 사람 없음,
+        /// 조립 자리에 작업 중인 직원 2명 → 둘이 들고 출발. 한 명뿐이고 짝(그 공정 담당)이 다른 일 중이면 pairWaitTimeout까지 기다린다.
+        /// </summary>
+        public static PairResult TryPairCarry(GameState s, StepContext ctx, int index, Item item)
+        {
+            int to = CarryTarget(ctx, index);
+            if (to < 0 || ctx.Data.Product(item.ProductId).Size != "large") return PairResult.No;
+            var toDef = ctx.Factory.Stations[to];
+            for (int i = 0; i < s.Workers.Count; i++) if (s.Workers[i].Assignment == toDef.Id) return PairResult.No;
+            if (s.Stations[to].Current >= 0 || CarryHeadingTo(s, to)) return PairResult.No;
+            var st = s.Stations[index];
+            Worker a = null, b = null;
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var w = s.Workers[i];
+                if (!w.IsWorkingAt(st.Id)) continue;
+                if (a == null) a = w;
+                else if (b == null) b = w;
+            }
+            if (b != null)
+            {
+                StartPair(s, ctx, to, item, a, b);
+                return PairResult.Started;
+            }
+            if (a != null && st.PairWait < ctx.Data.Balance.Logistics.PairWaitTimeout - 1e-9)
+            {
+                for (int i = 0; i < s.Workers.Count; i++)
+                {
+                    var o = s.Workers[i];
+                    if (o != a && o.Assignment == st.Id && !o.IsWorkingAt(st.Id))
+                    {
+                        st.PairWait += ctx.Dt;
+                        return PairResult.Wait;
+                    }
+                }
+            }
+            return PairResult.No;
+        }
+
+        static void StartPair(GameState s, StepContext ctx, int to, Item item, Worker leader, Worker follower)
+        {
+            var ops = ctx.Factory.Stations[to].OperatorSpots;
+            item.State = ItemState.Carried;
+            item.Location = "worker." + leader.Id;
+            leader.Task = new HaulTask { Id = s.NextTaskId++, Kind = HaulKind.PairCarry, StationIndex = to, ItemId = item.Id, PartnerId = follower.Id, Phase = HaulPhase.CarryToTable };
+            follower.Task = new HaulTask { Id = s.NextTaskId++, Kind = HaulKind.PairCarry, StationIndex = to, ItemId = item.Id, PartnerId = leader.Id, Phase = HaulPhase.PairFollow };
+            ClearForTask(leader);
+            ClearForTask(follower);
+            leader.TargetSpot = ops[0];
+            leader.HasTargetSpot = true; // 경로는 다음 스텝 WorkerSystem이 만든다
+            follower.HasTargetSpot = false;
+            follower.X = leader.X; // 시뮬레이션 위치는 리더와 같다 (Prev는 그대로 두어 화면에서 붙어 오게)
+            follower.Y = leader.Y;
+            ProductionOps.NoteProgress(s);
+        }
+
+        static void ClearForTask(Worker w)
+        {
+            w.TargetStation = null;
+            w.Helping = false;
+            w.Path.Clear();
         }
 
         // ───────────── 당겨 오기 ─────────────
@@ -148,6 +262,14 @@ namespace SofaSoGood.Core.Systems
             var st = s.Stations[index];
             int here = WorkerSystem.InputCount(s, ctx.Spots, index) + (st.Current >= 0 && st.Progress < 1 ? 1 : 0);
             return CountHeadingTo(s, ctx, st.Process, null) > here;
+        }
+
+        /// <summary>앞 공정 완료 자리에서 이 스테이션이 당겨 올 대차의 아이템 수 (투입 대차를 비워야 올 수 있는 것).</summary>
+        public static int WaitingUpstream(GameState s, StepContext ctx, int index)
+        {
+            if (ctx.Spots.StationIn[index] == null) return 0;
+            var c = FindPullSource(s, ctx, s.Stations[index].Process, out _);
+            return c == null ? 0 : c.Items.Count;
         }
 
         /// <summary>당겨 갈 수 있는 대차인지: 닫힘, 적재율 ≥ pullMinLoad, 또는 비어 있지 않고 앞 공정이 쉬는 중.</summary>
