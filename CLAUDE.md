@@ -66,7 +66,8 @@ GDD와 SPEC이 충돌하면 SPEC을 따르고, 충돌 내용을 PROGRESS.md의 "
 2. 테스트 결과 (개수, 실패)
 3. 캡처 PNG 경로와 각 그림에서 확인한 것
 4. SPEC과 다르게 한 것과 이유
-5. 사용자에게 확인받을 질문
+5. Windows 개발 빌드 경로 (`Builds/win/SofaSoGood.exe`, 이번에 새로 빌드했는지 여부)
+6. 사용자에게 확인받을 질문
 
 ## 완료 기준 (Definition of Done)
 
