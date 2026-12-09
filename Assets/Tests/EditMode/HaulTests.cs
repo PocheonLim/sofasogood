@@ -140,7 +140,12 @@ namespace SofaSoGood.Tests
             var full = SimTestKit.PutCart(sim, "st_pack.out", 12, null, closed: true);
             var parked = sim.State.CartAt("outbound.3");
             Assert.IsTrue(parked.IsEmpty);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "outbound.0" && parked.SpotId == "st_pack.out", 3000), 0);
+            // M1.5R.6: 출고 칸으로 끌고 가 바닥 더미로 내린 뒤 빈 대차를 끌고 포장 완료 자리로 돌아온다
+            var items = full.Items.ToList();
+            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_pack.out" && full.IsEmpty, 3000), 0, SimTestKit.Dump(sim));
+            Assert.IsTrue(items.All(id => sim.State.Item(id).State == ItemState.OnFloor));
+            Assert.AreEqual("outbound.3", parked.SpotId, "세워 둔 빈 대차는 그대로");
+            SimTestKit.Run(sim, 2);
             Assert.IsNull(helper.Task);
         }
 
@@ -150,7 +155,8 @@ namespace SofaSoGood.Tests
             var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_pack");
             var full = SimTestKit.PutCart(sim, "st_pack.out", 12, null, closed: true);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId != null && full.SpotId.StartsWith("outbound."), 3000), 0);
+            var items = full.Items.ToList();
+            Assert.Greater(SimTestKit.RunUntil(sim, () => items.All(id => sim.State.Item(id).State == ItemState.OnFloor), 3000), 0, SimTestKit.Dump(sim));
         }
 
         [Test]

@@ -24,6 +24,8 @@ namespace SofaSoGood.Core.Systems
         public const int ScorePullPrefetch = 20;
         /// <summary>겸업 운반 점수: 포장대로 조립품 들어 옮기기 (포장 작업자가 와 있음).</summary>
         public const int ScoreCarry = 15;
+        /// <summary>겸업 운반 점수: 대차째 둔 것 정리.</summary>
+        public const int ScoreTidy = 5;
         /// <summary>겸업 운반 점수: 자재 싣기.</summary>
         public const int ScoreLoadMaterial = 10;
 
@@ -41,7 +43,7 @@ namespace SofaSoGood.Core.Systems
         }
 
         /// <summary>대차를 놓을 수 있는 빈 자리인지 (대차 없음, 예약 없음).</summary>
-        public static bool SpotFree(GameState s, string spotId) => s.CartAt(spotId) == null && !SpotTargeted(s, spotId);
+        public static bool SpotFree(GameState s, string spotId) => s.CartAt(spotId) == null && s.FloorAt(spotId) == null && !SpotTargeted(s, spotId);
 
         /// <summary>운반 일을 잡는다: ID를 매기고 대차를 예약하고 직원의 스테이션 자리를 비운다.</summary>
         public static void Claim(GameState s, Worker w, HaulTask t)
@@ -462,6 +464,58 @@ namespace SofaSoGood.Core.Systems
             return null;
         }
 
+        // ───────────── 바닥 더미 (M1.5R.6) ─────────────
+
+        /// <summary>
+        /// 포장품 하나를 내릴 출고 칸: 같은 품목의 덜 찬 더미(그 칸에 대차 없음) → 빈 칸(대차·더미·예약 없음). 없으면 null.
+        /// </summary>
+        public static Spot StackSpotFor(GameState s, StepContext ctx, string productId)
+        {
+            int cap = ctx.Data.Product(productId).FloorStackCap;
+            foreach (var sp in ctx.Spots.Outbound)
+            {
+                var f = s.FloorAt(sp.Id);
+                if (f != null && f.ProductId == productId && f.Items.Count < cap && s.CartAt(sp.Id) == null) return sp;
+            }
+            foreach (var sp in ctx.Spots.Outbound) if (SpotFree(s, sp.Id)) return sp;
+            return null;
+        }
+
+        /// <summary>대차에서 픽업일이 빠른 포장품 하나를 그 칸의 바닥 더미에 내린다 (없으면 더미를 만든다).</summary>
+        public static void StackOne(GameState s, Cart c, Spot sp)
+        {
+            int k = ProductionOps.PickEarliest(s, c.Items);
+            int id = c.Items[k];
+            c.Items.RemoveAt(k);
+            var it = s.Item(id);
+            var f = s.FloorAt(sp.Id);
+            if (f == null)
+            {
+                f = new FloorStack { SpotId = sp.Id, ProductId = it.ProductId };
+                s.FloorStacks.Add(f);
+            }
+            f.Items.Add(id);
+            it.State = ItemState.OnFloor;
+            it.Location = sp.Id;
+            c.ResetIfEmpty();
+            ProductionOps.NoteProgress(s);
+        }
+
+        /// <summary>대차째 둔 것 정리: 출고 칸에 세워 둔 포장품 대차가 있고 바닥에 내릴 자리가 생겼으면 그 대차로 가서 내린다.</summary>
+        public static HaulTask FindTidy(GameState s, StepContext ctx)
+        {
+            foreach (var sp in ctx.Spots.Outbound)
+            {
+                var c = s.CartAt(sp.Id);
+                if (c == null || c.IsEmpty || c.ReservedBy >= 0) continue;
+                var first = s.Item(c.Items[0]);
+                if (!ProductionOps.IsFinished(ctx.Data, first)) continue;
+                if (StackSpotFor(s, ctx, first.ProductId) == null) continue;
+                return new HaulTask { Kind = HaulKind.Tidy, CartId = c.Id, SourceSpot = sp.Id };
+            }
+            return null;
+        }
+
         // ───────────── 빈 대차 반납 ─────────────
 
         /// <summary>
@@ -563,7 +617,7 @@ namespace SofaSoGood.Core.Systems
         public static bool HasUnfinished(GameState s, StepContext ctx)
         {
             int done = 0;
-            for (int i = 0; i < s.Items.Count; i++) if (s.Items[i].State == ItemState.Loaded) done++;
+            for (int i = 0; i < s.Items.Count; i++) if (s.Items[i].State == ItemState.Loaded || s.Items[i].State == ItemState.OnFloor) done++;
             foreach (var sp in ctx.Spots.Outbound)
             {
                 var c = s.CartAt(sp.Id);

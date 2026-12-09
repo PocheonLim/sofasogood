@@ -19,6 +19,9 @@ namespace SofaSoGood.Unity.View
         /// <summary>파렛트 위에 그리는 최대 상자 수 (2열 × 4단).</summary>
         public const int PalletBoxes = 8;
 
+        /// <summary>출고 바닥 더미에 그리는 최대 상자 수 (2열 × 5단). 개수는 라벨로.</summary>
+        public const int FloorBoxes = 10;
+
         const int CartSizePx = 36, CartHeightPx = 5;
         const int PalletSizePx = 44, PalletHeightPx = 4;
         const int BoxW = 10, BoxH = 7, RowStepPx = 5, ColStepPx = 9;
@@ -40,6 +43,7 @@ namespace SofaSoGood.Unity.View
 
         readonly Dictionary<int, Pile> _carts = new Dictionary<int, Pile>();
         readonly Dictionary<string, Pile> _pallets = new Dictionary<string, Pile>();
+        readonly Dictionary<string, Pile> _floors = new Dictionary<string, Pile>();
         readonly Dictionary<string, SpriteRenderer> _drops = new Dictionary<string, SpriteRenderer>();
         readonly Dictionary<string, string> _colorIds = new Dictionary<string, string>();
         Sprite[] _boxSprites;
@@ -63,7 +67,7 @@ namespace SofaSoGood.Unity.View
 
         void Build()
         {
-            int rows = PalletBoxes / 2;
+            int rows = Mathf.Max(PalletBoxes, FloorBoxes) / 2;
             _boxSprites = new Sprite[rows];
             for (int r = 0; r < rows; r++)
                 _boxSprites[r] = PlaceholderSprites.OutlinedBox(BoxW, BoxH, new Vector2(0.5f, -(float)(r * RowStepPx + BoxBaseRaisePx) / BoxH));
@@ -76,6 +80,13 @@ namespace SofaSoGood.Unity.View
                 var p = NewPile("pallet_" + sp.Index, palletBase, PalletBoxes, PalletHeightPx);
                 p.Root.localPosition = IsoMapper.GridToWorld(sp.Pos.X, sp.Pos.Y);
                 _pallets[sp.Id] = p;
+            }
+            foreach (var sp in _sim.Spots.Outbound)
+            {
+                var p = NewPile("floor_" + sp.Index, null, FloorBoxes, 0);
+                p.Base.enabled = false; // 바닥에 바로 쌓는다
+                p.Root.localPosition = IsoMapper.GridToWorld(sp.Pos.X, sp.Pos.Y);
+                _floors[sp.Id] = p;
             }
             foreach (var sp in _sim.Spots.All)
             {
@@ -137,6 +148,12 @@ namespace SofaSoGood.Unity.View
                 bool on = pallet != null;
                 if (kv.Value.Base.enabled != on) kv.Value.Base.enabled = on;
                 DrawBoxes(kv.Value, on ? pallet.Items : null, false);
+            }
+            foreach (var kv in _floors)
+            {
+                var f = s.FloorAt(kv.Key);
+                bool full = f != null && f.Items.Count >= _sim.Data.Product(f.ProductId).FloorStackCap;
+                DrawBoxes(kv.Value, f?.Items, full); // 가득 찬 더미는 닫힌 대차처럼 개수 색을 바꾼다
             }
             foreach (var slot in s.DropSlots)
             {

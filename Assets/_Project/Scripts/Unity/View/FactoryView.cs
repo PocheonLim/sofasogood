@@ -14,6 +14,7 @@ namespace SofaSoGood.Unity.View
         const float AreaLabelOutsideTiles = 0.8f;
         const float AreaLabelDropPx = 0f;
         const float AreaLabelFrontExtraTiles = 0.3f;
+        const float MaterialLabelExtraTiles = 0.9f;
 
         /// <summary>기계 블록 높이(px). ART_SPEC: 1×1 캔버스 64×64 → 바닥 32 + 높이 32.</summary>
         public const int StationHeightPx = 32;
@@ -86,7 +87,7 @@ namespace SofaSoGood.Unity.View
                 factory.MaterialIn.PalletSpots.CopyTo(materialCells, 0);
                 materialCells[materialCells.Length - 1] = factory.MaterialIn.CartSpot;
                 var below = new Vector3(0, -AreaLabelDropPx / PlaceholderSprites.PixelsPerUnit, 0);
-                labels.Add(Anchor("label_material", OuterEdge(materialCells)), below, Loc.Get("ui.factory.material_in"), "area-label");
+                labels.Add(Anchor("label_material", OuterEdge(materialCells) + MaterialLabelShift()), below, Loc.Get("ui.factory.material_in"), "area-label");
                 labels.Add(Anchor("label_outbound", FrontEdge(factory.Outbound.Cells)), below, Loc.Get("ui.factory.outbound"), "area-label");
             }
         }
@@ -120,6 +121,9 @@ namespace SofaSoGood.Unity.View
             foreach (var c in cells) if (c.Y == maxY) { x += c.X; n++; }
             return IsoMapper.GridToWorld(x / n, maxY + AreaLabelOutsideTiles + AreaLabelFrontExtraTiles);
         }
+
+        /// <summary>자재 라벨을 벽을 따라 앞쪽(y+)으로 민다 (자재 대차 개수 라벨·HUD와 겹치지 않게).</summary>
+        static Vector2 MaterialLabelShift() => IsoMapper.GridToWorld(0, MaterialLabelExtraTiles) - IsoMapper.GridToWorld(0, 0);
 
         void BuildMarks(FactoryDef f)
         {

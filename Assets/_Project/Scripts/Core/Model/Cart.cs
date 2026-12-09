@@ -57,6 +57,20 @@ namespace SofaSoGood.Core.Model
         public List<int> Items = new List<int>();
     }
 
+    /// <summary>출고 영역 칸 하나의 바닥 더미 (한 품목 포장품, 최대 floorStackCap개). 비면 지운다 (M1.5R.6).</summary>
+    [Serializable]
+    public sealed class FloorStack
+    {
+        /// <summary>출고 칸 자리 ID.</summary>
+        public string SpotId;
+
+        /// <summary>품목.</summary>
+        public string ProductId;
+
+        /// <summary>쌓인 포장품 아이템 ID.</summary>
+        public List<int> Items = new List<int>();
+    }
+
     /// <summary>조립 완료 내려놓는 자리 하나.</summary>
     [Serializable]
     public sealed class DropSlot

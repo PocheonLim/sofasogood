@@ -13,6 +13,8 @@ namespace SofaSoGood.Core.Model
         MoveToOutbound,
         /// <summary>빈 대차 반납: 대차 없는 완료 자리(또는 자재 적재 자리)로.</summary>
         ReturnEmpty,
+        /// <summary>출고 칸에 대차째 둔 포장품을 바닥 더미로 옮기기 (M1.5R.6).</summary>
+        Tidy,
         /// <summary>내려놓는 자리의 조립품을 들고 포장대로 (M1.5R.5).</summary>
         Carry,
         /// <summary>조립 직후 두 사람이 함께 들고 포장대로 (M1.5R.5).</summary>
@@ -38,6 +40,8 @@ namespace SofaSoGood.Core.Model
         GoToLoad,
         /// <summary>파렛트에서 대차로 하나씩 싣는 중.</summary>
         Loading,
+        /// <summary>출고 칸에서 대차의 포장품을 바닥 더미로 하나씩 내리는 중 (floorStackSecondsPerUnit).</summary>
+        Unstack,
         /// <summary>내려놓는 자리로 가는 중 (Carry).</summary>
         GoToPick,
         /// <summary>들고 포장대로 가는 중 (Carry, PairCarry 리더).</summary>

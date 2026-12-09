@@ -73,6 +73,47 @@ namespace SofaSoGood.Unity.Bootstrap
             }
         }
 
+        /// <summary>
+        /// 출고 영역 거의 가득 (outbound_full): 협탁 바닥 더미 두 칸은 가득, 한 칸은 3개 모자람, 세워 둔 빈 대차는 치움.
+        /// 포장 완료 대차는 가득 닫힘. 포장 담당이 끌고 가서 3개만 바닥에 내리고 나머지는 대차째 둔 뒤 포장이 막힌다.
+        /// </summary>
+        public static void OutboundFull(Simulation sim)
+        {
+            var s = sim.State;
+            var d = sim.Data;
+            var nightstand = d.Product("nightstand");
+            int last = nightstand.Route.Length;
+            int cap = nightstand.FloorStackCap;
+            var spots = sim.Spots.Outbound;
+            // 출고 칸에 세워 둔 빈 대차는 치운다 (뷰를 만들기 전에 부른다)
+            foreach (var sp in spots)
+            {
+                var c = s.CartAt(sp.Id);
+                if (c != null && c.IsEmpty) s.Carts.Remove(c);
+            }
+            int[] fill = { cap, cap, cap - 3 };
+            for (int k = 0; k < fill.Length && k < spots.Count; k++)
+            {
+                var f = new FloorStack { SpotId = spots[k].Id, ProductId = "nightstand" };
+                for (int i = 0; i < fill[k]; i++)
+                {
+                    var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = last, PickupDay = 10, State = ItemState.OnFloor, Location = spots[k].Id };
+                    s.Items.Add(it);
+                    f.Items.Add(it.Id);
+                }
+                s.FloorStacks.Add(f);
+            }
+            var cart = s.CartAt("st_pack.out");
+            int packed = nightstand.CartCapFor("packed");
+            for (int i = 0; i < packed; i++)
+            {
+                var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = last, PickupDay = 10 };
+                s.Items.Add(it);
+                ProductionOps.LoadOnto(s, d, cart, it);
+            }
+            AddSampleOrders(sim);
+        }
+
         /// <summary>담당이 stationId인 첫 직원 ID. 없으면 -1.</summary>
         public static int FindWorkerAt(Simulation sim, string stationId)
         {

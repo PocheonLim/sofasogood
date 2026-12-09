@@ -15,12 +15,14 @@ namespace SofaSoGood.Tests
         [SetUp]
         public void SetUp() => _data = TestData.Load();
 
-        /// <summary>출고 영역 대차에 놓인 완성품 수.</summary>
+        /// <summary>출고 영역(바닥 더미 + 대차째 둔 것)의 완성품 수.</summary>
         static int OnOutbound(Simulation sim)
         {
             int n = 0;
             foreach (var sp in sim.Spots.Outbound)
             {
+                var f = sim.State.FloorAt(sp.Id);
+                if (f != null) n += f.Items.Count;
                 var c = sim.State.CartAt(sp.Id);
                 if (c == null) continue;
                 n += c.Items.Count(id => ProductionOps.IsFinished(sim.Data, sim.State.Item(id)));

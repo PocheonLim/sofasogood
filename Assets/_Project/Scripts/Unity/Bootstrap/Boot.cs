@@ -108,6 +108,7 @@ namespace SofaSoGood.Unity.Bootstrap
             _runner = new FixedStepRunner(data.Config.SimStep, data.Config.MaxStepsPerFrame);
             _lastNonZeroSpeed = data.Config.DefaultSpeedIndex;
 
+            Scenario?.Setup?.Invoke(Simulation); // 뷰를 만들기 전에: 시나리오가 대차 수 등을 바꿀 수 있다
             var factory = data.Factory(state.FactoryId);
             CameraController = CameraController.Create(transform, factory.GridW, factory.GridH);
             Labels = WorldLabels.Create(transform, UI, CameraController.Camera);
@@ -115,7 +116,6 @@ namespace SofaSoGood.Unity.Bootstrap
             Cargo = CargoView.Create(transform, Simulation, Labels, () => InterpolationAlpha);
             StationBarsView.Create(transform, Simulation, FactoryView);
             Workers = WorkerView.Create(transform, Simulation, Labels, () => InterpolationAlpha, () => _events);
-            Scenario?.Setup?.Invoke(Simulation);
             if (Scenario != null) CameraController.SetZoom(Scenario.ZoomIndex);
             Scenario?.ViewSetup?.Invoke(this);
             CameraController.PointerBlocked = UI.IsPointerOverUI;

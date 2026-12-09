@@ -50,6 +50,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>자재 파렛트.</summary>
         public List<Pallet> Pallets = new List<Pallet>();
 
+        /// <summary>출고 영역 바닥 더미 (M1.5R.6).</summary>
+        public List<FloorStack> FloorStacks = new List<FloorStack>();
+
         /// <summary>다음 파렛트 ID.</summary>
         public int NextPalletId = 1;
 
@@ -96,6 +99,13 @@ namespace SofaSoGood.Core.Sim
         {
             if (spotId == null) return null;
             for (int i = 0; i < Carts.Count; i++) if (Carts[i].SpotId == spotId) return Carts[i];
+            return null;
+        }
+
+        /// <summary>출고 칸의 바닥 더미. 없으면 null.</summary>
+        public FloorStack FloorAt(string spotId)
+        {
+            for (int i = 0; i < FloorStacks.Count; i++) if (FloorStacks[i].SpotId == spotId) return FloorStacks[i];
             return null;
         }
 

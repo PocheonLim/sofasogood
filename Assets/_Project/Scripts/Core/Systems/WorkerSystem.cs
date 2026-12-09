@@ -294,10 +294,10 @@ namespace SofaSoGood.Core.Systems
             return false;
         }
 
-        /// <summary>재고·출하 담당의 일: 출고 이동 → 빈 대차 반납.</summary>
+        /// <summary>재고·출하 담당의 일: 출고 이동 → 빈 대차 반납 → 대차째 둔 것 정리.</summary>
         static HaulTask ShippingWork(GameState s, StepContext ctx, Worker w)
         {
-            return Logistics.FindMoveToOutbound(s, ctx, out _) ?? Logistics.FindReturnEmpty(s, ctx, w);
+            return Logistics.FindMoveToOutbound(s, ctx, out _) ?? Logistics.FindReturnEmpty(s, ctx, w) ?? Logistics.FindTidy(s, ctx);
         }
 
         /// <summary>겸업 운반 돕기 (4a): 열린 운반 일 중 점수가 가장 높은 것. 같으면 가까운 것, 그다음 후보 순서.</summary>
@@ -330,6 +330,7 @@ namespace SofaSoGood.Core.Systems
                 Offer(t, score);
             }
             Offer(Logistics.FindLoadMaterial(s, ctx), Logistics.ScoreLoadMaterial);
+            Offer(Logistics.FindTidy(s, ctx), Logistics.ScoreTidy);
             for (int i = 0; i < s.Stations.Count; i++)
                 if (Logistics.IsCarryFed(ctx, i) && CountWorkingAt(s, s.Stations[i].Id) > 0)
                     Offer(Logistics.FindCarry(s, ctx, i), Logistics.ScoreCarry);
@@ -373,6 +374,13 @@ namespace SofaSoGood.Core.Systems
                     var c = FirstCart(s, t, out string at);
                     if (c == null || c.SpotId != at) { CancelTask(s, w); return; }
                     if (!Arrived(w)) return;
+                    if (t.Kind == HaulKind.Tidy)
+                    {
+                        t.Phase = HaulPhase.Unstack;
+                        t.Remaining = L.FloorStackSecondsPerUnit;
+                        w.State = WorkerState.Handling;
+                        return;
+                    }
                     t.Phase = HaulPhase.AttachFirst;
                     t.Remaining = L.CartAttachSeconds;
                     w.State = WorkerState.Handling;
@@ -429,7 +437,15 @@ namespace SofaSoGood.Core.Systems
                 case HaulPhase.HaulToTarget:
                 {
                     if (!Arrived(w)) return;
-                    if (s.CartAt(t.TargetSpot) == null)
+                    if (t.Kind == HaulKind.MoveToOutbound && s.CartAt(t.TargetSpot) == null && s.FloorAt(t.TargetSpot) == null)
+                    {
+                        // 출고 칸에 도착: 바닥 더미로 하나씩 내린다
+                        t.Phase = HaulPhase.Unstack;
+                        t.Remaining = L.FloorStackSecondsPerUnit;
+                        w.State = WorkerState.Handling;
+                        return;
+                    }
+                    if (s.CartAt(t.TargetSpot) == null && s.FloorAt(t.TargetSpot) == null)
                     {
                         Logistics.Detach(s, ctx, s.Cart(t.Attached), t.TargetSpot);
                         FinishTask(s, w);
@@ -443,6 +459,28 @@ namespace SofaSoGood.Core.Systems
                     t.Remaining -= ctx.Dt;
                     if (t.Remaining > 1e-9) return;
                     Relocate(s, ctx, w, t);
+                    return;
+                }
+                case HaulPhase.Unstack:
+                {
+                    w.State = WorkerState.Handling;
+                    t.Remaining -= ctx.Dt;
+                    if (t.Remaining > 1e-9) return;
+                    bool moving = t.Kind == HaulKind.MoveToOutbound;
+                    var c = s.Cart(moving ? t.Attached : t.CartId);
+                    if (c == null || (!moving && c.SpotId != t.SourceSpot)) { FinishTask(s, w); return; }
+                    if (c.IsEmpty) { FinishUnstack(s, ctx, w, t, c); return; }
+                    var sp = Logistics.StackSpotFor(s, ctx, c.ProductId ?? s.Item(c.Items[0]).ProductId);
+                    if (sp == null)
+                    {
+                        // 바닥 자리가 모자라다: 남은 것은 대차째 그 칸에 둔다
+                        if (moving) Logistics.Detach(s, ctx, c, t.TargetSpot);
+                        FinishTask(s, w);
+                        return;
+                    }
+                    Logistics.StackOne(s, c, sp);
+                    if (c.IsEmpty) { FinishUnstack(s, ctx, w, t, c); return; }
+                    t.Remaining += L.FloorStackSecondsPerUnit;
                     return;
                 }
                 case HaulPhase.GoToPick:
@@ -528,6 +566,17 @@ namespace SofaSoGood.Core.Systems
                     return;
                 }
             }
+        }
+
+        /// <summary>다 내렸다: 출고 이동이면 빈 대차를 원래 완료 자리로 끌고 돌아간다 (차 있으면 대체 자리). 정리면 끝.</summary>
+        void FinishUnstack(GameState s, StepContext ctx, Worker w, HaulTask t, Cart c)
+        {
+            if (t.Kind != HaulKind.MoveToOutbound) { FinishTask(s, w); return; }
+            t.Kind = HaulKind.ReturnEmpty;
+            t.TargetSpot = t.SourceSpot;
+            t.Phase = HaulPhase.HaulToTarget;
+            HaulTo(s, ctx, w, t.TargetSpot);
+            UpdateArrivedState(w);
         }
 
         static Cart FirstCart(GameState s, HaulTask t, out string at)
