@@ -186,9 +186,9 @@ namespace SofaSoGood.Unity.Bootstrap
             Add(new CaptureScenario { Id = "bed_load_material", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 7f, 8.4f } }); // 가공 담당이 (1,1)에서 파렛트(대각선 (0,0)·(2,0))와 끄는 대차에 붙어 싣기 · 엣지 담당도 미리 싣기
             Add(new CaptureScenario { Id = "bed_prestage", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 10.5f, 13.2f } }); // 엣지 담당이 미리 실은 대차를 대기 칸으로 · 대기 칸에 선 찬 대차
             Add(new CaptureScenario { Id = "bed_assemble_pair", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 74f } }); // 조립대 위(8)·아래(2)에서 둘이 조립
-            Add(new CaptureScenario { Id = "bed_drop_pair", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 76.7f, 77.3f } }); // 둘이 들고 조립대 끝 옆 칸으로 · 내려놓음
-            Add(new CaptureScenario { Id = "bed_pack_pair", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 79.6f, 81.8f } }); // 둘이 들고 포장대로 · 포장대에 올려 포장
-            Add(new CaptureScenario { Id = "bed_packed_drop", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 84.9f, 85.7f } }); // 둘이 포장 완료품을 들고 완료 대차로 · 내려놓음
+            Add(new CaptureScenario { Id = "bed_drop_pair", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 76.9f, 77.3f } }); // 둘이 들고 조립대 끝 옆 칸으로 · 내려놓음
+            Add(new CaptureScenario { Id = "bed_pack_pair", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 81f, 84f } }); // 둘이 들고 포장대로 · 포장대에 올려 포장
+            Add(new CaptureScenario { Id = "bed_packed_drop", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 86.4f, 88f } }); // 둘이 포장 완료품을 들고 완료 대차로 · 내려놓음
             // 대차 옮기기 지시·겹침 금지 (M1 침대 공장 2차)
             Add(new CaptureScenario
             {
@@ -196,11 +196,11 @@ namespace SofaSoGood.Unity.Bootstrap
                 Setup = sim => sim.State.FirstOfferDone = true,
                 Script = new[]
                 {
-                    new ScriptStep(0.2f, b => { b.CartOrders.Select(10); b.CartOrders.SetHover(new GridPos(7, 0)); }), // 놓을 수 있는 칸 (초록)
-                    new ScriptStep(1f, b => b.CartOrders.SetHover(b.Simulation.Factory.Stations[2].Pos)), // 작업대 (빨강)
-                    new ScriptStep(1.5f, b => { b.CartOrders.SetHover(new GridPos(7, 0)); b.CartOrders.Order(new GridPos(7, 0)); }),
+                    new ScriptStep(0.2f, b => { b.CartOrders.Select(10); b.CartOrders.SetHover(new GridPos(8, 4)); }), // 놓을 수 있는 칸 (초록)
+                    new ScriptStep(1f, b => b.Hud.ShowText(b.CartOrders.Order(b.Simulation.Factory.Stations[2].Pos))), // 작업대 (빨강 + 사유)
+                    new ScriptStep(1.5f, b => b.CartOrders.Order(new GridPos(8, 4))),
                 },
-                ShotSeconds = new[] { 0.6f, 1.3f, 1.7f, 4f, 12f }, // 선택·놓을 칸 · 거부 · 대기 표시 · 옮기는 중 · 끝
+                ShotSeconds = new[] { 0.6f, 1.2f, 1.7f, 6.8f, 12f }, // 선택·놓을 칸 · 거부 · 대기 표시 · 옮기는 중 · 끝
             });
             Add(new CaptureScenario
             {
@@ -222,7 +222,7 @@ namespace SofaSoGood.Unity.Bootstrap
                 Script = new[] { new ScriptStep(0.1f, b => { b.Simulation.Enqueue(new Core.Sim.MoveCartOrder(100, new GridPos(21, 6))); b.Simulation.Enqueue(new Core.Sim.MoveCartOrder(101, new GridPos(15, 6))); }) },
                 ShotSeconds = new[] { 1.4f, 2.5f, 4.4f, 6.2f, 14f }, // 양쪽에서 들어옴 · 마주쳐 멈춤 · 한쪽이 비켜 줌 · 지나감 · 끝
             });
-            Add(new CaptureScenario { Id = "truck_load_pair", Setup = DebugScenarios.TruckLoadPair, ShotSeconds = new[] { 10.6f, 12.2f, 13.6f, 15f } });
+            Add(new CaptureScenario { Id = "truck_load_pair", Setup = DebugScenarios.TruckLoadPair, ShotSeconds = new[] { 10.6f, 13.6f, 15f, 16f } });
             Add(new CaptureScenario { Id = "layout_overview", Setup = DebugScenarios.LayoutOverview, ShotSeconds = new[] { 0.5f } });
             Add(new CaptureScenario
             {

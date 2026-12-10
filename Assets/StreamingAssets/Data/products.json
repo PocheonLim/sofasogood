@@ -33,6 +33,6 @@
       { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
       { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [340, 410]
+    "subcontractFee": [400, 480]
   }
 ]

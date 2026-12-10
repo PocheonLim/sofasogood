@@ -18,7 +18,7 @@ namespace SofaSoGood.Unity.View
         const float IssueCheckSeconds = 0.25f;
         const float RejectSeconds = 0.5f;
         const int RingPx = 52, RingThicknessPx = 3;
-        const int MarkerPx = 10, MarkerBasePx = 34;
+        const int MarkerPx = 10, MarkerBasePx = 24;
         const float BobPx = 3f, BobSpeed = 4f;
 
         static readonly Color RingColor = new Color32(0xFF, 0xE0, 0x5A, 0xFF);
