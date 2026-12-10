@@ -26,12 +26,13 @@ namespace SofaSoGood.Tests
                 for (int x = 0; x < st.Footprint.X; x++)
                     Assert.IsFalse(_map.IsWalkable(st.Pos.X + x, st.Pos.Y), st.Id);
             // 대차 자리·파렛트 자리·내려놓는 자리·출고 칸은 걸을 수 있다
-            Assert.IsTrue(_map.IsWalkable(f.MaterialIn.CartSpot));
+            foreach (var p in f.MaterialIn.StageCells) Assert.IsTrue(_map.IsWalkable(p));
+            foreach (var p in f.CartStore) Assert.IsTrue(_map.IsWalkable(p));
             foreach (var p in f.MaterialIn.PalletSpots) Assert.IsTrue(_map.IsWalkable(p));
             foreach (var p in f.Outbound.Cells) Assert.IsTrue(_map.IsWalkable(p));
             foreach (var p in f.Carts) Assert.IsTrue(_map.IsWalkable(p));
-            // 12x8 = 96칸 - 가공 1 - 엣지 3 - 조립 2 - 포장 1
-            Assert.AreEqual(89, _map.WalkableCount);
+            // 14x9 = 126칸 - 가공 1 - 엣지 3 - 조립 2 - 포장 1
+            Assert.AreEqual(119, _map.WalkableCount);
         }
 
         [Test]
@@ -58,17 +59,17 @@ namespace SofaSoGood.Tests
         {
             var astar = new AStar(_map);
             var path = new List<GridPos>();
-            // (4,2) → (4,0): 가공기 (4,1)을 돌아가야 한다 → 4칸
-            Assert.IsTrue(astar.FindPath(new GridPos(4, 2), new GridPos(4, 0), path));
+            // (5,2) → (5,0): 가공기 (5,1)을 돌아가야 한다 → 4칸
+            Assert.IsTrue(astar.FindPath(new GridPos(5, 2), new GridPos(5, 0), path));
             Assert.AreEqual(4, path.Count);
-            var prev = new GridPos(4, 2);
+            var prev = new GridPos(5, 2);
             foreach (var p in path)
             {
                 Assert.IsTrue(_map.IsWalkable(p));
                 Assert.AreEqual(1, System.Math.Abs(p.X - prev.X) + System.Math.Abs(p.Y - prev.Y));
                 prev = p;
             }
-            Assert.AreEqual(new GridPos(4, 0), path[path.Count - 1]);
+            Assert.AreEqual(new GridPos(5, 0), path[path.Count - 1]);
         }
 
         [Test]
@@ -84,7 +85,21 @@ namespace SofaSoGood.Tests
         [Test]
         public void BlockedTargetFails()
         {
-            Assert.IsFalse(new AStar(_map).FindPath(new GridPos(1, 3), new GridPos(4, 1), new List<GridPos>()));
+            Assert.IsFalse(new AStar(_map).FindPath(new GridPos(1, 3), new GridPos(5, 1), new List<GridPos>()));
+        }
+
+        [Test]
+        public void ObjectLayer_BlocksTile_UntilCleared()
+        {
+            // 물건(자재 파렛트·쌓인 조립품·포장품)이 있는 칸은 걸을 수 없다 (M1 침대 공장)
+            var p = new GridPos(6, 4);
+            Assert.IsTrue(_map.IsWalkable(p));
+            _map.SetObject(p, true);
+            Assert.IsTrue(_map.IsObjectBlocked(p));
+            Assert.IsFalse(_map.IsWalkable(p));
+            Assert.IsFalse(new AStar(_map).FindPath(new GridPos(1, 3), p, new List<GridPos>()));
+            _map.ClearObjects();
+            Assert.IsTrue(_map.IsWalkable(p));
         }
 
         [Test]

@@ -10,8 +10,10 @@ namespace SofaSoGood.Core.Model
         StationIn,
         /// <summary>스테이션 완료 대차 자리.</summary>
         StationOut,
-        /// <summary>자재 적재 대차 자리.</summary>
-        MaterialCart,
+        /// <summary>미리 실은 자재 대차 대기 칸.</summary>
+        Stage,
+        /// <summary>빈 대차 보관 칸.</summary>
+        Store,
         /// <summary>출고 영역 칸 (대차 또는 바닥 더미).</summary>
         Outbound,
         /// <summary>조립 완료 내려놓는 자리.</summary>
@@ -39,7 +41,7 @@ namespace SofaSoGood.Core.Model
         public int Index;
 
         /// <summary>대차를 놓을 수 있는 자리인지.</summary>
-        public bool HoldsCart => Kind == SpotKind.StationIn || Kind == SpotKind.StationOut || Kind == SpotKind.MaterialCart || Kind == SpotKind.Outbound;
+        public bool HoldsCart => Kind == SpotKind.StationIn || Kind == SpotKind.StationOut || Kind == SpotKind.Stage || Kind == SpotKind.Store || Kind == SpotKind.Outbound;
     }
 
     /// <summary>factories.json에서 만든 자리 목록과 스테이션별 자리 (게임 중 바뀌지 않는다).</summary>
@@ -66,8 +68,11 @@ namespace SofaSoGood.Core.Model
         /// <summary>스테이션별 투입을 받는 스테이션 인덱스 (inputFrom). 없으면 -1.</summary>
         public readonly int[] InputFrom;
 
-        /// <summary>자재 적재 대차 자리.</summary>
-        public readonly Spot MaterialCart;
+        /// <summary>미리 실은 자재 대차 대기 칸.</summary>
+        public readonly List<Spot> Stage = new List<Spot>();
+
+        /// <summary>빈 대차 보관 칸.</summary>
+        public readonly List<Spot> Store = new List<Spot>();
 
         /// <summary>파렛트 자리.</summary>
         public readonly List<Spot> Pallets = new List<Spot>();
@@ -101,7 +106,12 @@ namespace SofaSoGood.Core.Model
                 if (string.IsNullOrEmpty(f.Stations[i].InputFrom)) continue;
                 for (int k = 0; k < n; k++) if (f.Stations[k].Id == f.Stations[i].InputFrom) InputFrom[i] = k;
             }
-            MaterialCart = Add("material.cart", SpotKind.MaterialCart, f.MaterialIn.CartSpot, -1, 0);
+            if (f.MaterialIn.StageCells != null)
+                for (int k = 0; k < f.MaterialIn.StageCells.Length; k++)
+                    Stage.Add(Add("stage." + k, SpotKind.Stage, f.MaterialIn.StageCells[k], -1, k));
+            if (f.CartStore != null)
+                for (int k = 0; k < f.CartStore.Length; k++)
+                    Store.Add(Add("store." + k, SpotKind.Store, f.CartStore[k], -1, k));
             for (int k = 0; k < f.MaterialIn.PalletSpots.Length; k++)
                 Pallets.Add(Add("pallet." + k, SpotKind.Pallet, f.MaterialIn.PalletSpots[k], -1, k));
             for (int k = 0; k < f.Outbound.Cells.Length; k++)

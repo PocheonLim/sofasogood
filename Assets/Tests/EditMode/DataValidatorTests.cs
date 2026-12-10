@@ -52,7 +52,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void StationOutOfGrid()
         {
-            _d.Factory("tier1").Stations[3].Pos = new GridPos(11, 3);
+            _d.Factory("tier1").Stations[3].Pos = new GridPos(13, 3);
             _d.Factory("tier1").Stations[3].Footprint = new GridPos(2, 1);
             AssertHas(DataErrorCodes.OutOfGrid, DataLoader.FactoriesFile, "st_pack");
         }
@@ -60,23 +60,53 @@ namespace SofaSoGood.Tests
         [Test]
         public void WorkSpotOnBlockedTile()
         {
-            _d.Factory("tier1").Stations[0].OperatorSpots[0] = new GridPos(9, 1); // 엣지 기계 칸
+            _d.Factory("tier1").Stations[0].OperatorSpots[0] = new GridPos(10, 1); // 엣지 기계 칸
             AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "st_cut");
         }
 
         [Test]
         public void CartSpotOnMachine()
         {
-            _d.Factory("tier1").Stations[0].OutputCart = new GridPos(9, 1); // 엣지 기계 칸
+            _d.Factory("tier1").Stations[0].OutputCart = new GridPos(10, 1); // 엣지 기계 칸
             AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "st_cut].outputCart");
         }
 
         [Test]
         public void PlacementSpotsOverlap()
         {
-            _d.Factory("tier1").Outbound.Cells[0] = new GridPos(2, 5); // 포장 완료 대차 자리
+            _d.Factory("tier1").Outbound.Cells[0] = new GridPos(3, 6); // 포장 완료 대차 자리
             // 출고 칸을 먼저 놓으므로 나중에 놓는 포장 완료 대차 자리에서 겹침이 보고된다
             AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "st_pack].outputCart");
+        }
+
+        [Test]
+        public void OperatorSpotDiagonal_IsError()
+        {
+            // 작업 자리는 작업대와 앞뒤좌우로 붙어야 한다 (키패드 2·4·6·8). 대각선(키패드 9)은 오류
+            var pack = _d.Factory("tier1").Stations[3];
+            pack.OperatorSpots[0] = new GridPos(pack.Pos.X + 1, pack.Pos.Y - 1);
+            AssertHas(DataErrorCodes.BadRange, DataLoader.FactoriesFile, "st_pack].operatorSpots[0]");
+        }
+
+        [Test]
+        public void HandlingMustBeOneOrTwo()
+        {
+            _d.Product("bed").Handling.DropPacked = 3;
+            AssertHas(DataErrorCodes.OutOfRange, DataLoader.ProductsFile, "[bed].handling");
+        }
+
+        [Test]
+        public void AssembledStackCapPositive()
+        {
+            _d.Product("bed").AssembledStackCap = 0;
+            AssertHas(DataErrorCodes.OutOfRange, DataLoader.ProductsFile, "[bed].assembledStackCap");
+        }
+
+        [Test]
+        public void StageCellOnMachine()
+        {
+            _d.Factory("tier1").MaterialIn.StageCells[0] = new GridPos(5, 1); // 가공 기계 칸
+            AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "stageCells[0]");
         }
 
         [Test]
@@ -118,11 +148,10 @@ namespace SofaSoGood.Tests
         [Test]
         public void UnreachableSpot()
         {
-            // 출고 작업 자리 (2,7)의 이웃 (3,7)·(2,6)을 벽으로 막는다. 나머지 이웃 (1,7)은 출고 칸이라 걸을 수 있으므로 출고 칸에서 뺀다.
+            // 출고 작업 자리를 오른쪽 아래 구석 (13,8)로 옮기고 이웃 (12,8)·(13,7)을 벽으로 막는다
             var f = _d.Factory("tier1");
-            f.Outbound.Cells = new[] { new GridPos(0, 6), new GridPos(1, 6), new GridPos(0, 7) };
-            f.Carts = new[] { new GridPos(3, 2), new GridPos(5, 2), new GridPos(6, 2), new GridPos(10, 1), new GridPos(10, 5), new GridPos(2, 5) };
-            f.Walls = new[] { new GridPos(3, 7), new GridPos(2, 6), new GridPos(1, 7) };
+            f.Outbound.WorkSpots = new[] { new GridPos(13, 8) };
+            f.Walls = new[] { new GridPos(12, 8), new GridPos(13, 7) };
             AssertHas(DataErrorCodes.Unreachable, DataLoader.FactoriesFile, "outbound.workSpots");
         }
 

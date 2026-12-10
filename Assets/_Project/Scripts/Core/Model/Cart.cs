@@ -82,14 +82,17 @@ namespace SofaSoGood.Core.Model
         public List<int> Items = new List<int>();
     }
 
-    /// <summary>조립 완료 내려놓는 자리 하나.</summary>
+    /// <summary>조립 완료 내려놓는 자리 하나. 같은 품목을 assembledStackCap개까지 쌓는다 (M1 침대 공장).</summary>
     [Serializable]
     public sealed class DropSlot
     {
         /// <summary>자리 ID.</summary>
         public string SpotId;
 
-        /// <summary>놓인 아이템. 없으면 -1.</summary>
-        public int ItemId = -1;
+        /// <summary>쌓인 아이템 (먼저 놓은 것이 앞).</summary>
+        public List<int> Items = new List<int>();
+
+        /// <summary>비었는지.</summary>
+        public bool IsEmpty => Items.Count == 0;
     }
 }

@@ -23,6 +23,18 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
+        public void DropSpot_StacksUpToCap_ThenNextSpot()
+        {
+            var sim = NewSim();
+            SimTestKit.PlaceWorker(sim, "st_asm", craft: 100);
+            int cap = _data.Product("nightstand").AssembledStackCap;
+            var items = SimTestKit.PutOnInput(sim, "st_asm", cap + 1);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => items.All(i => i.State == ItemState.OnDropSpot), 12000), 0, SimTestKit.Dump(sim));
+            Assert.AreEqual(cap, sim.State.Drop("st_asm.drop.0").Items.Count, "조립대에 가까운 칸부터 한도까지 쌓는다");
+            Assert.AreEqual(1, sim.State.Drop("st_asm.drop.1").Items.Count);
+        }
+
+        [Test]
         public void AssemblyDone_GoesToFirstFreeDropSpot()
         {
             var sim = NewSim();
@@ -30,7 +42,7 @@ namespace SofaSoGood.Tests
             var it = SimTestKit.PutOnInput(sim, "st_asm", 1)[0];
             Assert.Greater(SimTestKit.RunUntil(sim, () => it.State == ItemState.OnDropSpot, 400), 0, SimTestKit.Dump(sim));
             Assert.AreEqual("st_asm.drop.0", it.Location);
-            Assert.AreEqual(it.Id, sim.State.Drop("st_asm.drop.0").ItemId);
+            CollectionAssert.Contains(sim.State.Drop("st_asm.drop.0").Items, it.Id);
         }
 
         [Test]
@@ -38,10 +50,11 @@ namespace SofaSoGood.Tests
         {
             var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_asm");
-            int drops = sim.Spots.StationDrops[WorkerOps.StationIndex(sim.Factory, "st_asm")].Count;
+            // 칸마다 assembledStackCap개까지 쌓는다 (M1 침대 공장)
+            int drops = sim.Spots.StationDrops[WorkerOps.StationIndex(sim.Factory, "st_asm")].Count * _data.Product("nightstand").AssembledStackCap;
             SimTestKit.PutOnInput(sim, "st_asm", drops + 1);
             var st = sim.State.Station("st_asm");
-            Assert.Greater(SimTestKit.RunUntil(sim, () => st.Blocked == StationBlock.DropFull, 3000), 0, SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => st.Blocked == StationBlock.DropFull, 12000), 0, SimTestKit.Dump(sim));
             Assert.AreEqual(1.0, st.Progress);
             Assert.AreEqual(drops, sim.State.Items.Count(i => i.State == ItemState.OnDropSpot));
             Assert.AreEqual(0, WorkerSystem.WorkCount(sim.State, sim.Spots, WorkerOps.StationIndex(sim.Factory, "st_asm")), "막힌 스테이션은 일감 0");
@@ -85,6 +98,8 @@ namespace SofaSoGood.Tests
         [Test]
         public void Carry_SpeedUsesSizeMultiplier()
         {
+            // 큰 물건을 혼자 들어 포장대에 올리는 품목으로 바꿔 (침대 기본값은 2인) 혼자 들고 걷는 속도를 본다
+            _data.Product("bed").Handling.LoadPack = 1;
             var sim = NewSim();
             var packer = SimTestKit.PlaceWorker(sim, "st_pack");
             SimTestKit.PutOnInput(sim, "st_pack", 1, "bed");

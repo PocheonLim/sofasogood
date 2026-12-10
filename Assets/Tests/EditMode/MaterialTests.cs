@@ -73,10 +73,39 @@ namespace SofaSoGood.Tests
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 20, 10));
             var cart = sim.State.CartAt("st_cut.in");
             int cap = _data.Product("nightstand").CartCapFor("raw");
-            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "material.cart", 600), 0, SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.HaulerId >= 0 && cart.Items.Count > 0, 600), 0, SimTestKit.Dump(sim));
             Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "st_cut.in", 2000), 0, SimTestKit.Dump(sim));
             Assert.AreEqual(cap, cart.Items.Count + (sim.State.Station("st_cut").Current >= 0 ? 1 : 0));
             Assert.AreEqual(20 - cap, sim.State.Pallets.Sum(p => p.Items.Count));
+        }
+
+        [Test]
+        public void Loading_WorkerTouchesPalletAndCart_DiagonalAllowed_NoFixedSpot()
+        {
+            // 자재 싣기는 정해진 대차 자리 없이: 싣는 동안 직원은 파렛트와 대각선 포함 붙어 있고, 끄는 대차도 직원에게 붙어 있다
+            var sim = NewSim();
+            var w = SimTestKit.PlaceWorker(sim, "st_cut");
+            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 6, 10));
+            var cart = sim.State.CartAt("st_cut.in");
+            var pallets = sim.Spots.Pallets.Select(p => p.Pos).ToList();
+            int loadingSteps = 0;
+            bool diagonal = false;
+            int done = SimTestKit.RunUntil(sim, () =>
+            {
+                if (w.Task != null && w.Task.Phase == HaulPhase.Loading)
+                {
+                    loadingSteps++;
+                    var t = w.Tile;
+                    Assert.IsTrue(pallets.Any(p => Logistics.Touching(t, p)), $"싣는 칸 {t}이 파렛트에 붙어 있지 않다");
+                    Assert.IsTrue(Logistics.Touching(t, w.TrailFrom), $"대차 {w.TrailFrom}가 직원 {t}에게 붙어 있지 않다");
+                    Assert.IsTrue(sim.Context.Map.IsWalkable(t), "직원은 걸을 수 있는 칸에 선다");
+                    if (pallets.Any(p => System.Math.Abs(p.X - t.X) == 1 && System.Math.Abs(p.Y - t.Y) == 1)) diagonal = true;
+                }
+                return cart.SpotId == "st_cut.in" && cart.Items.Count + (sim.State.Station("st_cut").Current >= 0 ? 1 : 0) > 0;
+            }, 2000);
+            Assert.Greater(done, 0, SimTestKit.Dump(sim));
+            Assert.Greater(loadingSteps, 0);
+            Assert.IsTrue(diagonal, "이 배치에서는 파렛트 대각선 칸에서도 싣는다 (작업 자리 (1,1)이 파렛트 (0,0)·(2,0)과 대각선)");
         }
 
         [Test]
@@ -98,23 +127,43 @@ namespace SofaSoGood.Tests
             SimTestKit.PlaceWorker(sim, "st_cut");
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 3, 10)); // 대차 한도보다 적어도 파렛트가 떨어지면 싣던 대차를 끌고 돌아온다
             var cart = sim.State.CartAt("st_cut.in");
-            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "material.cart", 600), 0, SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.HaulerId >= 0, 600), 0, SimTestKit.Dump(sim));
             Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "st_cut.in", 1500), 0, SimTestKit.Dump(sim));
             Assert.AreEqual(0, sim.State.Pallets.Count);
         }
 
         [Test]
-        public void NoMaterialCart_CutWorkerBringsEmptyCart_ThenLoads()
+        public void Prestage_IdleWorker_LoadsEmptyCarts_ParksAtStage_UpToMax()
         {
+            // 일 없는 직원은 공정 순서 다음으로 빈 대차에 자재를 미리 실어 가공기 근처 대기 칸에 세운다 (최대 prestageMaxCarts대)
+            var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = true;
+            SimTestKit.PlaceWorker(sim, "st_cut");
+            SimTestKit.PlaceWorker(sim, "st_pack");
+            int max = _data.Balance.Logistics.PrestageMaxCarts;
+            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 30, 10));
+            bool sawPrestage = false;
+            int done = SimTestKit.RunUntil(sim, () =>
+            {
+                if (sim.State.Workers.Any(x => x.Task != null && x.Task.Kind == HaulKind.Prestage)) sawPrestage = true;
+                Assert.LessOrEqual(Logistics.StagedCount(sim.State, sim.Context), max);
+                return sim.Spots.Stage.Count(sp => sim.State.CartAt(sp.Id) != null && !sim.State.CartAt(sp.Id).IsEmpty) == max;
+            }, 6000);
+            Assert.Greater(done, 0, SimTestKit.Dump(sim));
+            Assert.IsTrue(sawPrestage);
+        }
+
+        [Test]
+        public void StagedCart_SwappedIntoCutInput_WhenInputEmpty()
+        {
+            // 미리 실은 대차가 대기 칸에 있으면 가공 담당은 파렛트로 가지 않고 그 대차를 투입 자리로 가져오고 빈 대차를 대기 칸에 둔다
             var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_cut");
-            SimTestKit.RemoveCart(sim, "material.cart");
-            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 5, 10));
-            SimTestKit.Run(sim, 1);
-            Assert.AreEqual(5, sim.State.Pallets.Sum(p => p.Items.Count), "실을 대차가 없다");
-            // 모든 완료 자리에 대차가 있으므로 빈 대차(가공 투입 대차)를 자재 적재 자리로 반납할 수 있다
-            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.CartAt("material.cart") != null, 600), 0, "가공 작업자가 빈 투입 대차를 자재 적재 자리로 가져다 놓는다");
-            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.Pallets.Count == 0, 1200), 0, SimTestKit.Dump(sim));
+            var staged = SimTestKit.PutCart(sim, "stage.0", 4, "cut");
+            var input = sim.State.CartAt("st_cut.in");
+            Assert.IsTrue(input.IsEmpty);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => staged.SpotId == "st_cut.in", 1500), 0, SimTestKit.Dump(sim));
+            Assert.GreaterOrEqual(SimTestKit.RunUntil(sim, () => input.SpotId != null && input.SpotId.StartsWith("stage."), 1500), 0, "빈 투입 대차는 대기 칸으로\n" + SimTestKit.Dump(sim));
         }
     }
 }

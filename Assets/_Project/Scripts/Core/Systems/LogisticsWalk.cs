@@ -13,6 +13,7 @@ namespace SofaSoGood.Core.Systems
         static bool[] _seen = new bool[0];
 
         static int[] _distA = new int[0];
+        static int[] _distP = new int[0];
         static int[] _distB = new int[0];
 
         /// <summary>start에서 각 칸까지 걸음 수 (BFS, 4방향). start 칸은 걸을 수 없어도 출발점으로 친다. 못 가는 칸은 int.MaxValue.</summary>
@@ -63,9 +64,21 @@ namespace SofaSoGood.Core.Systems
                 int a = _distA[i], b = p.Equals(next) ? 0 : _distB[i];
                 if (a == int.MaxValue || b == int.MaxValue) continue;
                 long cost = ((long)(a + b) * 1000 + a) * 2 + (TileBusy(s, ctx, p) ? 1 : 0);
+                if (ClaimedByOther(s, p, from)) cost += 1L << 40; // 다른 직원이 가려는 칸은 다른 칸이 없을 때만 (두 사람이 한 칸에 서지 않게)
                 if (cost < bestCost) { bestCost = cost; best = p; found = true; }
             }
             return found ? best : Approach(s, ctx, from, obj);
+        }
+
+        /// <summary>from에 있지 않은 다른 직원이 p를 목표 칸으로 잡고 있는지.</summary>
+        static bool ClaimedByOther(GameState s, GridPos p, GridPos from)
+        {
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var o = s.Workers[i];
+                if (o.HasTargetSpot && o.TargetSpot.Equals(p) && !o.Tile.Equals(from)) return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -145,17 +158,42 @@ namespace SofaSoGood.Core.Systems
             ctx.Events.Emit(new CartDetached(c.Id, spotId));
         }
 
-        /// <summary>모든 대차 위치로 걷기 맵의 대차 칸을 다시 채운다 (세이브 불러오기·디버그 배치 뒤에도 맞게).</summary>
+        /// <summary>
+        /// 모든 대차 위치와 물건(파렛트·조립 완료품·바닥 더미) 위치로 걷기 맵의 동적 칸을 다시 채운다 (매 스텝 시작, 세이브 불러오기·디버그 배치 뒤에도 맞게).
+        /// </summary>
         public static void RefreshCartBlocks(GameState s, StepContext ctx)
         {
             if (ctx.Map == null) return;
             ctx.Map.ClearCarts();
             for (int i = 0; i < s.Carts.Count; i++) SetCartTile(ctx, s.Carts[i], true);
+            RefreshObjectBlocks(s, ctx);
+        }
+
+        /// <summary>물건이 놓인 칸(파렛트·조립 완료품을 내려놓은 자리·출고 바닥 더미)을 걷기 불가로 다시 채운다 (M1 침대 공장: 물건은 장애물).</summary>
+        public static void RefreshObjectBlocks(GameState s, StepContext ctx)
+        {
+            if (ctx.Map == null) return;
+            ctx.Map.ClearObjects();
+            for (int i = 0; i < s.Pallets.Count; i++)
+            {
+                var sp = ctx.Spots.Get(s.Pallets[i].SpotId);
+                if (sp != null && s.Pallets[i].Items.Count > 0) ctx.Map.SetObject(sp.Pos, true);
+            }
+            for (int i = 0; i < s.DropSlots.Count; i++)
+            {
+                var sp = ctx.Spots.Get(s.DropSlots[i].SpotId);
+                if (sp != null && !s.DropSlots[i].IsEmpty) ctx.Map.SetObject(sp.Pos, true);
+            }
+            for (int i = 0; i < s.FloorStacks.Count; i++)
+            {
+                var sp = ctx.Spots.Get(s.FloorStacks[i].SpotId);
+                if (sp != null && s.FloorStacks[i].Items.Count > 0) ctx.Map.SetObject(sp.Pos, true);
+            }
         }
 
         /// <summary>
         /// 작업 자리(작업자 자리, 하역·출고·상차 작업 칸)가 모두 서로 이어져 있고, 모든 물건 자리(대차·파렛트·내려놓는 자리·출고 칸)에
-        /// 다가설 이웃 칸이 하나 이상 이어져 있는지. extra가 있으면 그 칸도 막힌 것으로 본다 (대차를 세워도 되는지 미리 볼 때).
+        /// 다가설 이웃 칸(파렛트는 대각선 이웃도)이 하나 이상 이어져 있는지. extra가 있으면 그 칸도 막힌 것으로 본다 (대차를 세워도 되는지 미리 볼 때).
         /// </summary>
         public static bool KeyTilesConnected(GameState s, StepContext ctx, GridPos? extra = null)
         {
@@ -199,6 +237,10 @@ namespace SofaSoGood.Core.Systems
                 var p = all[i].Pos;
                 bool ok = false;
                 for (int d = 0; d < 4 && !ok; d++) ok = Reached(new GridPos(p.X + DX[d], p.Y + DY[d]));
+                // 파렛트는 대각선으로 붙어도 자재를 싣고 내린다 (M1 침대 공장)
+                if (!ok && all[i].Kind == SpotKind.Pallet)
+                    for (int dx = -1; dx <= 1 && !ok; dx += 2)
+                        for (int dy = -1; dy <= 1 && !ok; dy += 2) ok = Reached(new GridPos(p.X + dx, p.Y + dy));
                 if (!ok) return false;
             }
             return true;

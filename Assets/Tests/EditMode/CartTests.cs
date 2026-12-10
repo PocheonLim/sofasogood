@@ -118,13 +118,14 @@ namespace SofaSoGood.Tests
         {
             var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_asm", craft: 100);
-            int drops = sim.State.DropSlots.Count;
+            // 내려놓는 자리는 칸마다 assembledStackCap개까지 쌓는다 (M1 침대 공장)
+            int drops = sim.State.DropSlots.Count * _data.Product("nightstand").AssembledStackCap;
             SimTestKit.PutOnInput(sim, "st_asm", drops + 1);
             ProcessedOrder(sim, "st_asm", drops);
             SimTestKit.Run(sim, 200);
             var st = sim.State.Station("st_asm");
             string diag = $"cur={st.Current} prog={st.Progress} blocked={st.Blocked} in={sim.State.CartAt("st_asm.in").Items.Count} w={sim.State.Workers[0].State}@{sim.State.Workers[0].TargetStation}";
-            foreach (var slot in sim.State.DropSlots) Assert.GreaterOrEqual(slot.ItemId, 0, diag);
+            foreach (var slot in sim.State.DropSlots) Assert.AreEqual(_data.Product("nightstand").AssembledStackCap, slot.Items.Count, diag);
             Assert.AreEqual(StationBlock.DropFull, sim.State.Station("st_asm").Blocked);
         }
 

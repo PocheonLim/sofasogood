@@ -86,9 +86,9 @@ namespace SofaSoGood.Tests
             var cutOutPos = sim.Spots.Get("st_cut.out").Pos;
             int cap = _data.Product("nightstand").CartCapFor("raw");
 
-            // 가공: 빈 투입 대차를 자재 적재 자리로 끌고 가서 싣는다
+            // 가공: 빈 투입 대차를 파렛트 옆으로 끌고 가서 싣는다 (정해진 대차 자리 없음)
             RunUntil(sim, inv, () => cut.Task != null && cut.Task.Kind == HaulKind.Restock, 2, "가공이 자재 싣기를 시작");
-            RunUntil(sim, inv, () => cutIn.SpotId == "material.cart" && cutIn.Items.Count == cap, 30, $"가공 투입 대차에 자재 {cap}개 (cartCap raw)");
+            RunUntil(sim, inv, () => cutIn.HaulerId == cut.Id && cutIn.Items.Count == cap, 30, $"가공 투입 대차에 자재 {cap}개 (cartCap raw)");
             RunUntil(sim, inv, () => cutIn.SpotId == "st_cut.in" && s.Stations[0].Current >= 0, 30, "실은 대차를 투입 자리로 가져와 가공 시작");
 
             // 엣지: 빈 대차를 가공 완료 자리 옆 대기 칸에 세우고 기다린다
@@ -146,30 +146,38 @@ namespace SofaSoGood.Tests
             var item = SimTestKit.PutOnInput(sim, "st_asm", 1, "bed")[0];
             var a1 = Of(sim, "st_asm", 0);
             var a2 = Of(sim, "st_asm", 1);
-            var asmDef = sim.Factory.Stations[2];
             var inv = new RoleInvariants(sim);
             RunUntil(sim, inv, () => s.Stations[2].Current >= 0 && a1.IsWorkingAt("st_asm") && a2.IsWorkingAt("st_asm"), 30, "둘이 조립대에서 작업");
             var t1 = a1.Tile; var t2 = a2.Tile;
-            Assert.AreEqual(2, System.Math.Abs(t1.X - t2.X) + System.Math.Abs(t1.Y - t2.Y), $"조립대를 사이에 두고 양쪽 {t1} {t2}");
-            var mid = new GridPos((t1.X + t2.X) / 2, (t1.Y + t2.Y) / 2);
+            Assert.AreEqual(t1.X, t2.X, "조립대를 사이에 두고 위·아래 (키패드 8과 2)");
+            Assert.AreEqual(2, System.Math.Abs(t1.Y - t2.Y));
+            var mid = new GridPos(t1.X, (t1.Y + t2.Y) / 2);
             Assert.IsFalse(sim.Context.Map.IsStaticWalkable(mid), "가운데는 조립대");
-            RunUntil(sim, inv, () => item.State == ItemState.Carried, 60, "조립 완료품을 들기 시작");
-            Assert.AreEqual(HaulKind.CarryOut, a1.Task.Kind);
-            Assert.AreEqual(HaulKind.CarryOut, a2.Task.Kind);
-            Assert.IsTrue(a1.Task.Phase == HaulPhase.PairFollow ^ a2.Task.Phase == HaulPhase.PairFollow, "한 명이 앞, 한 명이 함께 든다");
+            RunUntil(sim, inv, () => item.State == ItemState.Carried, 60, "조립 완료품을 둘이 들기 시작");
+            Assert.AreEqual(HaulKind.Lift, a1.Task.Kind);
+            Assert.AreEqual(HaulKind.Lift, a2.Task.Kind);
+            Assert.IsTrue(a1.Task.Phase == HaulPhase.PairFollow ^ a2.Task.Phase == HaulPhase.PairFollow, "한 명이 앞, 한 명이 반대편에서 함께 든다");
             var leader = a1.Task.Phase == HaulPhase.PairFollow ? a2 : a1;
-            Assert.AreEqual(mid, leader.Tile, "물건 칸은 두 사람 가운데(작업대)에서 출발");
+            var follower = leader == a1 ? a2 : a1;
+            Assert.AreEqual(new GridPos(mid.X, mid.Y - 1), leader.Tile, "앞사람은 물건 위 칸에서 출발");
             Assert.AreEqual(-1, s.Stations[2].Current, "들었으면 작업대가 빈다");
             int carried = 0;
             RunUntil(sim, inv, () =>
             {
-                if (item.State == ItemState.Carried) carried++;
+                if (item.State == ItemState.Carried)
+                {
+                    carried++;
+                    Assert.AreEqual(leader.X, follower.X, 1e-9, "들고 가는 동안 두 사람은 같은 열");
+                    Assert.AreEqual(leader.Y + 2, follower.Y, 1e-9, "물건을 사이에 둔 모양 그대로");
+                }
                 return item.State == ItemState.OnDropSpot;
             }, 30, "내려놓는 자리에 내려놓음");
             Assert.Greater(carried * sim.Data.Config.SimStep, 0.5, "들고 걸어간다 (순간 이동 없음)");
-            Assert.AreEqual(sim.Spots.Get(item.Location).Pos, leader.Tile, "물건 칸 기준으로 내려놓는 자리 칸까지 간다");
-            RunUntil(sim, inv, () => item.State == ItemState.InProcess && item.Location == "st_pack", 30, "포장이 들어 와서 포장 시작");
-            RunUntil(sim, inv, () => item.Location != null && item.Location.StartsWith("cart.") && s.CartAt("st_pack.out")?.Items.Contains(item.Id) == true, 30, "포장 완료 대차에 쌓음");
+            var dropPos = sim.Spots.Get(item.Location).Pos;
+            Assert.AreEqual(new GridPos(dropPos.X, dropPos.Y - 1), leader.Tile, "물건 칸 위에서 내려놓는다");
+            Assert.AreEqual(1, System.Math.Abs(dropPos.X - mid.X), "조립대 끝 바로 옆 칸 (키패드 4)");
+            RunUntil(sim, inv, () => item.State == ItemState.InProcess && item.Location == "st_pack", 30, "둘이 포장대에 올려 포장 시작");
+            RunUntil(sim, inv, () => item.Location != null && item.Location.StartsWith("cart.") && s.CartAt("st_pack.out")?.Items.Contains(item.Id) == true, 30, "둘이 포장 완료 대차에 내려놓음");
         }
 
         [Test]
@@ -195,6 +203,12 @@ namespace SofaSoGood.Tests
         {
             // 키패드: 대차 7(가공 완료 자리), 목적지 8(엣지 투입 자리), 직원은 9(엣지 작업자 자리)
             // → 직원은 8에서 잡고 9로 걸어가며 대차를 8에 놓는다 (직원 2칸, 대차 1칸)
+            // 침대 공장 배치는 가공과 엣지 사이가 넓다: 이 장면만 가공 완료 자리를 엣지 투입 자리 바로 왼쪽으로 옮긴다
+            var edgeIn = _data.Factory("tier1").Stations[1].InputCart.Value;
+            var f1 = _data.Factory("tier1");
+            var oldOut = f1.Stations[0].OutputCart.Value;
+            f1.Stations[0].OutputCart = new GridPos(edgeIn.X - 1, edgeIn.Y);
+            for (int k = 0; k < f1.Carts.Length; k++) if (f1.Carts[k].Equals(oldOut)) f1.Carts[k] = f1.Stations[0].OutputCart.Value;
             var sim = SimTestKit.NewSim(_data);
             var s = sim.State;
             s.Multitask = false;
@@ -237,7 +251,7 @@ namespace SofaSoGood.Tests
             var dropId = sim.Spots.At(p5).Id;
             var item = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = 3, PickupDay = 10, State = ItemState.OnDropSpot, Location = dropId };
             s.Items.Add(item);
-            s.Drop(dropId).ItemId = item.Id;
+            s.Drop(dropId).Items.Add(item.Id);
             var inv = new RoleInvariants(sim);
             var tiles = new List<GridPos> { w.Tile };
             GridPos pickAt = default;
@@ -274,10 +288,15 @@ namespace SofaSoGood.Tests
             var sim = NewGame();
             var s = sim.State;
             s.Multitask = false; // 다른 직원이 포장을 돕지 않게
+            // 내려놓는 자리마다 assembledStackCap개까지 채운다 (포장 담당을 빼서 그대로 둔다)
+            int cap = sim.Data.Product("nightstand").AssembledStackCap;
             foreach (var sp in sim.Spots.StationDrops[2])
-            {
-                SimTestKit.PutOnInput(sim, "st_pack", 1); // PutOnInput(포장)은 내려놓는 자리에 놓는다. 포장 담당을 빼서 그대로 둔다
-            }
+                for (int k = 0; k < cap; k++)
+                {
+                    var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = 3, PickupDay = 10, State = ItemState.OnDropSpot, Location = sp.Id };
+                    s.Items.Add(it);
+                    s.Drop(sp.Id).Items.Add(it.Id);
+                }
             s.Workers.Remove(Of(sim, "st_pack"));
             var items = SimTestKit.PutOnInput(sim, "st_asm", 2);
             var asm = Of(sim, "st_asm");
@@ -300,10 +319,10 @@ namespace SofaSoGood.Tests
             Logistics.RefreshCartBlocks(s, ctx);
             Assert.IsTrue(Logistics.KeyTilesConnected(s, ctx), "시작 배치");
             // 자재 적재 자리에 대차, 가공·엣지 완료 자리 옆 대기 칸마다 빈 대차를 세워도 길이 남는다
-            SimTestKit.PutCart(sim, "material.cart", 0, "cut");
+            SimTestKit.PutCart(sim, "stage.0", 0, "cut");
             foreach (var id in new[] { "st_cut.out", "st_edge.out" })
             {
-                var p = Logistics.ParkTileNear(s, ctx, sim.Spots.Get(id).Pos);
+                var p = Logistics.ParkTileNear(s, ctx, sim.Spots.Get(id).Pos, sim.Factory.Stations[0].OperatorSpots[0]);
                 Assert.IsTrue(p.HasValue, id + " 옆 대기 칸");
                 SimTestKit.ParkDummy(sim, p.Value);
                 Logistics.RefreshCartBlocks(s, ctx);
@@ -361,6 +380,7 @@ namespace SofaSoGood.Tests
             (K.Pallet, K.Cart), (K.Cart, K.Station), (K.Station, K.Cart), (K.Station, K.Worker), (K.Worker, K.Drop),
             (K.Drop, K.Worker), (K.Worker, K.Station), (K.Cart, K.Floor), (K.Floor, K.None), (K.Cart, K.None),
             (K.Floor, K.Worker), (K.Cart, K.Worker), (K.Worker, K.None), // M1.6 상차: 바닥 더미·대차에서 손으로 → 트럭
+            (K.Worker, K.Cart), // M1 침대 공장: 포장 완료 침대를 둘이 들어 완료 대차에 내려놓는다
         };
 
         /// <summary>직원이 지금 붙어 있는 스테이션 index (운반 일의 스테이션, 또는 가거나 일하는 스테이션). 없으면 -1.</summary>

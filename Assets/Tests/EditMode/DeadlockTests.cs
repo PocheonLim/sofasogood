@@ -186,6 +186,9 @@ namespace SofaSoGood.Tests
                 if (Logistics.IsFreeFloor(sim.State, sim.Context, n)) keep = n;
             }
             Assert.IsNotNull(keep);
+            var map = sim.Context.Map;
+            var dist = new int[map.Width * map.Height];
+            var edgeInPos = sim.Spots.Get("st_edge.in").Pos;
             for (int y = 0; y < sim.Context.Map.Height; y++)
                 for (int x = 0; x < sim.Context.Map.Width; x++)
                 {
@@ -193,13 +196,16 @@ namespace SofaSoGood.Tests
                     if (p.Equals(keep.Value) || !Logistics.IsFreeFloor(sim.State, sim.Context, p)) continue;
                     SimTestKit.ParkDummy(sim, p);
                     Logistics.RefreshCartBlocks(sim.State, sim.Context);
-                    if (!Logistics.IsFreeFloor(sim.State, sim.Context, keep.Value))
+                    // 엣지 직원이 빈 투입 대차를 잡은 자리(엣지 투입 칸)에서 남길 칸까지 길이 끊기면 그 칸은 막지 않는다
+                    Logistics.DistanceMap(map, edgeInPos, dist);
+                    if (!Logistics.IsFreeFloor(sim.State, sim.Context, keep.Value) || dist[keep.Value.Y * map.Width + keep.Value.X] == int.MaxValue)
                     {
                         sim.State.Carts.RemoveAt(sim.State.Carts.Count - 1); // 남길 칸을 못 쓰게 만드는 칸은 비워 둔다
                         Logistics.RefreshCartBlocks(sim.State, sim.Context);
                     }
                 }
-            Assert.AreEqual(keep.Value, Logistics.ParkTileNear(sim.State, sim.Context, outPos), "세울 수 있는 칸은 하나뿐");
+            // 세울 칸 후보는 남긴 한 칸뿐 (닿을 수 있는지는 대차를 잡은 뒤 실제 실행으로 본다: 잡은 빈 대차 칸이 비어 길이 열린다)
+            Assert.AreEqual(keep.Value, Logistics.ParkTileNear(sim.State, sim.Context, outPos, keep.Value), "세울 수 있는 칸은 하나뿐");
             Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_edge.in", 3000), 0, SimTestKit.Dump(sim));
             Assert.AreEqual("st_cut.out", empty.SpotId, "빈 대차는 완료 자리에");
         }

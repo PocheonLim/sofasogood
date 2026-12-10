@@ -119,11 +119,11 @@ namespace SofaSoGood.Tests
             shipper.Assignment = "st_pack";
             shipper.TargetStation = null;
             shipper.State = WorkerState.Idle;
-            // 세 칸은 다른 품목 더미, 네 번째 칸(outbound.3)에는 처음부터 빈 대차가 서 있다
+            // 세 칸은 다른 품목 더미, 네 번째 칸(outbound.3)에는 빈 대차가 서 있다
             PutStack(sim, "outbound.0", 4, "bookshelf");
             PutStack(sim, "outbound.1", 4, "bed");
             PutStack(sim, "outbound.2", Cap());
-            var empty = sim.State.CartAt("outbound.3");
+            var empty = SimTestKit.PutCart(sim, "outbound.3", 0, null);
             Assert.IsTrue(empty.IsEmpty);
             var full = SimTestKit.PutCart(sim, "st_pack.out", 12, null, closed: true);
             Assert.Greater(SimTestKit.RunUntil(sim, () => empty.SpotId == "st_pack.out" && full.SpotId == "outbound.3" && full.HaulerId < 0, 3000), 0, SimTestKit.Dump(sim));

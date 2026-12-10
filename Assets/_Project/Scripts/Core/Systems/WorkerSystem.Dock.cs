@@ -73,7 +73,7 @@ namespace SofaSoGood.Core.Systems
             }
             foreach (var sp in ctx.Spots.Pallets)
             {
-                if (s.PalletAt(sp.Id) != null) continue;
+                if (s.PalletAt(sp.Id) != null || OtherWorkerOn(s, null, sp.Pos)) continue; // 사람이 서 있는 칸에는 새 파렛트를 놓지 않는다
                 if (!create) return new Pallet { SpotId = sp.Id, ProductId = order.ProductId };
                 var p = new Pallet { Id = s.NextPalletId++, SpotId = sp.Id, ProductId = order.ProductId };
                 s.Pallets.Add(p);

@@ -4,13 +4,14 @@ using SofaSoGood.Core.Data;
 namespace SofaSoGood.Core.Path
 {
     /// <summary>
-    /// 공장 걷기 맵. 기계·작업대와 벽이 차지한 칸(고정)과 세워진 대차가 있는 칸(동적, M1.9R)은 걸을 수 없다.
-    /// 파렛트·바닥 더미·내려놓는 자리는 걸을 수 있다.
+    /// 공장 걷기 맵. 기계·작업대와 벽이 차지한 칸(고정), 세워진 대차가 있는 칸(동적, M1.9R),
+    /// 물건이 놓인 칸(자재 파렛트·조립 완료품·바닥 더미, 동적, M1 침대 공장)은 걸을 수 없다.
     /// </summary>
     public sealed class GridMap
     {
         readonly bool[] _blocked;
         readonly bool[] _cart;
+        readonly bool[] _obj;
 
         /// <summary>가로 칸 수.</summary>
         public int Width { get; }
@@ -25,6 +26,7 @@ namespace SofaSoGood.Core.Path
             Height = height;
             _blocked = new bool[width * height];
             _cart = new bool[width * height];
+            _obj = new bool[width * height];
         }
 
         /// <summary>공장 정의로 맵을 만든다.</summary>
@@ -42,7 +44,7 @@ namespace SofaSoGood.Core.Path
         public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height;
 
         /// <summary>걸을 수 있는지 (그리드 밖은 false).</summary>
-        public bool IsWalkable(int x, int y) => InBounds(x, y) && !_blocked[y * Width + x] && !_cart[y * Width + x];
+        public bool IsWalkable(int x, int y) => InBounds(x, y) && !_blocked[y * Width + x] && !_cart[y * Width + x] && !_obj[y * Width + x];
 
         /// <summary>대차와 상관없이 고정으로 걸을 수 있는지 (기계·벽만 본다).</summary>
         public bool IsStaticWalkable(GridPos p) => InBounds(p.X, p.Y) && !_blocked[p.Y * Width + p.X];
@@ -55,6 +57,18 @@ namespace SofaSoGood.Core.Path
         {
             if (InBounds(p.X, p.Y)) _cart[p.Y * Width + p.X] = blocked;
         }
+
+        /// <summary>물건(파렛트·조립 완료품·바닥 더미)이 놓인 칸 표시를 바꾼다.</summary>
+        public void SetObject(GridPos p, bool blocked)
+        {
+            if (InBounds(p.X, p.Y)) _obj[p.Y * Width + p.X] = blocked;
+        }
+
+        /// <summary>물건 칸인지.</summary>
+        public bool IsObjectBlocked(GridPos p) => InBounds(p.X, p.Y) && _obj[p.Y * Width + p.X];
+
+        /// <summary>물건 칸 표시를 모두 지운다.</summary>
+        public void ClearObjects() => System.Array.Clear(_obj, 0, _obj.Length);
 
         /// <summary>세워진 대차 칸 표시를 모두 지운다.</summary>
         public void ClearCarts() => System.Array.Clear(_cart, 0, _cart.Length);

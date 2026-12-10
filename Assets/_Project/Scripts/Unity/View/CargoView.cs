@@ -26,6 +26,8 @@ namespace SofaSoGood.Unity.View
         const int PalletSizePx = 44, PalletHeightPx = 4;
         const int BoxW = 10, BoxH = 7, RowStepPx = 5, ColStepPx = 9;
         const int DropBoxW = 16, DropBoxH = 12;
+        /// <summary>내려놓는 자리 한 칸에 그리는 최대 단 수 (assembledStackCap보다 많이 쌓이면 개수 라벨로).</summary>
+        const int DropStackDraw = 4, DropStackStepPx = 7;
         const int BoxBaseRaisePx = 2, LabelGapPx = 1;
         const float FrontEpsilon = 0.002f;
 
@@ -42,7 +44,7 @@ namespace SofaSoGood.Unity.View
         readonly Dictionary<int, Pile> _carts = new Dictionary<int, Pile>();
         readonly Dictionary<string, Pile> _pallets = new Dictionary<string, Pile>();
         readonly Dictionary<string, Pile> _floors = new Dictionary<string, Pile>();
-        readonly Dictionary<string, SpriteRenderer> _drops = new Dictionary<string, SpriteRenderer>();
+        readonly Dictionary<string, SpriteRenderer[]> _drops = new Dictionary<string, SpriteRenderer[]>();
         readonly Dictionary<string, string> _colorIds = new Dictionary<string, string>();
         Sprite[] _boxSprites;
         Sprite _dropSprite;
@@ -89,15 +91,22 @@ namespace SofaSoGood.Unity.View
             foreach (var sp in _sim.Spots.All)
             {
                 if (sp.Kind != SpotKind.Drop) continue;
-                var go = new GameObject("drop_" + sp.Id);
-                go.transform.SetParent(transform, false);
-                go.transform.localPosition = IsoMapper.GridToWorld(sp.Pos.X, sp.Pos.Y) - new Vector2(0, FrontEpsilon);
-                var sr = go.AddComponent<SpriteRenderer>();
-                sr.sprite = _dropSprite;
-                sr.sortingOrder = SortOrders.Objects;
-                sr.spriteSortPoint = SpriteSortPoint.Pivot;
-                sr.enabled = false;
-                _drops[sp.Id] = sr;
+                // 조립 완료품은 한 칸에 여러 개 쌓는다 (assembledStackCap): 위로 한 단씩
+                var arr = new SpriteRenderer[DropStackDraw];
+                for (int k = 0; k < DropStackDraw; k++)
+                {
+                    var go = new GameObject("drop_" + sp.Id + "_" + k);
+                    go.transform.SetParent(transform, false);
+                    go.transform.localPosition = IsoMapper.GridToWorld(sp.Pos.X, sp.Pos.Y) - new Vector2(0, FrontEpsilon * (k + 1))
+                        + new Vector2(0, k * DropStackStepPx / (float)PlaceholderSprites.PixelsPerUnit);
+                    var sr = go.AddComponent<SpriteRenderer>();
+                    sr.sprite = _dropSprite;
+                    sr.sortingOrder = SortOrders.Objects;
+                    sr.spriteSortPoint = SpriteSortPoint.Pivot;
+                    sr.enabled = false;
+                    arr[k] = sr;
+                }
+                _drops[sp.Id] = arr;
             }
         }
 
@@ -155,10 +164,13 @@ namespace SofaSoGood.Unity.View
             }
             foreach (var slot in s.DropSlots)
             {
-                var sr = _drops[slot.SpotId];
-                bool on = slot.ItemId >= 0;
-                if (sr.enabled != on) sr.enabled = on;
-                if (on) sr.color = PlaceholderSprites.ColorOf(ColorIdFor(s.Item(slot.ItemId)));
+                var arr = _drops[slot.SpotId];
+                for (int k = 0; k < arr.Length; k++)
+                {
+                    bool on = k < slot.Items.Count;
+                    if (arr[k].enabled != on) arr[k].enabled = on;
+                    if (on) arr[k].color = PlaceholderSprites.ColorOf(ColorIdFor(s.Item(slot.Items[k])));
+                }
             }
         }
 

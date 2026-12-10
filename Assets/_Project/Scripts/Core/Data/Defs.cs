@@ -73,18 +73,64 @@ namespace SofaSoGood.Core.Data
         /// <summary>출고 영역 바닥 더미 하나의 한도 (포장품).</summary>
         public int FloorStackCap;
 
+        /// <summary>조립 완료품을 내려놓는 자리 한 칸에 쌓는 최대 개수 (M1 침대 공장).</summary>
+        public int AssembledStackCap;
+
+        /// <summary>물건을 옮기는 인원 규칙 (1 = 혼자 가능, 2 = 반드시 둘이). 없으면 모두 1.</summary>
+        public HandlingDef Handling;
+
+        /// <summary>규칙의 인원 (없으면 1).</summary>
+        public int Need(HandlingStep step)
+        {
+            if (Handling == null) return 1;
+            switch (step)
+            {
+                case HandlingStep.LoadAssemble: return System.Math.Max(1, Handling.LoadAssemble);
+                case HandlingStep.DropAssembled: return System.Math.Max(1, Handling.DropAssembled);
+                case HandlingStep.LoadPack: return System.Math.Max(1, Handling.LoadPack);
+                default: return System.Math.Max(1, Handling.DropPacked);
+            }
+        }
+
         /// <summary>단계별 대차 적재 한도. 없으면 0.</summary>
         public int CartCapFor(string stage) => CartCap != null && stage != null && CartCap.TryGetValue(stage, out var v) ? v : 0;
     }
 
-    /// <summary>자재 구역: 트럭 자리, 하역 자리, 파렛트 자리, 자재 적재 대차 자리.</summary>
+    /// <summary>운반 단계 (products.json handling의 키).</summary>
+    public enum HandlingStep
+    {
+        /// <summary>엣지 완료 자재를 조립대에 올리기.</summary>
+        LoadAssemble,
+        /// <summary>조립 완료품을 내려놓는 자리에 내려놓기.</summary>
+        DropAssembled,
+        /// <summary>내려놓는 자리의 조립품을 포장대에 올리기.</summary>
+        LoadPack,
+        /// <summary>포장 완료품을 포장 완료 대차에 내려놓기.</summary>
+        DropPacked,
+    }
+
+    /// <summary>products.json handling: 단계별로 옮기는 데 필요한 인원 (1 또는 2).</summary>
+    [Serializable]
+    public sealed class HandlingDef
+    {
+        public int LoadAssemble = 1;
+        public int DropAssembled = 1;
+        public int LoadPack = 1;
+        public int DropPacked = 1;
+    }
+
+    /// <summary>
+    /// 자재 구역: 트럭 자리, 하역 자리, 파렛트 자리, 미리 실은 자재 대차를 세워 두는 대기 칸 (M1 침대 공장: 정해진 자재 적재 대차 자리 없음).
+    /// </summary>
     [Serializable]
     public sealed class MaterialInDef
     {
         public GridPos TruckPos;
         public GridPos[] WorkSpots;
         public GridPos[] PalletSpots;
-        public GridPos CartSpot;
+
+        /// <summary>미리 실은 대차를 세워 두는 가공기 근처 대기 칸.</summary>
+        public GridPos[] StageCells;
     }
 
     /// <summary>출고 대기 영역: 바닥 칸과 물류 담당 대기 자리.</summary>
@@ -153,6 +199,9 @@ namespace SofaSoGood.Core.Data
         public OutboundDef Outbound;
         public DockOutDef DockOut;
         public StationDef[] Stations;
+
+        /// <summary>남는 빈 대차를 세워 두는 보관 칸.</summary>
+        public GridPos[] CartStore;
 
         /// <summary>대차 시작 자리. 길이 = 공장의 대차 수.</summary>
         public GridPos[] Carts;
@@ -332,6 +381,9 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>역할 고정 당겨 오기: 앞 공정 완료 대차에 이만큼 쌓이면 맞바꿔 가져간다 (앞 공정이 더 만들 게 없으면 1개부터).</summary>
         public int PullMinItems;
+
+        /// <summary>미리 싣기 (M1 침대 공장): 일 없는 직원이 자재를 실어 대기 칸에 세워 두는 대차 수 한도.</summary>
+        public int PrestageMaxCarts;
 
     }
 }

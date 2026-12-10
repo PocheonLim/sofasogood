@@ -282,7 +282,7 @@ namespace SofaSoGood.Unity.Bootstrap
             var drop = sim.Spots.At(new GridPos(table.X + 1, table.Y));
             var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = 3, PickupDay = s.TotalDays + 10, State = ItemState.OnDropSpot, Location = drop.Id };
             s.Items.Add(it);
-            s.Drop(drop.Id).ItemId = it.Id;
+            s.Drop(drop.Id).Items.Add(it.Id);
         }
 
         /// <summary>대차에 nextProcess 공정을 기다리는 아이템 n개를 싣는다 (시작 상태 꾸미기용).</summary>

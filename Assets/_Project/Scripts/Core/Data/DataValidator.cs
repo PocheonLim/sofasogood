@@ -131,6 +131,13 @@ namespace SofaSoGood.Core.Data
                 }
                 Positive(e, F, $"[{p.Id}].palletCap", p.PalletCap);
                 Positive(e, F, $"[{p.Id}].floorStackCap", p.FloorStackCap);
+                Positive(e, F, $"[{p.Id}].assembledStackCap", p.AssembledStackCap);
+                if (p.Handling != null)
+                {
+                    var h = p.Handling;
+                    foreach (var (k, v) in new[] { ("loadAssemble", h.LoadAssemble), ("dropAssembled", h.DropAssembled), ("loadPack", h.LoadPack), ("dropPacked", h.DropPacked) })
+                        if (v != 1 && v != 2) e.Add(new DataError(DataErrorCodes.OutOfRange, F, $"[{p.Id}].handling.{k}", v.ToString()));
+                }
                 if (p.CartCap != null)
                     foreach (var kv in p.CartCap) Positive(e, F, $"[{p.Id}].cartCap[{kv.Key}]", kv.Value);
             }
@@ -171,6 +178,11 @@ namespace SofaSoGood.Core.Data
                         if (d.Process(st.Process) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, sw + ".process", st.Process));
                         Occupy(e, F, f, blocked, sw, st.Pos, st.Footprint);
                         if (st.Slots == 0) e.Add(new DataError(DataErrorCodes.Empty, F, sw + ".operatorSpots"));
+                        else
+                            // 작업자 자리는 작업대와 변을 맞댄 칸만 (대각선 금지, M1 침대 공장)
+                            for (int k = 0; k < st.OperatorSpots.Length; k++)
+                                if (!EdgeAdjacent(st.Pos, st.Footprint, st.OperatorSpots[k]))
+                                    e.Add(new DataError(DataErrorCodes.BadRange, F, $"{sw}.operatorSpots[{k}]", st.OperatorSpots[k] + " not edge-adjacent"));
                     }
                 }
 
@@ -195,8 +207,13 @@ namespace SofaSoGood.Core.Data
                     else
                         for (int k = 0; k < f.MaterialIn.PalletSpots.Length; k++)
                             Place($"{w}.materialIn.palletSpots[{k}]", f.MaterialIn.PalletSpots[k], false);
-                    Place(w + ".materialIn.cartSpot", f.MaterialIn.CartSpot, true);
+                    if (f.MaterialIn.StageCells != null)
+                        for (int k = 0; k < f.MaterialIn.StageCells.Length; k++)
+                            Place($"{w}.materialIn.stageCells[{k}]", f.MaterialIn.StageCells[k], true);
                 }
+                if (f.CartStore != null)
+                    for (int k = 0; k < f.CartStore.Length; k++)
+                        Place($"{w}.cartStore[{k}]", f.CartStore[k], true);
                 if (f.Outbound == null || f.Outbound.Cells == null || f.Outbound.Cells.Length == 0)
                     e.Add(new DataError(DataErrorCodes.Empty, F, w + ".outbound.cells"));
                 else
@@ -294,6 +311,17 @@ namespace SofaSoGood.Core.Data
                     }
                 }
             }
+        }
+
+        /// <summary>p가 pos·size 사각형과 변을 맞댄(상하좌우) 칸인지. 사각형 안이나 대각선이면 false.</summary>
+        public static bool EdgeAdjacent(GridPos pos, GridPos size, GridPos p)
+        {
+            int w = System.Math.Max(1, size.X), h = System.Math.Max(1, size.Y);
+            bool inX = p.X >= pos.X && p.X < pos.X + w, inY = p.Y >= pos.Y && p.Y < pos.Y + h;
+            if (inX && inY) return false;
+            if (inX) return p.Y == pos.Y - 1 || p.Y == pos.Y + h;
+            if (inY) return p.X == pos.X - 1 || p.X == pos.X + w;
+            return false;
         }
 
         /// <summary>작업자 자리·물건 자리·하역 자리가 모두 첫 작업자 자리에서 걸어서 닿는지 (4방향).</summary>
@@ -450,6 +478,7 @@ namespace SofaSoGood.Core.Data
             NonNegative(e, F, "logistics.pairWaitTimeout", l.PairWaitTimeout);
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
             NonNegative(e, F, "logistics.prestageMaxItems", l.PrestageMaxItems);
+            NonNegative(e, F, "logistics.prestageMaxCarts", l.PrestageMaxCarts);
             if (l.PullMinItems < 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "logistics.pullMinItems", l.PullMinItems.ToString()));
             foreach (var size in new[] { "small", "large" })
             {

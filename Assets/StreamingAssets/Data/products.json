@@ -1,7 +1,8 @@
 [
   {
     "id": "nightstand", "nameKey": "product.nightstand.name", "size": "small",
-    "palletCap": 20, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 8 }, "floorStackCap": 16,
+    "palletCap": 20, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 8 }, "floorStackCap": 16, "assembledStackCap": 4,
+    "handling": { "loadAssemble": 1, "dropAssembled": 1, "loadPack": 1, "dropPacked": 1 },
     "route": [
       { "process": "cut",      "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 3.0, "requiredWorkers": 1 },
@@ -12,7 +13,8 @@
   },
   {
     "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
-    "palletCap": 20, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 6 }, "floorStackCap": 12,
+    "palletCap": 20, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 6 }, "floorStackCap": 12, "assembledStackCap": 4,
+    "handling": { "loadAssemble": 1, "dropAssembled": 1, "loadPack": 1, "dropPacked": 1 },
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 5.0, "requiredWorkers": 1 },
@@ -23,7 +25,8 @@
   },
   {
     "id": "bed", "nameKey": "product.bed.name", "size": "large",
-    "palletCap": 10, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 4 }, "floorStackCap": 10,
+    "palletCap": 10, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 4 }, "floorStackCap": 10, "assembledStackCap": 3,
+    "handling": { "loadAssemble": 1, "dropAssembled": 2, "loadPack": 2, "dropPacked": 2 },
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 6.0, "requiredWorkers": 1 },

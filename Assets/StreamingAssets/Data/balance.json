@@ -14,7 +14,8 @@
     "pairWaitTimeout": 5.0,
     "stallWarnSeconds": 30.0,
     "prestageMaxItems": 1,
-    "pullMinItems": 2
+    "pullMinItems": 2,
+    "prestageMaxCarts": 2
   },
   "money": { "clerkMarginBands": [0.0, 0.1, 0.25], "clerkVariants": 2 }
 }

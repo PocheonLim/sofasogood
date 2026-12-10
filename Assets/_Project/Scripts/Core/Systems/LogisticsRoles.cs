@@ -105,26 +105,6 @@ namespace SofaSoGood.Core.Systems
         }
 
         /// <summary>
-        /// 가공(첫 공정)의 자재 싣기 (역할 고정): 투입 대차가 비어 있고 자재 적재 자리가 비었고 그 공정으로 갈 파렛트 자재가 있으면,
-        /// 빈 투입 대차를 자재 적재 자리로 끌고 가는 일. 없으면 null.
-        /// </summary>
-        public static HaulTask FindRestock(GameState s, StepContext ctx, int index)
-        {
-            var inSpot = ctx.Spots.StationIn[index];
-            var m = ctx.Spots.MaterialCart;
-            if (inSpot == null || m == null || Upstream(ctx, index) >= 0 || SpotTargeted(s, inSpot.Id)) return null;
-            var c = s.CartAt(inSpot.Id);
-            if (c == null || !c.IsEmpty || c.ReservedBy >= 0) return null;
-            if (!SpotFree(s, m.Id) || !PalletItemsFor(s, ctx, s.Stations[index].Process)) return null;
-            for (int i = 0; i < s.Workers.Count; i++)
-            {
-                var t = s.Workers[i].Task;
-                if (t != null && t.Kind == HaulKind.Restock) return null; // 자재 적재 자리는 한 대만
-            }
-            return new HaulTask { Kind = HaulKind.Restock, StationIndex = index, CartId = c.Id, SourceSpot = inSpot.Id, TargetSpot = m.Id };
-        }
-
-        /// <summary>
         /// 엣지·조립의 당겨 오기 대기 (역할 고정): 자기 투입 대차가 비었고 앞 공정이 무언가 하고 있으면,
         /// 빈 투입 대차를 앞 공정 완료 자리 옆 대기 칸에 세우고 기다리는 일. 없으면 null.
         /// </summary>
@@ -180,7 +160,7 @@ namespace SofaSoGood.Core.Systems
 
         /// <summary>
         /// 대차가 없는 자리(target)로 남는 빈 대차를 가져다 놓는 일 (역할 고정): 바닥에 세워 둔 빈 대차(당겨 오기 대체 동작 뒤 남은 것)
-        /// 또는 출고 칸의 빈 대차. 다른 공정의 투입·완료 대차는 가져가지 않는다. 가까운 것. 없으면 null.
+        /// 보관 칸·출고 칸의 빈 대차. 다른 공정의 투입·완료 대차·대기 칸 대차는 가져가지 않는다. 가까운 것. 없으면 null.
         /// </summary>
         public static HaulTask FindSpareEmptyFor(GameState s, StepContext ctx, Worker w, Spot target)
         {
@@ -198,7 +178,7 @@ namespace SofaSoGood.Core.Systems
                 else
                 {
                     sp = ctx.Spots.Get(c.SpotId);
-                    if (sp == null || sp.Kind != SpotKind.Outbound) continue;
+                    if (sp == null || (sp.Kind != SpotKind.Outbound && sp.Kind != SpotKind.Store)) continue;
                     pos = sp.Pos;
                 }
                 int d = Dist(w, pos);
@@ -206,25 +186,6 @@ namespace SofaSoGood.Core.Systems
             }
             if (best == null) return null;
             return new HaulTask { Kind = HaulKind.ReturnEmpty, StationIndex = target.StationIndex, CartId = best.Id, SourceSpot = bestSpot?.Id, TargetSpot = target.Id };
-        }
-
-        /// <summary>
-        /// 조립 완료품을 내려놓을 빈 자리 (아이템 없음, 다른 들고 가는 일이 노리지 않음). 없으면 null.
-        /// </summary>
-        public static Spot FreeDropFor(GameState s, StepContext ctx, int index)
-        {
-            foreach (var sp in ctx.Spots.StationDrops[index])
-            {
-                if (s.Drop(sp.Id).ItemId >= 0) continue;
-                bool taken = false;
-                for (int i = 0; i < s.Workers.Count && !taken; i++)
-                {
-                    var t = s.Workers[i].Task;
-                    taken = t != null && t.Kind == HaulKind.CarryOut && t.TargetSpot == sp.Id;
-                }
-                if (!taken) return sp;
-            }
-            return null;
         }
     }
 }

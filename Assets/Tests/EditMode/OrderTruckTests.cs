@@ -230,11 +230,12 @@ namespace SofaSoGood.Tests
             var s = sim.State;
             var order = Accept(sim, "nightstand", 8, 30, fee: 100);
             var events = new List<SimEvent>();
-            int readyEvents = 0;
+            int readyEvents = 0, pickupArrivals = 0;
             Assert.IsTrue(RunUntil(sim, () =>
             {
                 sim.DrainEvents(events);
                 readyEvents += events.OfType<OrderReady>().Count();
+                pickupArrivals += events.OfType<TruckArrived>().Count(e => e.Kind == TruckKind.Pickup);
                 events.Clear();
                 return order.State == OrderState.Done;
             }, _data.Config.SecondsPerDay * 34, new RoleInvariants(sim)), SimTestKit.Dump(sim));
@@ -242,7 +243,11 @@ namespace SofaSoGood.Tests
             Assert.GreaterOrEqual(order.ReadyDay, 0);
             Assert.Less(order.ReadyDay + 1, order.PickupDay, "픽업일보다 일찍 준비됨");
             Assert.Less(s.TotalDays, order.PickupDay, "픽업일 전에 끝나 입금");
-            Assert.LessOrEqual(s.TotalDays, order.ReadyDay + 1 + _data.Events.Truck.PickupWaitDays + 1e-6, "다음 날 시작에 온 트럭이 기다리는 동안 다 싣는다");
+            Assert.AreEqual(1, pickupArrivals, "다음 날 시작에 온 트럭이 한 번에 다 싣는다 (다시 오지 않는다)");
+            // 트럭은 기다릴 시간이 지나도 손에 들고 오는 직원이 있으면 그 짐까지 받고 떠난다 (침대 공장 배치에서 마지막 짐이 기다림 끝을 조금 넘는다)
+            var tr = _data.Events.Truck;
+            double lastCarryDays = (2 * tr.LoadCarryMax * tr.LoadSecondsPerUnit + 4) / _data.Config.SecondsPerDay;
+            Assert.LessOrEqual(s.TotalDays, order.ReadyDay + 1 + tr.PickupWaitDays + lastCarryDays + 1e-6, "기다림 + 들고 오던 마지막 짐 안에 다 싣는다");
             Assert.AreEqual(0, order.LateDays);
             Assert.AreEqual(800, order.Paid, "감액 없이 전액");
         }

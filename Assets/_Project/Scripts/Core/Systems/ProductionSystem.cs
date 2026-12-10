@@ -109,6 +109,13 @@ namespace SofaSoGood.Core.Systems
             }
             if (spots.StationOut[index] == null) return null;
             var cart = ProductionOps.OutputCart(s, spots, index, item);
+            // 포장 완료품을 둘이 내려놓는 품목 (M1 침대 공장): 완료품은 작업대에 남고 두 사람이 들어 완료 대차에 놓는다
+            if (spots.InputFrom[index] >= 0 && ctx.Data.Product(item.ProductId).Need(HandlingStep.DropPacked) == 2)
+            {
+                if (cart == null) return ProductionOps.OutputBlock(s, spots, index, item) ?? StationBlock.NoOutputCart;
+                bool fits = !cart.Closed && (cart.IsEmpty || (cart.ProductId == item.ProductId && cart.Items.Count < ctx.Data.Product(item.ProductId).CartCapFor(ProductionOps.Stage(ctx.Data, item))));
+                return fits ? StationBlock.AwaitCarry : StationBlock.OutputFull;
+            }
             if (cart == null) return ProductionOps.OutputBlock(s, spots, index, item) ?? StationBlock.NoOutputCart;
             string why = ProductionOps.CanLoad(s, ctx.Data, cart, item);
             if (why != null) return why;

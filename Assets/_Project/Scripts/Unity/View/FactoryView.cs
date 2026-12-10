@@ -83,9 +83,7 @@ namespace SofaSoGood.Unity.View
             if (labels != null)
             {
                 // 영역 라벨은 영역 바깥 가장자리(벽 쪽 x−)에 둔다. 영역 안 대차·파렛트를 가리지 않게
-                var materialCells = new GridPos[factory.MaterialIn.PalletSpots.Length + 1];
-                factory.MaterialIn.PalletSpots.CopyTo(materialCells, 0);
-                materialCells[materialCells.Length - 1] = factory.MaterialIn.CartSpot;
+                var materialCells = factory.MaterialIn.PalletSpots;
                 var below = new Vector3(0, -AreaLabelDropPx / PlaceholderSprites.PixelsPerUnit, 0);
                 labels.Add(Anchor("label_material", OuterEdge(materialCells) + MaterialLabelShift()), below, Loc.Get("ui.factory.material_in"), "area-label");
                 labels.Add(Anchor("label_outbound", FrontEdge(factory.Outbound.Cells)), below, Loc.Get("ui.factory.outbound"), "area-label");
@@ -135,7 +133,8 @@ namespace SofaSoGood.Unity.View
             var outbound = PlaceholderSprites.FloorMark("outbound_cell", OutboundFill, OutboundLine, 1);
             foreach (var p in f.Outbound.Cells) Mark(root, SpriteCatalog.Get("tile_outbound", () => outbound), p);
             foreach (var p in f.MaterialIn.PalletSpots) Mark(root, SpriteCatalog.Get("tile_pallet", () => pallet), p);
-            Mark(root, SpriteCatalog.Get("tile_cart_spot", () => cart), f.MaterialIn.CartSpot);
+            if (f.MaterialIn.StageCells != null) foreach (var p in f.MaterialIn.StageCells) Mark(root, SpriteCatalog.Get("tile_cart_spot", () => cart), p);
+            if (f.CartStore != null) foreach (var p in f.CartStore) Mark(root, SpriteCatalog.Get("tile_cart_spot", () => cart), p);
             foreach (var st in f.Stations)
             {
                 if (st.InputCart.HasValue) Mark(root, SpriteCatalog.Get("tile_cart_spot", () => cart), st.InputCart.Value);

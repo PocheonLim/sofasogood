@@ -77,8 +77,8 @@ namespace SofaSoGood.Tests
                 foreach (var sp in sim.Spots.StationDrops[sim.Spots.InputFrom[idx]])
                 {
                     var slot = s.Drop(sp.Id);
-                    if (slot.ItemId >= 0) continue;
-                    slot.ItemId = it.Id;
+                    if (!slot.IsEmpty) continue;
+                    slot.Items.Add(it.Id);
                     it.State = ItemState.OnDropSpot;
                     it.Location = sp.Id;
                     break;
@@ -143,7 +143,7 @@ namespace SofaSoGood.Tests
             foreach (var st in s.Stations) sb.AppendLine($"  {st.Id} cur={st.Current} p={st.Progress:F2} blk={st.Blocked}");
             foreach (var c in s.Carts) sb.AppendLine($"  cart{c.Id} @{c.SpotId ?? (c.Parked ? "park" + c.ParkPos : "w" + c.HaulerId)} n={c.Items.Count} {c.ProductId} closed={c.Closed} res={c.ReservedBy} by={c.FilledBy}");
             foreach (var w in s.Workers) sb.AppendLine($"  w{w.Id} {w.Assignment} {w.State} ({w.X:F1},{w.Y:F1}) st={w.TargetStation} task={(w.Task == null ? "-" : w.Task.Kind + "/" + w.Task.Phase + " " + w.Task.SourceSpot + "->" + w.Task.TargetSpot)}");
-            foreach (var d in s.DropSlots) sb.AppendLine($"  {d.SpotId}={d.ItemId}");
+            foreach (var d in s.DropSlots) sb.AppendLine($"  {d.SpotId}=[{string.Join(",", d.Items)}]");
             return sb.ToString();
         }
 

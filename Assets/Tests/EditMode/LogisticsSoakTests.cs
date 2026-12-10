@@ -112,12 +112,12 @@ namespace SofaSoGood.Tests
             foreach (var p in s.Pallets) foreach (int id in p.Items) { Add(id); Assert.AreEqual(ItemState.OnPallet, s.Item(id).State); }
             foreach (var c in s.Carts) foreach (int id in c.Items) { Add(id); Assert.AreEqual(ItemState.OnCart, s.Item(id).State); }
             foreach (var st in s.Stations) if (st.Current >= 0) { Add(st.Current); Assert.AreEqual(ItemState.InProcess, s.Item(st.Current).State); }
-            foreach (var d in s.DropSlots) if (d.ItemId >= 0) { Add(d.ItemId); Assert.AreEqual(ItemState.OnDropSpot, s.Item(d.ItemId).State); }
+            foreach (var d in s.DropSlots) foreach (int id in d.Items) { Add(id); Assert.AreEqual(ItemState.OnDropSpot, s.Item(id).State); }
             foreach (var f in s.FloorStacks) foreach (int id in f.Items) { Add(id); Assert.AreEqual(ItemState.OnFloor, s.Item(id).State); }
             foreach (var w in s.Workers)
             {
                 var t = w.Task;
-                if (t == null || (!t.IsCarry && t.Kind != HaulKind.CarryOut) || t.ItemId < 0 || s.Item(t.ItemId).State != ItemState.Carried) continue;
+                if (t == null || (!t.IsCarry && t.Kind != HaulKind.CarryOut && t.Kind != HaulKind.Lift) || t.ItemId < 0 || s.Item(t.ItemId).State != ItemState.Carried) continue;
                 if (t.Phase == HaulPhase.PairFollow) continue; // 리더 쪽에서 센다
                 Add(t.ItemId);
             }

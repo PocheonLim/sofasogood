@@ -118,10 +118,10 @@ namespace SofaSoGood.Tests
             sim.Enqueue(new DebugAddMaterialCommand("bookshelf", 3, 12));
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 5, 20));
             var cart = sim.State.CartAt("st_cut.in");
-            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "material.cart", 600), 0);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.HaulerId >= 0 && cart.Items.Count > 0, 600), 0);
             Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "st_cut.in", 2000), 0);
             Assert.AreEqual(3, cart.Items.Count + (sim.State.Station("st_cut").Current >= 0 ? 1 : 0));
-            Assert.IsTrue(cart.Closed || cart.Items.Count < 3, "책장 파렛트가 떨어지고 협탁만 남으면 닫힌다");
+            Assert.IsTrue(cart.Items.All(id => sim.State.Item(id).ProductId == "bookshelf"), "책장 파렛트가 떨어지면 협탁을 섞지 않고 돌아온다");
             Assert.AreEqual(5, sim.State.Pallets.Sum(p => p.Items.Count), "협탁 자재는 다음 번에 싣는다");
         }
 

@@ -39,8 +39,9 @@ namespace SofaSoGood.Tests
             double moved = System.Math.Abs(a.X - x) + System.Math.Abs(a.Y - y);
             double slow = System.Math.Min(WorkerOps.WalkSpeed(a, _data.Workers), WorkerOps.WalkSpeed(b, _data.Workers));
             Assert.AreEqual(slow * _data.Balance.Logistics.PairCarrySpeedMultiplier * _data.Config.SimStep, moved, 1e-6);
+            // 2인 들기 (M1 침대 공장): 둘은 물건을 사이에 두고 위·아래 칸(키패드 8과 2)에서 같은 모양으로 움직인다
             Assert.AreEqual(a.X, b.X, 1e-9);
-            Assert.AreEqual(a.Y, b.Y, 1e-9);
+            Assert.AreEqual(2.0, System.Math.Abs(a.Y - b.Y), 1e-9);
         }
 
         [Test]
@@ -76,7 +77,7 @@ namespace SofaSoGood.Tests
             SimTestKit.PlaceWorker(sim, "st_asm", 50, 1);
             // 포장대에 다른 조립품을 올려 둔다 (작업자가 없어 진행하지 않는다)
             var busy = SimTestKit.PutOnInput(sim, "st_pack", 1)[0];
-            sim.State.Drop(busy.Location).ItemId = -1;
+            sim.State.Drop(busy.Location).Items.Remove(busy.Id);
             busy.State = ItemState.InProcess;
             busy.Location = "st_pack";
             sim.State.Station("st_pack").Current = busy.Id;

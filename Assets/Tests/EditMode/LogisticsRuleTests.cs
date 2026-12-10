@@ -61,7 +61,6 @@ namespace SofaSoGood.Tests
                 case HaulPhase.Park:
                 case HaulPhase.AttachParked: return t.ParkPos;
                 case HaulPhase.AttachEmpty: return spots.Get(t.TargetSpot).Pos;
-                case HaulPhase.Loading: return spots.MaterialCart.Pos;
                 case HaulPhase.Unstack: return spots.Get(t.StackSpot).Pos;
                 case HaulPhase.FetchAttachEmpty: return spots.Get(t.TargetSpot).Pos;
                 case HaulPhase.FetchParkEmpty:

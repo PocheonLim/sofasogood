@@ -78,7 +78,7 @@ namespace SofaSoGood.Core.Systems
             switch (sp.Kind)
             {
                 case SpotKind.Pallet: return s.PalletAt(sp.Id) != null;
-                case SpotKind.Drop: return s.Drop(sp.Id).ItemId >= 0;
+                case SpotKind.Drop: return !s.Drop(sp.Id).IsEmpty;
                 default: return s.CartAt(sp.Id) != null || s.FloorAt(sp.Id) != null;
             }
         }
@@ -125,27 +125,32 @@ namespace SofaSoGood.Core.Systems
         /// 교체 때 찬 대차를 세울 칸 (M1R 2.3): 투입 자리의 상하좌우 → 대각선 → (대체) 투입 자리에서 가장 가까운 빈 바닥 칸.
         /// 빈 바닥 칸이 하나도 없으면 null (끈 채 기다린다).
         /// </summary>
-        public static GridPos? ParkTileNear(GameState s, StepContext ctx, GridPos target)
+        public static GridPos? ParkTileNear(GameState s, StepContext ctx, GridPos target, GridPos from)
         {
+            var map = ctx.Map;
+            int cells = map.Width * map.Height;
+            if (_distP.Length < cells) _distP = new int[cells];
+            DistanceMap(map, from, _distP);
+            // 세울 칸은 직원(from)이 걸어 닿을 수 있어야 한다 (대차·물건으로 막힌 구석은 고르지 않는다)
+            bool Ok(GridPos n) => IsFreeFloor(s, ctx, n) && _distP[n.Y * map.Width + n.X] != int.MaxValue;
             for (int d = 0; d < 4; d++)
             {
                 var n = new GridPos(target.X + DX[d], target.Y + DY[d]);
-                if (IsFreeFloor(s, ctx, n)) return n;
+                if (Ok(n)) return n;
             }
             for (int dx = -1; dx <= 1; dx += 2)
                 for (int dy = -1; dy <= 1; dy += 2)
                 {
                     var n = new GridPos(target.X + dx, target.Y + dy);
-                    if (IsFreeFloor(s, ctx, n)) return n;
+                    if (Ok(n)) return n;
                 }
-            var map = ctx.Map;
             for (int r = 2; r <= map.Width + map.Height; r++)
                 for (int y = 0; y < map.Height; y++)
                     for (int x = 0; x < map.Width; x++)
                     {
                         if (System.Math.Abs(x - target.X) + System.Math.Abs(y - target.Y) != r) continue;
                         var n = new GridPos(x, y);
-                        if (IsFreeFloor(s, ctx, n)) return n;
+                        if (Ok(n)) return n;
                     }
             return null;
         }
@@ -202,9 +207,9 @@ namespace SofaSoGood.Core.Systems
         public static void Claim(GameState s, Worker w, HaulTask t)
         {
             t.Id = s.NextTaskId++;
-            t.Phase = t.Kind == HaulKind.LoadMaterial ? HaulPhase.GoToLoad : t.Kind == HaulKind.Carry ? HaulPhase.GoToPick
+            t.Phase = t.Kind == HaulKind.Carry ? HaulPhase.GoToPick
                 : t.Kind == HaulKind.Fetch && t.SwapCartId >= 0 ? HaulPhase.FetchGoToEmpty : HaulPhase.GoToFirst;
-            if (t.Kind != HaulKind.LoadMaterial) Reserve(s, t.CartId, t.Id);
+            Reserve(s, t.CartId, t.Id);
             Reserve(s, t.SwapCartId, t.Id);
             w.Task = t;
             w.TargetStation = null;
@@ -270,7 +275,6 @@ namespace SofaSoGood.Core.Systems
         /// <summary>운반 일이 처음 다룰 물건의 칸 (자재 싣기는 서는 칸). 직원은 그 옆 칸에 선다.</summary>
         public static GridPos FirstPos(GameState s, StepContext ctx, HaulTask t)
         {
-            if (t.Kind == HaulKind.LoadMaterial) return LoadPos(ctx);
             if (t.Kind == HaulKind.Fetch && t.SwapCartId >= 0) return ctx.Spots.Get(t.TargetSpot).Pos; // 자기 빈 투입 대차부터
             if (t.SourceSpot != null) return ctx.Spots.Get(t.SourceSpot).Pos;
             var c = s.Cart(t.CartId);
@@ -281,14 +285,7 @@ namespace SofaSoGood.Core.Systems
         public static GridPos StartPos(GameState s, StepContext ctx, Worker w, HaulTask t)
         {
             var p = FirstPos(s, ctx, t);
-            return t.Kind == HaulKind.LoadMaterial ? p : Approach(s, ctx, w.Tile, p);
-        }
-
-        /// <summary>자재 싣기 자리.</summary>
-        public static GridPos LoadPos(StepContext ctx)
-        {
-            var ws = ctx.Factory.MaterialIn.WorkSpots;
-            return ws != null && ws.Length > 0 ? ws[0] : ctx.Spots.MaterialCart.Pos;
+            return Approach(s, ctx, w.Tile, p);
         }
 
         // ───────────── 들고 옮기기 (M1.5R.5) ─────────────
@@ -327,13 +324,7 @@ namespace SofaSoGood.Core.Systems
             if (from < 0 || s.Stations[index].Current >= 0 || CarryHeadingTo(s, index)) return null;
             Spot best = null;
             Item bi = null;
-            foreach (var sp in ctx.Spots.StationDrops[from])
-            {
-                int id = s.Drop(sp.Id).ItemId;
-                if (id < 0) continue;
-                var it = s.Item(id);
-                if (bi == null || it.PickupDay < bi.PickupDay || (it.PickupDay == bi.PickupDay && it.Id < bi.Id)) { best = sp; bi = it; }
-            }
+            bi = EarliestOnDrops(s, ctx, from, out best);
             if (best == null) return null;
             if (ProductionOps.OutputBlock(s, ctx.Spots, index, bi) != null) return null; // 포장 완료 대차가 받을 수 없으면 먼저 배달한다
             return new HaulTask { Kind = HaulKind.Carry, StationIndex = index, ItemId = bi.Id, SourceSpot = best.Id };
@@ -411,7 +402,7 @@ namespace SofaSoGood.Core.Systems
         /// </summary>
         public static bool IsResting(GameState s, StepContext ctx, Spot source, Cart c)
         {
-            if (source.Kind == SpotKind.MaterialCart)
+            if (source.Kind == SpotKind.Stage)
             {
                 foreach (var p in s.Pallets) if (p.ProductId == c.ProductId && p.Items.Count > 0) return false;
                 return true;
@@ -446,14 +437,6 @@ namespace SofaSoGood.Core.Systems
             return CountHeadingTo(s, ctx, st.Process, null) > here;
         }
 
-        /// <summary>앞 공정 완료 자리에서 이 스테이션이 당겨 올 대차의 아이템 수 (투입 대차를 비워야 올 수 있는 것).</summary>
-        public static int WaitingUpstream(GameState s, StepContext ctx, int index)
-        {
-            if (ctx.Spots.StationIn[index] == null) return 0;
-            var c = FindPullSource(s, ctx, s.Stations[index].Process, out _);
-            return c == null ? 0 : c.Items.Count;
-        }
-
         /// <summary>당겨 갈 수 있는 대차인지: 닫힘, 적재율 ≥ pullMinLoad, 또는 비어 있지 않고 앞 공정이 쉬는 중.</summary>
         public static bool IsPullable(GameState s, StepContext ctx, Spot source, Cart c)
         {
@@ -476,7 +459,7 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < all.Count; i++)
             {
                 var sp = all[i];
-                if (sp.Kind != SpotKind.StationOut && sp.Kind != SpotKind.MaterialCart) continue;
+                if (sp.Kind != SpotKind.StationOut) continue;
                 var c = s.CartAt(sp.Id);
                 if (c == null || c.IsEmpty || c.ReservedBy >= 0) continue;
                 if (w != null && !CanDeliver(s, w, c, mineOnly)) continue;
@@ -491,173 +474,6 @@ namespace SofaSoGood.Core.Systems
                 }
             }
             return best;
-        }
-
-        /// <summary>
-        /// 스테이션 index로 배달하는 일. 투입 대차가 비었거나 없고(예약 없음) 배달할 대차가 있어야 한다.
-        /// w가 주어지면 w가 배달할 수 있는 대차만 (CanDeliver). 빈 투입 대차가 있으면 교체 순서. 없으면 null.
-        /// </summary>
-        public static HaulTask FindPull(GameState s, StepContext ctx, int index, Worker w = null, bool mineOnly = false)
-        {
-            var inSpot = ctx.Spots.StationIn[index];
-            if (inSpot == null || SpotTargeted(s, inSpot.Id)) return null;
-            var inCart = s.CartAt(inSpot.Id);
-            if (inCart != null && (!inCart.IsEmpty || inCart.ReservedBy >= 0)) return null;
-            var src = FindPullSource(s, ctx, s.Stations[index].Process, out var srcSpot, w, mineOnly);
-            if (src == null) return null;
-            // 공정 사이는 다음 공정이 당겨 온다 (M1.8R): 자기 빈 투입 대차를 끌고 가서 앞 공정 완료 자리에서 맞바꾼다
-            if (srcSpot.Kind == SpotKind.StationOut)
-            {
-                if (mineOnly || (w != null && !MayFetch(s, w, index))) return null;
-                return new HaulTask { Kind = HaulKind.Fetch, StationIndex = index, CartId = src.Id, SwapCartId = inCart != null ? inCart.Id : -1, SourceSpot = srcSpot.Id, TargetSpot = inSpot.Id };
-            }
-            return new HaulTask
-            {
-                Kind = HaulKind.Pull,
-                StationIndex = index,
-                CartId = src.Id,
-                SwapCartId = inCart != null ? inCart.Id : -1,
-                SourceSpot = srcSpot.Id,
-                TargetSpot = inSpot.Id,
-            };
-        }
-
-        /// <summary>
-        /// 미리 세워 두기 (물류 담당, 자재 대차): 투입 대차에 남은 아이템이 prestageMaxItems 이하이고 그 공정으로 갈 찬 자재 대차가 있으면,
-        /// 찬 대차를 투입 옆 칸에 세우고 투입 대차가 비는 즉시 교체하는 일. 없으면 null.
-        /// </summary>
-        public static HaulTask FindPrestage(GameState s, StepContext ctx, int index, Worker w)
-        {
-            var inSpot = ctx.Spots.StationIn[index];
-            var m = ctx.Spots.MaterialCart;
-            if (inSpot == null || m == null || SpotTargeted(s, inSpot.Id)) return null;
-            var inCart = s.CartAt(inSpot.Id);
-            if (inCart == null || inCart.IsEmpty || inCart.ReservedBy >= 0) return null;
-            if (inCart.Items.Count > ctx.Data.Balance.Logistics.PrestageMaxItems) return null;
-            var src = FindPullSource(s, ctx, s.Stations[index].Process, out var srcSpot, w, false);
-            if (src == null || srcSpot.Id != m.Id) return null;
-            return new HaulTask
-            {
-                Kind = HaulKind.Pull,
-                StationIndex = index,
-                CartId = src.Id,
-                SwapCartId = inCart.Id,
-                SourceSpot = srcSpot.Id,
-                TargetSpot = inSpot.Id,
-                Prestage = true,
-            };
-        }
-
-        /// <summary>w가 채운 대차(mineOnly) 또는 배달할 수 있는 대차 중 픽업일이 가장 빠른 배달 일. 없으면 null.</summary>
-        public static HaulTask FindDeliver(GameState s, StepContext ctx, Worker w, bool mineOnly)
-        {
-            HaulTask best = null;
-            double bestDay = 0;
-            for (int i = 0; i < s.Stations.Count; i++)
-            {
-                var t = FindPull(s, ctx, i, w, mineOnly);
-                if (t == null) continue;
-                var c = s.Cart(t.CartId);
-                double day = s.Item(c.Items[ProductionOps.PickEarliest(s, c.Items)]).PickupDay;
-                if (best == null || day < bestDay) { best = t; bestDay = day; }
-            }
-            return best;
-        }
-
-        // ───────────── 자재 싣기 ─────────────
-
-        /// <summary>
-        /// 자재 싣기 일: 자재 적재 자리에 대차가 있고(당기러 오는 사람 없음), 닫히지 않았고, 실을 수 있는 파렛트 자재가 있고,
-        /// 다른 사람이 싣고 있지 않을 때. 없으면 null.
-        /// </summary>
-        public static HaulTask FindLoadMaterial(GameState s, StepContext ctx)
-        {
-            var spot = ctx.Spots.MaterialCart;
-            if (spot == null) return null;
-            var c = s.CartAt(spot.Id);
-            if (c == null || c.Closed || c.ReservedBy >= 0) return null;
-            for (int i = 0; i < s.Workers.Count; i++)
-            {
-                var t = s.Workers[i].Task;
-                if (t != null && t.Kind == HaulKind.LoadMaterial) return null;
-            }
-            if (PickPalletItem(s, c, out _, out _) < 0) return null;
-            if (!c.IsEmpty && c.Items.Count >= ProductionOps.Capacity(s, ctx.Data, c)) return null;
-            return new HaulTask { Kind = HaulKind.LoadMaterial, CartId = c.Id, SourceSpot = spot.Id };
-        }
-
-        /// <summary>
-        /// 대차에 실을 파렛트 자재: 대차 품목이 있으면 그 품목 파렛트, 비었으면 모든 파렛트에서 픽업일이 가장 빠른 것(같으면 ID 작은 것).
-        /// 없으면 -1.
-        /// </summary>
-        static int PickPalletItem(GameState s, Cart c, out Pallet pallet, out int index)
-        {
-            pallet = null;
-            index = -1;
-            Item best = null;
-            foreach (var p in s.Pallets)
-            {
-                if (c.ProductId != null && p.ProductId != c.ProductId) continue;
-                for (int k = 0; k < p.Items.Count; k++)
-                {
-                    var it = s.Item(p.Items[k]);
-                    if (best == null || it.PickupDay < best.PickupDay || (it.PickupDay == best.PickupDay && it.Id < best.Id))
-                    {
-                        best = it;
-                        pallet = p;
-                        index = k;
-                    }
-                }
-            }
-            return best == null ? -1 : best.Id;
-        }
-
-        /// <summary>싣기를 계속할 수 있는지: 대차가 자리에 있고 닫히지 않았고 실을 파렛트 자재가 있다.</summary>
-        public static bool FindLoadMaterialContinues(GameState s, StepContext ctx, Cart c)
-        {
-            var spot = ctx.Spots.MaterialCart;
-            if (c == null || spot == null || c.SpotId != spot.Id || c.Closed) return false;
-            if (PickPalletItem(s, c, out _, out _) < 0) { CloseMaterialCartIfDone(s, ctx); return false; }
-            return true;
-        }
-
-        /// <summary>파렛트 자재 하나를 자재 적재 대차에 싣는다. 실을 수 없으면(대차가 없거나 닫힘·가득·자재 없음) false.</summary>
-        public static bool LoadMaterialUnit(GameState s, StepContext ctx, int cartId, int workerId = -1)
-        {
-            var c = s.Cart(cartId);
-            var spot = ctx.Spots.MaterialCart;
-            if (c == null || spot == null || c.SpotId != spot.Id || c.Closed) return false;
-            int id = PickPalletItem(s, c, out var pallet, out int k);
-            if (id < 0)
-            {
-                CloseMaterialCartIfDone(s, ctx);
-                return false;
-            }
-            var it = s.Item(id);
-            if (ProductionOps.CanLoad(s, ctx.Data, c, it) != null) return false;
-            pallet.Items.RemoveAt(k);
-            if (pallet.Items.Count == 0) s.Pallets.Remove(pallet);
-            ProductionOps.LoadOnto(s, ctx.Data, c, it);
-            c.FilledBy = workerId;
-            ProductionOps.NoteProgress(s);
-            ctx.Events.Emit(new ItemPlaced(it.Id, it.Location));
-            return true;
-        }
-
-        /// <summary>자재 적재 대차 품목의 파렛트가 다 떨어졌는데 다른 품목 파렛트가 남아 있으면 대차를 닫는다.</summary>
-        public static void CloseMaterialCartIfDone(GameState s, StepContext ctx)
-        {
-            var spot = ctx.Spots.MaterialCart;
-            var c = spot == null ? null : s.CartAt(spot.Id);
-            if (c == null || c.IsEmpty || c.Closed) return;
-            bool same = false, other = false;
-            foreach (var p in s.Pallets)
-            {
-                if (p.Items.Count == 0) continue;
-                if (p.ProductId == c.ProductId) same = true;
-                else other = true;
-            }
-            if (!same && other) c.Closed = true;
         }
 
         // ───────────── 출고 이동 ─────────────
@@ -818,7 +634,7 @@ namespace SofaSoGood.Core.Systems
 
         /// <summary>
         /// 대차가 필요한 자리: 대차가 없어 일을 못 하는 스테이션의 완료 자리 → 그 밖의 대차 없는 완료 자리 (각각 아래 공정부터).
-        /// 모든 완료 자리에 대차가 있거나 오는 중이면 자재 적재 자리. 없으면 null.
+        /// 모든 완료 자리에 대차가 있거나 오는 중이면 빈 대차 보관 칸 → 출고 빈 칸. 없으면 null.
         /// </summary>
         public static Spot ReturnTarget(GameState s, StepContext ctx)
         {
@@ -835,8 +651,8 @@ namespace SofaSoGood.Core.Systems
                 if (outs[i] != null && SpotFree(s, outs[i].Id) && !AwaitingSwapReturn(s, outs[i].Id)) return outs[i];
                 if (outs2[i] != null && SpotFree(s, outs2[i].Id) && !AwaitingSwapReturn(s, outs2[i].Id)) return outs2[i];
             }
-            // M1.9R: 자재 적재 자리는 가공이 싣는 동안만 쓴다 (빈 대차를 두면 자재 싣기가 막힌다). 남는 빈 대차는 출고 빈 칸에.
-            return FreeOutbound(s, ctx);
+            // 남는 빈 대차는 정해진 보관 칸에 (M1 침대 공장). 보관 칸이 다 차면 출고 빈 칸에.
+            return FreeStore(s, ctx) ?? FreeOutbound(s, ctx);
         }
 
         /// <summary>
@@ -863,60 +679,6 @@ namespace SofaSoGood.Core.Systems
                 }
             }
             return best ?? ReturnTarget(s, ctx);
-        }
-
-        /// <summary>
-        /// 빈 대차 반납 일. 빈 대차 고르는 순서: 출고 영역 → 당분간 당길 게 없는 투입 자리 → 파렛트가 없을 때 자재 적재 자리.
-        /// 같은 순서 안에서는 직원에게 가까운 것. 없으면 null.
-        /// </summary>
-        public static HaulTask FindReturnEmpty(GameState s, StepContext ctx, Worker w, string forceTarget = null)
-        {
-            var target = forceTarget != null ? (SpotFree(s, forceTarget) ? ctx.Spots.Get(forceTarget) : null) : ReturnTarget(s, ctx);
-            if (target == null) return null;
-            Cart pick = null;
-            Spot pickSpot = null;
-            for (int pass = 0; pass < 3 && pick == null; pass++)
-            {
-                int bestDist = int.MaxValue;
-                var all = ctx.Spots.All;
-                for (int i = 0; i < all.Count; i++)
-                {
-                    var sp = all[i];
-                    if (sp == target || !EmptySourceOk(s, ctx, sp, pass)) continue;
-                    var c = s.CartAt(sp.Id);
-                    if (c == null || !c.IsEmpty || c.ReservedBy >= 0) continue;
-                    int d = Dist(w, sp.Pos);
-                    if (d < bestDist)
-                    {
-                        bestDist = d;
-                        pick = c;
-                        pickSpot = sp;
-                    }
-                }
-                if (pass == 0)
-                    foreach (var c in s.Carts)
-                    {
-                        // 바닥 칸에 세워 둔 빈 대차 (놓을 자리가 없어 세웠던 것)
-                        if (!c.Parked || !c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0) continue;
-                        int d = Dist(w, c.ParkPos);
-                        if (d < bestDist) { bestDist = d; pick = c; pickSpot = null; }
-                    }
-            }
-            if (pick == null) return null;
-            return new HaulTask { Kind = HaulKind.ReturnEmpty, StationIndex = target.StationIndex, CartId = pick.Id, SourceSpot = pickSpot?.Id, TargetSpot = target.Id };
-        }
-
-        static bool EmptySourceOk(GameState s, StepContext ctx, Spot sp, int pass)
-        {
-            switch (pass)
-            {
-                case 0: return sp.Kind == SpotKind.Outbound;
-                case 1:
-                    if (sp.Kind != SpotKind.StationIn) return false;
-                    return FindPullSource(s, ctx, s.Stations[sp.StationIndex].Process, out _) == null && !SpotTargeted(s, sp.Id);
-                default:
-                    return sp.Kind == SpotKind.MaterialCart && s.Pallets.Count == 0;
-            }
         }
 
         // ───────────── 교착 방지 (2) ─────────────

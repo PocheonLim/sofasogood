@@ -1,27 +1,29 @@
 [
   {
     "id": "tier1", "nameKey": "factory.tier1.name",
-    "gridW": 12, "gridH": 8, "workerCap": 8, "maxActiveOrders": 3,
+    "gridW": 14, "gridH": 9, "workerCap": 8, "maxActiveOrders": 3,
     "materialIn": {
       "truckPos": [-1, 0], "workSpots": [[1, 1]],
-      "palletSpots": [[0, 0], [1, 0], [2, 0]], "cartSpot": [0, 1]
+      "palletSpots": [[0, 0], [1, 0], [2, 0]],
+      "stageCells": [[2, 3], [3, 3]]
     },
     "outbound": {
       "cells": [[0, 6], [1, 6], [0, 7], [1, 7]],
-      "workSpots": [[2, 7]]
+      "workSpots": [[1, 8]]
     },
-    "dockOut": { "truckPos": [-1, 5], "workSpots": [[0, 5]] },
+    "dockOut": { "truckPos": [-1, 8], "workSpots": [[0, 8]] },
     "stations": [
-      { "id": "st_cut",  "process": "cut",      "pos": [4, 1], "footprint": [1, 1],
-        "operatorSpots": [[4, 2]], "inputCart": [3, 2], "outputCart": [5, 2] },
-      { "id": "st_edge", "process": "edge",     "pos": [7, 1], "footprint": [3, 1],
-        "operatorSpots": [[7, 2], [9, 2]], "inputCart": [6, 2], "outputCart": [10, 1], "autoOutput": true },
+      { "id": "st_cut",  "process": "cut",      "pos": [5, 1], "footprint": [1, 1],
+        "operatorSpots": [[5, 2]], "inputCart": [4, 2], "outputCart": [6, 2] },
+      { "id": "st_edge", "process": "edge",     "pos": [10, 1], "footprint": [3, 1],
+        "operatorSpots": [[10, 2], [12, 2]], "inputCart": [9, 2], "outputCart": [13, 1], "autoOutput": true },
       { "id": "st_asm",  "process": "assemble", "pos": [8, 6], "footprint": [2, 1],
-        "operatorSpots": [[8, 5], [8, 7]], "inputCart": [10, 5], "dropSpots": [[4, 6], [5, 6], [4, 7]] },
-      { "id": "st_pack", "process": "pack",     "pos": [3, 6], "footprint": [1, 1],
-        "operatorSpots": [[3, 5], [4, 5]], "inputFrom": "st_asm", "outputCart": [2, 5] }
+        "operatorSpots": [[8, 5], [8, 7]], "inputCart": [10, 6], "dropSpots": [[7, 6], [6, 6], [5, 6]] },
+      { "id": "st_pack", "process": "pack",     "pos": [4, 6], "footprint": [1, 1],
+        "operatorSpots": [[4, 5], [4, 7]], "inputFrom": "st_asm", "outputCart": [3, 6] }
     ],
-    "carts": [[3, 2], [5, 2], [6, 2], [10, 1], [10, 5], [2, 5], [1, 7]],
+    "cartStore": [[0, 1], [0, 2], [0, 3], [3, 0]],
+    "carts": [[4, 2], [6, 2], [9, 2], [13, 1], [10, 6], [3, 6], [0, 1], [0, 2], [0, 3], [3, 0], [2, 3], [3, 3]],
     "walls": []
   }
 ]
