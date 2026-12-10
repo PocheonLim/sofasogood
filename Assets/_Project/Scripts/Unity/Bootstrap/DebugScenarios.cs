@@ -211,6 +211,17 @@ namespace SofaSoGood.Unity.Bootstrap
             s.FloorStacks.Add(f);
         }
 
+        /// <summary>ui_save (M1.10): 2월 1주까지 진행한 것처럼 날짜·현금·주문을 채운다 (저장 창에 보일 정보).</summary>
+        public static void UiSave(Simulation sim)
+        {
+            var s = sim.State;
+            s.FirstOfferDone = true;
+            var cfg = sim.Data.Config;
+            s.TotalDays = cfg.DaysPerWeek * cfg.WeeksPerMonth + 2.4;
+            s.SimTime = s.TotalDays * cfg.SecondsPerDay;
+            s.Cash = 7240;
+        }
+
         /// <summary>breakdown / repair (M1.8): 협탁 자재를 넣고 가공 기계를 고장 낸다. callRepair면 바로 수리 기사를 부른다.</summary>
         public static void Breakdown(Simulation sim, bool callRepair)
         {

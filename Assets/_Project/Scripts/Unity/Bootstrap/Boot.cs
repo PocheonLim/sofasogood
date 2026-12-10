@@ -54,6 +54,12 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>주문 패널 (M1.6).</summary>
         public OrdersPanel Orders { get; private set; }
 
+        /// <summary>저장·불러오기 창 (M1.10).</summary>
+        public SavePanel Saves { get; private set; }
+
+        /// <summary>다음 Boot가 새 게임 대신 시작할 세이브 (불러오기 → 씬 다시 읽기, M1.10).</summary>
+        static SaveFile _pendingLoad;
+
         /// <summary>직원 패널 (M1.9).</summary>
         public WorkersPanel Staff { get; private set; }
 
@@ -113,7 +119,15 @@ namespace SofaSoGood.Unity.Bootstrap
         void StartGame(DataSet data)
         {
             ulong entropy = Scenario != null ? Scenario.Seed : (ulong)DateTime.UtcNow.Ticks;
-            var state = Simulation.NewGame(data, entropy, Loc.Get("ui.newgame.default_company"));
+            GameState state;
+            bool loaded = _pendingLoad != null;
+            if (loaded)
+            {
+                state = _pendingLoad.State;
+                state.SpeedIndex = data.Config.DefaultSpeedIndex; // 저장 창이 일시정지한 배속은 가져오지 않는다
+                _pendingLoad = null;
+            }
+            else state = Simulation.NewGame(data, entropy, Loc.Get("ui.newgame.default_company"));
             if (Scenario != null) state.SpeedIndex = Scenario.SpeedIndex;
             Simulation = new Simulation(data, state) { AllowDebug = Debug.isDebugBuild };
             _runner = new FixedStepRunner(data.Config.SimStep, data.Config.MaxStepsPerFrame);
@@ -136,6 +150,8 @@ namespace SofaSoGood.Unity.Bootstrap
             Staff = new WorkersPanel(UI, Simulation, Hud.Root);
             Orders.Opened += () => Staff.SetVisible(false);
             Staff.Opened += () => Orders.SetVisible(false);
+            Saves = new SavePanel(UI, Simulation, Hud.Root, LoadGame) { Toast = Hud.ShowText };
+            if (loaded) Hud.ShowText(Loc.Get("notice.loaded"));
             Settlement = new SettlementPopup(UI, Simulation);
             if (Simulation.AllowDebug)
             {
@@ -211,6 +227,8 @@ namespace SofaSoGood.Unity.Bootstrap
                     break;
                 }
                 case MonthSettled ms:
+                    // 자동 저장: 매월 1일 정산 직후 (M1.10). 캡처 시나리오는 저장하지 않는다
+                    if (Scenario == null && SaveService.Save(SaveService.AutoSlot, Simulation.State)) Hud.ShowText(Loc.Get("notice.autosaved"));
                     Settlement.Show(ms.Report);
                     break;
                 case WorkerHired wh:
@@ -308,6 +326,14 @@ namespace SofaSoGood.Unity.Bootstrap
                 }
             }
             Workers.Select(-1);
+        }
+
+        /// <summary>세이브로 게임을 다시 시작한다: 씬을 다시 읽고 새 Boot가 이 상태로 시작한다 (모든 뷰를 코드로 만들므로 씬 재시작이 가장 깨끗하다).</summary>
+        public void LoadGame(SaveFile file)
+        {
+            if (file == null) return;
+            _pendingLoad = file;
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
         }
 
         /// <summary>배속 변경 커맨드를 넣는다.</summary>

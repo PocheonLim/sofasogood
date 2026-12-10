@@ -419,6 +419,62 @@ MonoBehaviour:
     m_Key: notice.candidates
     m_Metadata:
       m_Items: []
+  - m_Id: 690539338158080
+    m_Key: ui.hud.save
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295424
+    m_Key: ui.save.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295425
+    m_Key: ui.save.auto
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295426
+    m_Key: ui.save.slot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295427
+    m_Key: ui.save.empty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295428
+    m_Key: ui.save.info
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295429
+    m_Key: ui.save.save
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295430
+    m_Key: ui.save.load
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295431
+    m_Key: ui.save.load_confirm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295432
+    m_Key: ui.save.close
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295433
+    m_Key: notice.saved
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295434
+    m_Key: notice.save_failed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295435
+    m_Key: notice.autosaved
+    m_Metadata:
+      m_Items: []
+  - m_Id: 690539384295436
+    m_Key: notice.loaded
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

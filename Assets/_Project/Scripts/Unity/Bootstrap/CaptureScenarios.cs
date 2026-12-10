@@ -142,6 +142,23 @@ namespace SofaSoGood.Unity.Bootstrap
             });
             Add(new CaptureScenario
             {
+                Id = "ui_save",
+                RealStart = true, // 저장 창: 자동 저장·슬롯 1에 세이브가 있고 슬롯 2·3은 빔. 불러오기는 확인 단계 표시
+                Setup = sim => DebugScenarios.UiSave(sim),
+                ViewSetup = boot =>
+                {
+                    SaveService.Delete(SaveService.AutoSlot);
+                    for (int n = 1; n <= SaveService.ManualSlots; n++) SaveService.Delete(SaveService.Manual(n));
+                    SaveService.Save(SaveService.AutoSlot, boot.Simulation.State);
+                    boot.Simulation.State.Cash += 1234; // 슬롯 1은 조금 다른 상태로
+                    SaveService.Save(SaveService.Manual(1), boot.Simulation.State);
+                    boot.Simulation.State.Cash -= 1234;
+                    boot.Saves.Open();
+                },
+                ShotSeconds = new[] { 1f },
+            });
+            Add(new CaptureScenario
+            {
                 Id = "breakdown",
                 Setup = sim => DebugScenarios.Breakdown(sim, false),
                 ShotSeconds = new[] { 3f }, // 가공 기계 고장: 연기 + "고장!" + 수리 기사 부르기 버튼, 가공 담당은 다른 일

@@ -615,6 +615,10 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 
 - `SaveFile { version, savedAtGameDay, rngState, state: GameState }`를 JSON으로 `Application.persistentDataPath/saves/`에 저장한다.
 - 자동 저장: 매월 1일. 수동 저장 슬롯 3개. 로드 시 `version`이 다르면 마이그레이션 함수를 거친다 (M1은 version 1).
+- (M1.10 구현) Core `SaveCodec`(Newtonsoft, `ObjectCreationHandling.Replace`): `Serialize(state)`, `Deserialize(json, out error)`(깨진 파일·더 새 버전은 null), `Fingerprint(state)`(결정론 비교용). 시스템 안에 따로 들고 있는 상태는 없다(경로 캐시뿐)라 `GameState`만 저장하면 이어서 똑같이 돈다.
+- Unity `SaveService`: `saves/auto.json`, `saves/slot1~3.json`. 배치 모드(테스트·캡처)는 `saves_batch/`. 임시 파일에 쓰고 바꿔치기. 자동 저장은 월말 정산(`MonthSettled`) 직후, 캡처 시나리오는 안 함.
+- 불러오기: `Boot.LoadGame(file)` → 씬을 다시 읽고 새 Boot가 그 상태로 시작한다 (뷰를 전부 코드로 만들므로). 배속은 기본 배속으로 (저장 창이 일시정지한 상태를 가져오지 않게).
+- 화면: HUD "저장" 버튼 → 가운데 창 (떠 있는 동안 일시정지). 자동 저장(불러오기만) + 슬롯 1~3(여기에 저장·불러오기), 슬롯마다 회사명·날짜·현금·직원 수. 불러오기는 한 번 더 눌러 확인.
 
 ## 8. 뷰 (M1)
 

@@ -240,3 +240,8 @@
 .repair-btn {
     margin-top: 2px;
 }
+
+/* 저장 창 (M1.10) */
+.popup--wide {
+    width: 340px;
+}
