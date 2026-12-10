@@ -187,6 +187,103 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(System.Math.Floor(s.TotalDays + 1e-9) + _data.Events.Late.RetryTruckEveryDays, retry.ArriveDay, 1e-9);
         }
 
+        /// <summary>완성품 n개를 출고 첫 칸 바닥 더미로 둔다 (그 주문, 포장까지 끝난 것).</summary>
+        static void PutFinishedOnFloor(Simulation sim, Order order, int n)
+        {
+            var s = sim.State;
+            int last = sim.Data.Product(order.ProductId).Route.Length;
+            var spot = sim.Spots.Outbound[0];
+            var f = s.FloorStacks.FirstOrDefault(x => x.SpotId == spot.Id);
+            if (f == null) { f = new FloorStack { SpotId = spot.Id, ProductId = order.ProductId }; s.FloorStacks.Add(f); }
+            for (int i = 0; i < n; i++)
+            {
+                var it = new Item { Id = s.NextItemId++, OrderId = order.Id, ProductId = order.ProductId, StepIndex = last, PickupDay = order.PickupDay, State = ItemState.OnFloor, Location = spot.Id };
+                s.Items.Add(it);
+                f.Items.Add(it.Id);
+            }
+        }
+
+        [Test]
+        public void EarlyFinish_ReadyInOutbound_TruckNextDay_PaidImmediately_NoPenalty()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            var order = Accept(sim, "nightstand", 8, 30, fee: 100);
+            var events = new List<SimEvent>();
+            int readyEvents = 0;
+            Assert.IsTrue(RunUntil(sim, () =>
+            {
+                sim.DrainEvents(events);
+                readyEvents += events.OfType<OrderReady>().Count();
+                events.Clear();
+                return order.State == OrderState.Done;
+            }, _data.Config.SecondsPerDay * 34, new RoleInvariants(sim)), SimTestKit.Dump(sim));
+            Assert.AreEqual(1, readyEvents, "수량이 모두 출고 영역에 모이면 납품 준비 완료 한 번");
+            Assert.GreaterOrEqual(order.ReadyDay, 0);
+            Assert.Less(order.ReadyDay + 1, order.PickupDay, "픽업일보다 일찍 준비됨");
+            Assert.Less(s.TotalDays, order.PickupDay, "픽업일 전에 끝나 입금");
+            Assert.LessOrEqual(s.TotalDays, order.ReadyDay + 1 + _data.Events.Truck.PickupWaitDays + 1e-6, "다음 날 시작에 온 트럭이 기다리는 동안 다 싣는다");
+            Assert.AreEqual(0, order.LateDays);
+            Assert.AreEqual(800, order.Paid, "감액 없이 전액");
+        }
+
+        [Test]
+        public void Ready_MovesPickupTruckToNextDayStart()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            var order = Accept(sim, "nightstand", 6, 20);
+            s.Trucks.RemoveAll(t => t.Kind == TruckKind.Material && t.OrderId == order.Id);
+            PutFinishedOnFloor(sim, order, 5);
+            sim.Step(Step(sim));
+            Assert.AreEqual(-1, order.ReadyDay, "5/6개는 아직 준비 완료가 아니다");
+            PutFinishedOnFloor(sim, order, 1);
+            sim.Step(Step(sim));
+            Assert.AreEqual(0, order.ReadyDay);
+            var truck = s.Trucks.Single(t => t.Kind == TruckKind.Pickup && t.OrderId == order.Id);
+            Assert.AreEqual(1.0, truck.ArriveDay, 1e-9, "다음 날 시작에 온다");
+            Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, _data.Config.SecondsPerDay * 1.2));
+            Assert.AreEqual(1.0, s.TotalDays, 0.01);
+        }
+
+        [Test]
+        public void EarlyTruck_CannotFinish_NotLate_ComesAgainNextDay()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            var order = Accept(sim, "nightstand", 4, 20);
+            s.Trucks.RemoveAll(t => t.Kind == TruckKind.Material && t.OrderId == order.Id);
+            PutFinishedOnFloor(sim, order, 4);
+            s.Workers.Clear(); // 실을 사람이 없다
+            Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, _data.Config.SecondsPerDay * 1.5));
+            Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) == null, _data.Config.SecondsPerDay * 2));
+            Assert.AreEqual(OrderState.Active, order.State, "픽업일 전에 일찍 온 트럭이 못 실었으면 늦은 게 아니다");
+            var again = s.Trucks.Single(t => t.Kind == TruckKind.Pickup && t.OrderId == order.Id);
+            Assert.AreEqual(System.Math.Floor(s.TotalDays + 1e-9) + _data.Events.Late.RetryTruckEveryDays, again.ArriveDay, 1e-9);
+        }
+
+        [Test]
+        public void NotReadyByPickupDay_TruckOnPickupDay_LatePenalty()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            var order = Accept(sim, "bookshelf", 10, 6, fee: 100);
+            Assert.IsTrue(RunUntil(sim, () => order.State == OrderState.Done, _data.Config.SecondsPerDay * 40), SimTestKit.Dump(sim));
+            Assert.AreEqual(-1, order.ReadyDay, "픽업일 전에 다 모이지 않았다");
+            Assert.Greater(order.LateDays, 0);
+            var L = _data.Events.Late;
+            Assert.AreEqual((long)System.Math.Round(1000 * (1 - System.Math.Min(L.MaxPenalty, L.PenaltyPerDay * order.LateDays))), order.Paid, "지연 패널티");
+            Assert.Less(order.Paid, 1000);
+        }
+
+        [Test]
+        public void RealNewGame_StartsWithTwoWorkers_CutAndAssembly()
+        {
+            var real = TestData.LoadReal();
+            var s = Simulation.NewGame(real, 1);
+            CollectionAssert.AreEqual(new[] { "st_cut", "st_asm" }, s.Workers.Select(w => w.Assignment).ToArray(), "새 게임은 2명: 가공·조립 담당 (M1.7R)");
+        }
+
         [Test]
         public void MonthEnd_PaysSalariesAndRent_EmitsReportWithClerkComment()
         {

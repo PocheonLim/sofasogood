@@ -8,6 +8,16 @@ namespace SofaSoGood.Unity.Bootstrap
     /// <summary>캡처 시나리오와 디버그 키(F10)가 함께 쓰는 시작 상태 묶음.</summary>
     public static class DebugScenarios
     {
+        /// <summary>테스트·캡처 시나리오용 4명 시작 배치 (M1.7R: 실제 새 게임은 config의 2명). 공정 순서대로 한 명씩.</summary>
+        public static readonly string[] FourCrewAssignments = { "st_cut", "st_edge", "st_asm", "st_pack" };
+
+        /// <summary>데이터의 시작 인원을 시나리오용 4명(가공·엣지·조립·포장)으로 바꾼다. 실제 데이터 파일은 그대로다.</summary>
+        public static void UseFourCrew(DataSet d)
+        {
+            d.Config.StartWorkers = FourCrewAssignments.Length;
+            d.Config.StartAssignments = (string[])FourCrewAssignments.Clone();
+        }
+
         /// <summary>
         /// 주문 3개 분량의 자재를 내린다 (M1.6 주문·트럭이 생기기 전 임시: 가짜 주문 ID는 음수).
         /// 픽업일은 지금으로부터 12·14·16일 뒤.
@@ -174,6 +184,25 @@ namespace SofaSoGood.Unity.Bootstrap
             var spot = sim.Spots.Outbound[0];
             var f = new FloorStack { SpotId = spot.Id, ProductId = "nightstand" };
             for (int i = 0; i < 8; i++)
+            {
+                var it = new Item { Id = s.NextItemId++, OrderId = order.Id, ProductId = "nightstand", StepIndex = last, PickupDay = order.PickupDay, State = ItemState.OnFloor, Location = spot.Id };
+                s.Items.Add(it);
+                f.Items.Add(it.Id);
+            }
+            s.FloorStacks.Add(f);
+        }
+
+        /// <summary>early_pickup (M1.7R): 픽업일이 20일 뒤인 협탁 6개 주문의 완성품이 이미 출고 바닥에 모여 있다 → 납품 준비 완료, 다음 날 픽업 트럭이 와서 싣고 바로 입금.</summary>
+        public static void EarlyPickup(Simulation sim)
+        {
+            var s = sim.State;
+            s.FirstOfferDone = true;
+            var order = Accept(sim, AddOffer(sim, "client_a", "nightstand", 6, 100, 20));
+            s.Trucks.RemoveAll(t => t.OrderId == order.Id && t.Kind == TruckKind.Material);
+            int last = sim.Data.Product("nightstand").Route.Length;
+            var spot = sim.Spots.Outbound[0];
+            var f = new FloorStack { SpotId = spot.Id, ProductId = "nightstand" };
+            for (int i = 0; i < 6; i++)
             {
                 var it = new Item { Id = s.NextItemId++, OrderId = order.Id, ProductId = "nightstand", StepIndex = last, PickupDay = order.PickupDay, State = ItemState.OnFloor, Location = spot.Id };
                 s.Items.Add(it);

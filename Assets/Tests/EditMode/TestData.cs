@@ -24,8 +24,16 @@ namespace SofaSoGood.Tests
 
     public static class TestData
     {
-        /// <summary>실제 데이터를 로드한다 (오류가 없어야 한다).</summary>
+        /// <summary>실제 데이터를 로드하고 시작 인원만 테스트 시나리오용 4명(가공·엣지·조립·포장)으로 바꾼다 (M1.7R).</summary>
         public static DataSet Load()
+        {
+            var d = LoadReal();
+            SofaSoGood.Unity.Bootstrap.DebugScenarios.UseFourCrew(d);
+            return d;
+        }
+
+        /// <summary>실제 데이터를 그대로 로드한다 (새 게임 시작 인원 = config).</summary>
+        public static DataSet LoadReal()
         {
             var r = DataLoader.Load(MemoryDataSource.FromProject(), "ko");
             if (!r.Ok) throw new System.Exception("데이터 오류: " + string.Join("\n", r.Errors));

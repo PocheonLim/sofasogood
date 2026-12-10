@@ -220,8 +220,8 @@ docs/
   "simStep": 0.05, "maxStepsPerFrame": 64,
   "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16,
   "endingYear": 20,
-  "startCash": 8000, "startFactory": "tier1", "startWorkers": 4,
-  "startAssignments": ["st_cut", "st_edge", "st_asm", "st_pack"],
+  "startCash": 8000, "startFactory": "tier1", "startWorkers": 2,
+  "startAssignments": ["st_cut", "st_asm"],
   "rentPerMonth": { "tier1": 600 },
   "bankruptcyMonths": 3,
   "currencySymbolKey": "ui.currency.symbol",
@@ -233,7 +233,7 @@ docs/
 `noticeSeconds`: HUD 알림 토스트(`Notice` 이벤트)가 떠 있는 실제 초 (M1.6R).
 
 `rngSeed` 0이면 새 게임마다 무작위 시드를 만들어 GameState에 저장한다.
-`startAssignments`는 시작 직원의 담당(스테이션 ID 또는 null)이다. 개수가 `startWorkers`보다 적으면 나머지는 담당 없음. 시작 직원은 담당 자리에 서서 시작한다. `startWorkers`는 1 이상 `workerCap` 이하로 자유롭게 바꿀 수 있다 (M1.10R: 직원 1명만 있어도 혼자 출고까지 간다). 지금은 테스트용으로 4명(가공·엣지·조립·포장 담당)이고 실제 시작 인원은 밸런스 때 정한다.
+`startAssignments`는 시작 직원의 담당(스테이션 ID 또는 null)이다. 개수가 `startWorkers`보다 적으면 나머지는 담당 없음. 시작 직원은 담당 자리에 서서 시작한다. `startWorkers`는 1 이상 `workerCap` 이하로 자유롭게 바꿀 수 있다 (M1.10R: 직원 1명만 있어도 혼자 출고까지 간다). **M1.7R: 새 게임은 2명(가공·조립 담당)**, 엣지·포장은 담당 우선순위 규칙 b로 처리한다. 테스트·캡처 시나리오는 따로 4명(가공·엣지·조립·포장)을 쓴다 (`DebugScenarios.UseFourCrew`, `TestData.Load`; 실제 데이터 그대로는 `TestData.LoadReal`, 캡처는 `RealStart` 시나리오만 config 인원).
 
 ### processes.json
 
@@ -299,7 +299,7 @@ docs/
 [
   {
     "id": "tier1", "nameKey": "factory.tier1.name",
-    "gridW": 12, "gridH": 8, "workerCap": 8, "maxActiveOrders": 3,
+    "gridW": 12, "gridH": 8, "workerCap": 8, "maxActiveOrders": 3, // 2단계 공장 해금 보상으로 4 (메모, M5)
     "materialIn": {
       "truckPos": [-1, 0], "workSpots": [[1, 1]],
       "palletSpots": [[0, 0], [1, 0], [2, 0]], "cartSpot": [0, 1]
@@ -563,8 +563,11 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 
 - **자재 트럭**: 수락 `materialTruckDelayDays`일 뒤 시작 시각에 `materialIn` 앞에 도착한다. 직원이 하역(7.3 도크 일)을 끝내면 떠난다. 도크마다 트럭은 한 대씩이고, 먼저 예약된 트럭이 먼저 댄다.
 - **픽업 트럭**: 픽업일 시작 시각에 `dockOut`에 도착한다. 창고에 그 주문의 완성품이 있으면 상차한다. `pickupWaitDays` 동안 기다리며 그동안 완성되는 것도 싣는다. 시간이 지나면 실은 만큼 가지고 떠난다.
+- **일찍 가져가기 (M1.7R)**: 진행 주문의 완성품이 남은 수량만큼 모두 출고 영역(바닥 더미, 출고 칸에 세운 대차)에 모이면 "납품 준비 완료"(`Order.ReadyDay`, 이벤트 `OrderReady`, 토스트·주문 패널 표시)가 되고, 픽업일 전이라도 **다음 날 시작에** 픽업 트럭이 온다 (예약된 픽업 트럭의 도착일을 당긴다). 상차가 끝나면 바로 입금하고 지연은 0이다. 다음 날이 이미 픽업일이면 그대로 픽업일에 온다.
+- 일찍 온 트럭이 기다림 안에 다 싣지 못하고 떠나도 픽업일 전이면 늦은 게 아니다 (`Late`가 되지 않고 `retryTruckEveryDays` 뒤 다시 온다). 픽업일까지 준비가 안 되면 지금처럼 픽업일에 오고 아래 지연 규칙을 적용한다.
+- 동시 진행 주문은 `maxActiveOrders` 3 유지 (4건은 2단계 공장 해금 보상, GDD 메모).
 - 픽업 트럭은 기다림이 끝나고 상차 중인 직원이 없을 때 떠난다 (들고 오는 중이면 다 싣고 떠난다).
-- 다 싣지 못하면 주문은 `Late`가 된다. `retryTruckEveryDays`마다 다시 와서 남은 수량을 싣는다 (다음 날 시작 시각).
+- 픽업일 이후 다 싣지 못하고 떠나면 주문은 `Late`가 된다. `retryTruckEveryDays`마다 다시 와서 남은 수량을 싣는다 (다음 날 시작 시각).
 - 지연 일수 = 첫 트럭이 기다리는 동안 다 실으면 0, `Late`였으면 max(1, 다 실은 날 − 픽업일).
 - 실린 아이템은 주문이 끝날 때 공장에서 지운다.
 - 주문이 끝나면 대금 = `unitFee * qty * (1 - min(maxPenalty, penaltyPerDay * lateDays))`. 입금은 마지막 상차 때 한다.
@@ -588,7 +591,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - 매월 초 지원자 `candidatesPerMonth`명 생성 (능력치 `statMin`~`statMax`, 이름은 이름 풀에서).
 - 고용 시 즉시 합류. 직원 수가 `workerCap`이면 고용 불가.
 - 해고 시 퇴직금 = 월급 × `severanceMonths`.
-- 새 게임 시작 시 `startWorkers`명을 무작위로 만들어 `startAssignments` 순서(가공·엣지·조립·포장)로 배치한다 (M1.10R: 1~4명 자유, 지금 4명. 단가는 5.1의 계산으로 맞춘다).
+- 새 게임 시작 시 `startWorkers`명을 무작위로 만들어 `startAssignments` 순서(가공·엣지·조립·포장)로 배치한다 (M1.10R: 1~4명 자유. M1.7R: 새 게임 2명 가공·조립, 테스트 시나리오 4명).
 - 첫 달 지원자 중 1명은 stamina ≥ `firstMonthStaminaMin` (`WorkerOps.CreateCandidates`, 고용 화면은 M1.9).
 
 ### 7.9 세이브

@@ -100,6 +100,7 @@ namespace SofaSoGood.Unity.Bootstrap
             }
             else
             {
+                if (Scenario != null && !Scenario.RealStart) DebugScenarios.UseFourCrew(DataResult.Data); // 캡처 시나리오는 4명 (M1.7R)
                 StartGame(DataResult.Data);
             }
 
@@ -187,6 +188,12 @@ namespace SofaSoGood.Unity.Bootstrap
                 {
                     var o = s.Order(done.OrderId);
                     if (o != null) Hud.ShowText(Loc.Get(done.LateDays > 0 ? "notice.order_paid_late" : "notice.order_paid", ProductName(o.ProductId), MoneyFormat.Format(done.Paid, Simulation.Data.Config.CurrencySymbolKey), done.LateDays));
+                    break;
+                }
+                case OrderReady ready:
+                {
+                    var o = s.Order(ready.OrderId);
+                    if (o != null) Hud.ShowText(Loc.Get("notice.order_ready", ProductName(o.ProductId), o.Qty));
                     break;
                 }
                 case OrderLate late:

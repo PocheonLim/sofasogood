@@ -66,6 +66,7 @@ namespace SofaSoGood.Core.Systems
     /// <summary>
     /// 트럭 도착·출발과 대금 (SPEC 7.5, M1.6). 하역·상차 동작은 직원이 한다 (WorkerSystem.Dock).
     /// 자재 트럭은 수락 다음 날 시작에, 픽업 트럭은 픽업일 시작에 온다. 같은 도크에는 한 대씩 선다 (나머지는 순서를 기다림).
+    /// 일찍 가져가기 (M1.7R): 주문 수량이 모두 출고 영역에 모이면 픽업일 전이라도 다음 날 시작에 픽업 트럭이 온다.
     /// </summary>
     public sealed class TruckSystem : ISimSystem
     {
@@ -73,6 +74,7 @@ namespace SofaSoGood.Core.Systems
         public void Step(GameState s, StepContext ctx)
         {
             var ev = ctx.Data.Events;
+            CheckReady(s, ctx);
             for (int i = 0; i < s.Trucks.Count; i++)
             {
                 var t = s.Trucks[i];
@@ -101,7 +103,8 @@ namespace SofaSoGood.Core.Systems
                 }
                 // 기다릴 시간이 지났고 지금 손에 들고 오는 사람이 없으면 실은 만큼 가지고 떠난다
                 if (s.TotalDays + 1e-9 < t.LeaveDay || LoaderActive(s, t.Id)) continue;
-                if (order.State == OrderState.Active)
+                // 일찍 온 트럭이 다 못 실었으면 늦은 게 아니다 (픽업일 전): 다음 날 다시 온다
+                if (order.State == OrderState.Active && s.TotalDays + 1e-9 >= order.PickupDay)
                 {
                     order.State = OrderState.Late;
                     ctx.Events.Emit(new OrderLate(order.Id));
@@ -109,6 +112,55 @@ namespace SofaSoGood.Core.Systems
                 Leave(s, ctx, i);
                 s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Pickup, OrderId = order.Id, ArriveDay = Math.Floor(s.TotalDays + 1e-9) + ev.Late.RetryTruckEveryDays });
             }
+        }
+
+        /// <summary>
+        /// 납품 준비 완료 판정: 아직 픽업일 전인 진행 주문의 완성품이 수량만큼 출고 영역(바닥 더미, 출고 칸에 세운 대차)에 있으면
+        /// ReadyDay를 적고, 대기 중인 픽업 트럭을 다음 날 시작으로 당긴다.
+        /// </summary>
+        static void CheckReady(GameState s, StepContext ctx)
+        {
+            int today = (int)Math.Floor(s.TotalDays + 1e-9);
+            for (int i = 0; i < s.Orders.Count; i++)
+            {
+                var o = s.Orders[i];
+                if (o.State != OrderState.Active || o.ReadyDay >= 0 || today + 1 >= o.PickupDay) continue;
+                if (CountInOutbound(s, ctx, o) < o.Qty - o.Delivered) continue;
+                o.ReadyDay = today;
+                int truckDay = today + 1;
+                for (int k = 0; k < s.Trucks.Count; k++)
+                {
+                    var t = s.Trucks[k];
+                    if (t.Kind == TruckKind.Pickup && t.OrderId == o.Id && !t.Docked && t.ArriveDay > truckDay) t.ArriveDay = truckDay;
+                }
+                ctx.Events.Emit(new OrderReady(o.Id, truckDay));
+            }
+        }
+
+        /// <summary>출고 영역에 있는 그 주문의 완성품 수 (바닥 더미 + 출고 칸에 세운 대차).</summary>
+        static int CountInOutbound(GameState s, StepContext ctx, Order o)
+        {
+            int last = ctx.Data.Product(o.ProductId).Route.Length;
+            int n = 0;
+            foreach (var f in s.FloorStacks) n += CountDone(s, f.Items, o.Id, last);
+            foreach (var c in s.Carts)
+            {
+                if (c.SpotId == null || c.HaulerId >= 0 || c.IsEmpty) continue;
+                if (ctx.Spots.Get(c.SpotId).Kind != SpotKind.Outbound) continue;
+                n += CountDone(s, c.Items, o.Id, last);
+            }
+            return n;
+        }
+
+        static int CountDone(GameState s, List<int> ids, int orderId, int last)
+        {
+            int n = 0;
+            for (int i = 0; i < ids.Count; i++)
+            {
+                var it = s.Item(ids[i]);
+                if (it != null && it.OrderId == orderId && it.StepIndex >= last) n++;
+            }
+            return n;
         }
 
         /// <summary>그 종류의 도크에 서 있는 트럭. 없으면 null.</summary>

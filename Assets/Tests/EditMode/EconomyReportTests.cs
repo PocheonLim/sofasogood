@@ -53,11 +53,28 @@ namespace SofaSoGood.Tests.EditMode
         }
 
         /// <summary>실제 플레이 정책: 제안이 오면 진행 주문 한도 안에서 바로 수락한다.</summary>
-        static List<MonthReport> PlayAutoAccept(DataSet data, ulong seed, int crew, int months, out int late, out int done, int maxOpen = int.MaxValue)
+        /// <summary>인원별 담당: 1명 가공, 2명 가공·조립(새 게임 시작), 3명 +엣지, 4명 +포장.</summary>
+        internal static readonly string[][] Crews =
         {
-            var s = Simulation.NewGame(data, seed);
+            new[] { "st_cut" },
+            new[] { "st_cut", "st_asm" },
+            new[] { "st_cut", "st_edge", "st_asm" },
+            new[] { "st_cut", "st_edge", "st_asm", "st_pack" },
+        };
+
+        /// <summary>"잘 돌리는" 수락 판단용 인원별 하루 생산량 (포화 측정 근사, 출력용 리포트에서만 쓴다).</summary>
+        static readonly double[] CrewUnitsPerDay = { 0.15, 0.45, 0.66, 0.92 };
+
+        /// <summary>
+        /// 실제 플레이 정책. smart=false: 한도 안에서 오는 대로 다 받는다.
+        /// smart=true: 남은 진행 수량 + 이 제안 수량을 인원별 하루 생산량으로 나눈 날 + 여유 3일이 납기 안이면 받는다.
+        /// </summary>
+        internal static List<MonthReport> PlayAutoAccept(DataSet data, ulong seed, int crew, int months, out int late, out int done, int maxOpen = int.MaxValue, bool smart = false)
+        {
+            var s = Simulation.NewGame(data, seed); // TestData는 4명(가공·엣지·조립·포장)으로 시작
             var sim = new Simulation(data, s);
-            if (crew < s.Workers.Count) s.Workers.RemoveRange(crew, s.Workers.Count - crew);
+            var keep = Crews[crew - 1];
+            s.Workers.RemoveAll(w => System.Array.IndexOf(keep, w.Assignment) < 0);
             var cfg = data.Config;
             int steps = (int)System.Math.Round(months * cfg.WeeksPerMonth * cfg.DaysPerWeek * cfg.SecondsPerDay / cfg.SimStep) + 2;
             for (int k = 0; k < steps; k++)
@@ -66,6 +83,11 @@ namespace SofaSoGood.Tests.EditMode
                 foreach (var o in s.Offers.ToList())
                 {
                     if (!AcceptOfferCommand.CanAccept(s, sim.Factory) || s.OpenOrderCount() >= maxOpen) break;
+                    if (smart)
+                    {
+                        int backlog = s.Orders.Where(x => x.State != OrderState.Done).Sum(x => x.Qty - x.Delivered);
+                        if ((backlog + o.Qty) / CrewUnitsPerDay[crew - 1] + 3 > o.LeadDays) continue;
+                    }
                     sim.Enqueue(new AcceptOfferCommand(o.Id));
                     sim.ApplyCommands();
                 }
@@ -79,51 +101,54 @@ namespace SofaSoGood.Tests.EditMode
         public void AutoAccept_ThreeMonths_Report()
         {
             foreach (int crew in new[] { 1, 2, 3, 4 })
+            {
+                long rev = 0, cost = 0, rev23 = 0, cost23 = 0, minCash = long.MaxValue;
                 foreach (ulong seed in new ulong[] { 1, 2, 3 })
                 {
                     var reps = PlayAutoAccept(_data, seed, crew, 3, out int late, out int done);
                     string months = string.Join(" / ", reps.Select(r => $"{r.Month}월 매출 {r.Revenue} 지출 {r.Salaries + r.Rent} 현금 {r.CashEnd}"));
                     TestContext.WriteLine($"[econ-play] {crew}명 seed {seed}: {months} | 완료 {done} 지연 {late}");
-                }
-            Assert.Pass();
-        }
-
-        /// <summary>신중한 정책: 진행 주문을 1건씩만 받는다 (1~2명 시작 생존 확인).</summary>
-        [Test]
-        public void OneAtATime_ThreeMonths_Report()
-        {
-            foreach (int crew in new[] { 1, 2 })
-                foreach (ulong seed in new ulong[] { 1, 2, 3 })
-                {
-                    var reps = PlayAutoAccept(_data, seed, crew, 3, out int late, out int done, 1);
-                    string months = string.Join(" / ", reps.Select(r => $"{r.Month}월 매출 {r.Revenue} 지출 {r.Salaries + r.Rent} 현금 {r.CashEnd}"));
-                    TestContext.WriteLine($"[econ-one] {crew}명 seed {seed}: {months} | 완료 {done} 지연 {late}");
-                }
-            Assert.Pass();
-        }
-
-        /// <summary>비교용(데이터는 안 바꿈): 진행 주문 한도와 제안 간격을 바꾸면 4명이 실제로 얼마나 채워지는지.</summary>
-        [Test]
-        public void AutoAccept_SupplyVariants_Report()
-        {
-            foreach (var (maxActive, meanDays) in new[] { (3, 5.5), (4, 4.0), (5, 4.0), (5, 3.0) })
-            {
-                var data = TestData.Load();
-                data.Factory(data.Config.StartFactory).MaxActiveOrders = maxActive;
-                data.Offers.MeanDaysBetweenOffers = meanDays;
-                foreach (int crew in new[] { 2, 4 })
-                {
-                    double rev23 = 0; long cash = 0; int late = 0;
-                    foreach (ulong seed in new ulong[] { 1, 2, 3 })
+                    for (int m = 0; m < reps.Count; m++)
                     {
-                        var reps = PlayAutoAccept(data, seed, crew, 3, out int l, out _);
-                        rev23 += (reps[1].Revenue + reps[2].Revenue) / 2.0;
-                        cash += reps[2].CashEnd;
-                        late += l;
+                        rev += reps[m].Revenue; cost += reps[m].Salaries + reps[m].Rent;
+                        if (m > 0) { rev23 += reps[m].Revenue; cost23 += reps[m].Salaries + reps[m].Rent; }
+                        minCash = System.Math.Min(minCash, reps[m].CashEnd);
                     }
-                    TestContext.WriteLine($"[econ-var] 한도 {maxActive} 간격 {meanDays}일 {crew}명: 2~3월 평균 매출 {rev23 / 3:F0}, 3개월 뒤 현금 {cash / 3}, 지연 {late}건/3판");
                 }
+                TestContext.WriteLine($"[econ-sum] {crew}명: 3개월 매출/지출 {(double)rev / cost:F2} (월 평균 매출 {rev / 9}, 지출 {cost / 9}) | 2~3월 {(double)rev23 / cost23:F2} | 최저 현금 {minCash}");
             }
+            Assert.Pass();
+        }
+
+        /// <summary>
+        /// 다음 안 비교 (데이터는 안 바꿈, 출력만): 제안 간격 × 수락 정책별 3개월 매출/지출과 최저 현금 (시드 5개).
+        /// 단가 배율 k는 매출에 비례하므로 "4명이 1.2배가 되려면 필요한 k"를 같이 적는다.
+        /// </summary>
+        [Test]
+        public void NextPlan_Variants_Report()
+        {
+            foreach (double mean in new[] { 5.5, 4.0, 3.0, 2.5 })
+                foreach (bool smart in new[] { false, true })
+                {
+                    var data = TestData.Load();
+                    data.Offers.MeanDaysBetweenOffers = mean;
+                    var line = new System.Text.StringBuilder();
+                    double r4 = 0;
+                    foreach (int crew in new[] { 1, 2, 3, 4 })
+                    {
+                        long rev = 0, cost = 0, minCash = long.MaxValue; int late = 0;
+                        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5 })
+                        {
+                            var reps = PlayAutoAccept(data, seed, crew, 3, out int l, out _, smart: smart);
+                            late += l;
+                            foreach (var r in reps) { rev += r.Revenue; cost += r.Salaries + r.Rent; minCash = System.Math.Min(minCash, r.CashEnd); }
+                        }
+                        double ratio = (double)rev / cost;
+                        if (crew == 4) r4 = ratio;
+                        line.Append($" | {crew}명 {ratio:F2} 현금≥{minCash} 지연{late}");
+                    }
+                    TestContext.WriteLine($"[econ-next] 간격 {mean}일 {(smart ? "골라 받기" : "다 받기")}{line} | 4명 1.2배 필요 단가 x{1.2 / r4:F2}");
+                }
             Assert.Pass();
         }
     }

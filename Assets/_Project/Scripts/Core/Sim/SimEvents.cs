@@ -189,6 +189,19 @@ namespace SofaSoGood.Core.Sim
         public OrderCompleted(int orderId, long paid, int lateDays) { OrderId = orderId; Paid = paid; LateDays = lateDays; }
     }
 
+    /// <summary>주문 수량이 모두 출고 영역에 모여 납품 준비 완료가 됨. 픽업일 전이면 다음 날 시작에 픽업 트럭이 온다 (M1.7R).</summary>
+    public sealed class OrderReady : SimEvent
+    {
+        /// <summary>주문 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>트럭이 오는 날 (누적 일수).</summary>
+        public readonly int TruckDay;
+
+        /// <summary>주문 ID와 트럭이 오는 날로 만든다.</summary>
+        public OrderReady(int orderId, int truckDay) { OrderId = orderId; TruckDay = truckDay; }
+    }
+
     /// <summary>픽업 트럭이 다 싣지 못하고 떠나 주문이 늦어졌음 (M1.6).</summary>
     public sealed class OrderLate : SimEvent
     {

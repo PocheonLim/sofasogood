@@ -323,6 +323,14 @@ MonoBehaviour:
     m_Key: notice.bankruptcy_warning
     m_Metadata:
       m_Items: []
+  - m_Id: 674516945883136
+    m_Key: ui.orders.order.ready
+    m_Metadata:
+      m_Items: []
+  - m_Id: 674516987826176
+    m_Key: notice.order_ready
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

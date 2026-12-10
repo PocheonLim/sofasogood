@@ -73,7 +73,7 @@ namespace SofaSoGood.Unity.UI
             _sb.Append(today).Append('|');
             foreach (var o in s.Offers) _sb.Append(o.Id).Append(',');
             _sb.Append('|');
-            foreach (var o in s.Orders) _sb.Append(o.Id).Append(':').Append((int)o.State).Append(':').Append(o.Delivered).Append(',');
+            foreach (var o in s.Orders) _sb.Append(o.Id).Append(':').Append((int)o.State).Append(':').Append(o.Delivered).Append(':').Append(o.ReadyDay).Append(',');
             string sig = _sb.ToString();
             if (sig == _sig) return;
             _sig = sig;
@@ -123,6 +123,7 @@ namespace SofaSoGood.Unity.UI
                 {
                     case OrderState.Done: sub = Loc.Get("ui.orders.order.done", MoneyFormat.Format(o.Paid, sym), o.LateDays); break;
                     case OrderState.Late: sub = Loc.Get("ui.orders.order.late", Math.Max(1, today - o.PickupDay)); break;
+                    case OrderState.Active when o.ReadyDay >= 0: sub = Loc.Get("ui.orders.order.ready", MoneyFormat.Format((long)o.UnitFee * o.Qty, sym)); break;
                     default: sub = Loc.Get("ui.orders.order.active", Math.Max(0, o.PickupDay - today), MoneyFormat.Format((long)o.UnitFee * o.Qty, sym)); break;
                 }
                 var l = Sub(sub);

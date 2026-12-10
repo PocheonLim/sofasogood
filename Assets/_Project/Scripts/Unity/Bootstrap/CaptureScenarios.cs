@@ -36,6 +36,9 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>디버그 오버레이(F1)를 켠 채 찍는다.</summary>
         public bool DebugOverlay;
 
+        /// <summary>실제 새 게임 시작 인원(config)으로 시작한다. false면 시나리오용 4명 (M1.7R).</summary>
+        public bool RealStart;
+
         /// <summary>찍을 시각(캡처 초). 비어 있으면 -seconds를 -shots로 고르게 나눈다.</summary>
         public float[] ShotSeconds;
     }
@@ -47,8 +50,8 @@ namespace SofaSoGood.Unity.Bootstrap
 
         static CaptureScenarios()
         {
-            Add(new CaptureScenario { Id = "factory_idle" });
-            Add(new CaptureScenario { Id = "factory_zoomout", ZoomIndex = 1 });
+            Add(new CaptureScenario { Id = "factory_idle", RealStart = true });
+            Add(new CaptureScenario { Id = "factory_zoomout", ZoomIndex = 1, RealStart = true });
             Add(new CaptureScenario { Id = "factory_busy", Setup = DebugScenarios.AddSampleOrders, DebugOverlay = true });
             Add(new CaptureScenario
             {
@@ -91,6 +94,7 @@ namespace SofaSoGood.Unity.Bootstrap
             Add(new CaptureScenario
             {
                 Id = "first_offer",
+                RealStart = true,
                 ViewSetup = boot => boot.Orders.SetVisible(true),
                 ShotSeconds = new[] { 0.5f, 2f }, // 첫날 제안이 뜬 화면 (토스트 + 주문 패널)
             });
@@ -105,6 +109,13 @@ namespace SofaSoGood.Unity.Bootstrap
                 Id = "truck_load",
                 Setup = DebugScenarios.TruckLoad,
                 ShotSeconds = new[] { 10.6f, 12.0f, 13.6f, 16.0f }, // 픽업 트럭 도착 · 포장 담당이 바닥 더미에서 손으로 집음 · 들고 도크로 · 두 번째 왕복
+            });
+            Add(new CaptureScenario
+            {
+                Id = "early_pickup",
+                Setup = DebugScenarios.EarlyPickup,
+                ViewSetup = boot => boot.Orders.SetVisible(true),
+                ShotSeconds = new[] { 0.6f, 10.6f, 12.4f, 18.5f }, // 납품 준비 완료(픽업일 전) · 다음 날 픽업 트럭 도착 · 손으로 상차 · 입금 토스트
             });
             Add(new CaptureScenario
             {

@@ -78,6 +78,9 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>늦은 일수 (끝났을 때).</summary>
         public int LateDays;
+
+        /// <summary>납품 준비 완료가 된 날 (주문 수량이 모두 출고 영역에 모임, M1.7R). 아직이면 -1.</summary>
+        public int ReadyDay = -1;
     }
 
     /// <summary>트럭 종류.</summary>
