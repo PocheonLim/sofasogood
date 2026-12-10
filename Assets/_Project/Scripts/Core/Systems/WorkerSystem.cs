@@ -383,10 +383,11 @@ namespace SofaSoGood.Core.Systems
                 }
             }
             var outSpot = ctx.Spots.StationOut[own];
+            var outSpot2 = ctx.Spots.StationOut2[own];
             if (outSpot != null && Logistics.NeedsOutputCart(s, ctx, own))
             {
                 t = Logistics.FindReturnEmpty(s, ctx, w);
-                if (t != null && t.TargetSpot == outSpot.Id) return t;
+                if (t != null && (t.TargetSpot == outSpot.Id || t.TargetSpot == outSpot2?.Id)) return t;
             }
             if (outSpot != null)
             {
@@ -443,6 +444,14 @@ namespace SofaSoGood.Core.Systems
             }
             Offer(Logistics.FindLoadMaterial(s, ctx), Logistics.ScoreLogisticsLoad);
             Offer(Logistics.FindTidy(s, ctx), Logistics.ScoreTidy);
+            // 보조: 할 일이 없을 때만 공정 사이 당겨 오기 (그 스테이션 담당이 지금 못 할 때, MayFetch)
+            if (best == null)
+                for (int i = 0; i < s.Stations.Count; i++)
+                {
+                    if (FeedsFromMaterial(s, ctx, i)) continue;
+                    var f = Logistics.FindPull(s, ctx, i, w);
+                    if (f != null && f.Kind == HaulKind.Fetch) Offer(f, 1);
+                }
             return best;
         }
 
@@ -697,6 +706,19 @@ namespace SofaSoGood.Core.Systems
                     Relocate(s, ctx, w, t);
                     return;
                 }
+                case HaulPhase.FetchGoToEmpty:
+                case HaulPhase.FetchAttachEmpty:
+                case HaulPhase.FetchHaulEmpty:
+                case HaulPhase.FetchParkEmpty:
+                case HaulPhase.FetchGoToFull:
+                case HaulPhase.FetchAttachFull:
+                case HaulPhase.FetchHaulFull:
+                case HaulPhase.FetchParkFull:
+                case HaulPhase.FetchGoToEmptyParked:
+                case HaulPhase.FetchAttachEmptyParked:
+                case HaulPhase.FetchPlaceEmpty:
+                    RunFetch(s, ctx, w, t);
+                    return;
                 case HaulPhase.WaitPlace:
                 {
                     t.Remaining -= ctx.Dt;
@@ -910,6 +932,204 @@ namespace SofaSoGood.Core.Systems
             t.Phase = HaulPhase.HaulToTarget;
             if (r != null) { t.TargetSpot = r.Id; HaulToTarget(s, ctx, w, t); return; }
             Relocate(s, ctx, w, t);
+        }
+
+        /// <summary>
+        /// 당겨 오기 맞바꾸기 (M1.8R): 빈 투입 대차를 앞 공정 완료 자리 옆 칸에 세움(ReturnPark) → 찬 대차를 빼서 다른 옆 칸에 세움(ParkPos)
+        /// → 빈 대차를 완료 자리에 넣음 → 찬 대차를 다시 끌고(GoToParked·AttachParked) 투입 자리에 놓는다.
+        /// 완료 자리가 비는 시간은 찬 대차를 뺀 뒤 빈 대차를 넣을 때까지 몇 초다.
+        /// </summary>
+        void RunFetch(GameState s, StepContext ctx, Worker w, HaulTask t)
+        {
+            var L = ctx.Data.Balance.Logistics;
+            var srcPos = ctx.Spots.Get(t.SourceSpot).Pos;
+            var full = s.Cart(t.CartId);
+            switch (t.Phase)
+            {
+                case HaulPhase.FetchGoToEmpty:
+                case HaulPhase.FetchAttachEmpty:
+                {
+                    var e = s.Cart(t.SwapCartId);
+                    if (!Logistics.CartIsAt(full, t.SourceSpot)) { CancelTask(s, w); return; }
+                    if (!Logistics.CartIsAt(e, t.TargetSpot) || !e.IsEmpty)
+                    {
+                        // 빈 투입 대차가 없어졌다: 찬 대차만 끌고 온다
+                        Logistics.DropSwap(s, t);
+                        t.Phase = HaulPhase.GoToFirst;
+                        WalkTo(s, ctx, w, srcPos);
+                        return;
+                    }
+                    if (t.Phase == HaulPhase.FetchGoToEmpty)
+                    {
+                        if (!Arrived(w)) return;
+                        Face(w, ctx.Spots.Get(t.TargetSpot).Pos);
+                        t.Phase = HaulPhase.FetchAttachEmpty;
+                        t.Remaining = L.CartAttachSeconds;
+                        w.State = WorkerState.Handling;
+                        return;
+                    }
+                    t.Remaining -= ctx.Dt;
+                    if (t.Remaining > 1e-9) return;
+                    Logistics.Attach(s, ctx, e, w);
+                    t.Attached = e.Id;
+                    t.Phase = HaulPhase.FetchHaulEmpty;
+                    t.HasReturnPark = false;
+                    PickFetchPark(s, ctx, w, t, srcPos);
+                    return;
+                }
+                case HaulPhase.FetchHaulEmpty:
+                {
+                    if (!t.HasReturnPark)
+                    {
+                        w.State = WorkerState.Hauling;
+                        t.Remaining -= ctx.Dt;
+                        if (t.Remaining > 1e-9) return;
+                        PickFetchPark(s, ctx, w, t, srcPos);
+                        return;
+                    }
+                    if (!Arrived(w)) return;
+                    if (s.CartParkedAt(t.ReturnPark) != null) { t.HasReturnPark = false; PickFetchPark(s, ctx, w, t, srcPos); return; }
+                    Face(w, t.ReturnPark);
+                    t.Phase = HaulPhase.FetchParkEmpty;
+                    t.Remaining = L.CartAttachSeconds;
+                    w.State = WorkerState.Handling;
+                    return;
+                }
+                case HaulPhase.FetchParkEmpty:
+                {
+                    t.Remaining -= ctx.Dt;
+                    if (t.Remaining > 1e-9) return;
+                    Logistics.ParkCart(s, ctx, s.Cart(t.Attached), t.ReturnPark);
+                    t.Attached = -1;
+                    t.Phase = HaulPhase.FetchGoToFull;
+                    WalkTo(s, ctx, w, srcPos);
+                    return;
+                }
+                case HaulPhase.FetchGoToFull:
+                case HaulPhase.FetchAttachFull:
+                {
+                    if (!Logistics.CartIsAt(full, t.SourceSpot)) { FinishTask(s, w); return; } // 세운 빈 대차는 반납 일이 가져간다
+                    if (t.Phase == HaulPhase.FetchGoToFull)
+                    {
+                        if (!Arrived(w)) return;
+                        Face(w, srcPos);
+                        t.Phase = HaulPhase.FetchAttachFull;
+                        t.Remaining = L.CartAttachSeconds;
+                        w.State = WorkerState.Handling;
+                        return;
+                    }
+                    t.Remaining -= ctx.Dt;
+                    if (t.Remaining > 1e-9) return;
+                    Logistics.Attach(s, ctx, full, w);
+                    t.Attached = full.Id;
+                    t.ReturnSpot = t.SourceSpot; // 빈 대차를 넣을 때까지 완료 자리를 다른 반납 일이 노리지 않게
+                    var k = Logistics.ParkTileNear(s, ctx, srcPos);
+                    if (k == null)
+                    {
+                        // 찬 대차를 세울 칸이 없다: 찬 대차를 바로 가져가고 세운 빈 대차는 반납 일에 맡긴다
+                        t.ReturnSpot = null;
+                        Logistics.DropSwap(s, t);
+                        t.Phase = HaulPhase.HaulToTarget;
+                        HaulToTarget(s, ctx, w, t);
+                        return;
+                    }
+                    t.ParkPos = k.Value;
+                    t.HasPark = true;
+                    t.Phase = HaulPhase.FetchHaulFull;
+                    WalkTo(s, ctx, w, t.ParkPos);
+                    return;
+                }
+                case HaulPhase.FetchHaulFull:
+                {
+                    if (!Arrived(w)) return;
+                    if (s.CartParkedAt(t.ParkPos) != null)
+                    {
+                        var k = Logistics.ParkTileNear(s, ctx, srcPos);
+                        if (k == null) { t.ReturnSpot = null; Logistics.DropSwap(s, t); t.Phase = HaulPhase.HaulToTarget; HaulToTarget(s, ctx, w, t); return; }
+                        t.ParkPos = k.Value;
+                        WalkTo(s, ctx, w, t.ParkPos);
+                        return;
+                    }
+                    Face(w, t.ParkPos);
+                    t.Phase = HaulPhase.FetchParkFull;
+                    t.Remaining = L.CartAttachSeconds;
+                    w.State = WorkerState.Handling;
+                    return;
+                }
+                case HaulPhase.FetchParkFull:
+                {
+                    t.Remaining -= ctx.Dt;
+                    if (t.Remaining > 1e-9) return;
+                    Logistics.ParkCart(s, ctx, full, t.ParkPos);
+                    t.Attached = -1;
+                    t.Phase = HaulPhase.FetchGoToEmptyParked;
+                    WalkTo(s, ctx, w, t.ReturnPark);
+                    return;
+                }
+                case HaulPhase.FetchGoToEmptyParked:
+                case HaulPhase.FetchAttachEmptyParked:
+                {
+                    var e = s.Cart(t.SwapCartId);
+                    if (e == null || !e.Parked || !e.ParkPos.Equals(t.ReturnPark) || e.HaulerId >= 0)
+                    {
+                        t.ReturnSpot = null;
+                        t.Phase = HaulPhase.GoToParked;
+                        WalkTo(s, ctx, w, t.ParkPos);
+                        return;
+                    }
+                    if (t.Phase == HaulPhase.FetchGoToEmptyParked)
+                    {
+                        if (!Arrived(w)) return;
+                        Face(w, t.ReturnPark);
+                        t.Phase = HaulPhase.FetchAttachEmptyParked;
+                        t.Remaining = L.CartAttachSeconds;
+                        w.State = WorkerState.Handling;
+                        return;
+                    }
+                    t.Remaining -= ctx.Dt;
+                    if (t.Remaining > 1e-9) return;
+                    Logistics.Attach(s, ctx, e, w);
+                    t.Attached = e.Id;
+                    t.HasReturnPark = false;
+                    t.Phase = HaulPhase.FetchPlaceEmpty;
+                    WalkTo(s, ctx, w, srcPos);
+                    return;
+                }
+                case HaulPhase.FetchPlaceEmpty:
+                {
+                    if (!Arrived(w)) return;
+                    var e = s.Cart(t.Attached);
+                    Face(w, srcPos);
+                    t.ReturnSpot = null;
+                    if (s.CartAt(t.SourceSpot) == null && s.FloorAt(t.SourceSpot) == null) Logistics.Detach(s, ctx, e, t.SourceSpot);
+                    else
+                    {
+                        // 완료 자리가 막혔다 (드묾): 빈 대차를 근처 바닥에 세운다
+                        var k = Logistics.ParkTileNear(s, ctx, srcPos);
+                        if (k == null) { t.Phase = HaulPhase.WaitPlace; t.Remaining = ctx.Data.Workers.DecisionInterval; return; }
+                        Logistics.ParkCart(s, ctx, e, k.Value);
+                    }
+                    t.Attached = -1;
+                    t.Phase = HaulPhase.GoToParked;
+                    WalkTo(s, ctx, w, t.ParkPos);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>당겨 오기: 끌고 있는 빈 대차를 세울 앞 공정 완료 자리 옆 칸을 고른다. 없으면 끈 채 기다린다.</summary>
+        void PickFetchPark(GameState s, StepContext ctx, Worker w, HaulTask t, GridPos srcPos)
+        {
+            var k = Logistics.ParkTileNear(s, ctx, srcPos);
+            if (k == null)
+            {
+                t.Remaining = ctx.Data.Workers.DecisionInterval;
+                w.State = WorkerState.Hauling;
+                return;
+            }
+            t.ReturnPark = k.Value;
+            t.HasReturnPark = true;
+            WalkTo(s, ctx, w, t.ReturnPark);
         }
 
         /// <summary>목표 칸(또는 세울 바닥 칸) 옆으로 끌고 간다.</summary>

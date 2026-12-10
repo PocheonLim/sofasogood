@@ -168,6 +168,29 @@ namespace SofaSoGood.Core.Systems
             ctx.Events.Emit(new CartDetached(c.Id, null));
         }
 
+        /// <summary>
+        /// w가 스테이션 index로 당겨 오기(공정 사이)를 해도 되는지 (M1.8R): 그 스테이션 담당은 언제나.
+        /// 물류 담당은 보조로, 그 스테이션 담당이 지금 당겨 올 수 없을 때(없음, 다른 운반 중, 다른 곳을 돕는 중, 아이템 처리 중).
+        /// 다른 생산 직원은 그 스테이션에 담당이 없을 때만 (겸업으로 그 공정을 맡은 경우).
+        /// </summary>
+        public static bool MayFetch(GameState s, Worker w, int index)
+        {
+            string id = s.Stations[index].Id;
+            if (w.Assignment == id) return true;
+            bool assigned = false, assignedFree = false;
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var o = s.Workers[i];
+                if (o.Assignment != id) continue;
+                assigned = true;
+                // 지금 바로 당겨 올 수 있는 담당: 운반 일이 없고, 자기 스테이션에서 아이템을 처리하는 중이 아님 (처리 중이면 끝낼 때까지 못 떠난다)
+                bool processing = o.IsWorkingAt(id) && s.Stations[index].Current >= 0;
+                if (o.Task == null && !processing && (o.TargetStation == null || o.TargetStation == id)) assignedFree = true;
+            }
+            if (w.Assignment == Worker.LogisticsAssignment) return !assignedFree;
+            return !assigned;
+        }
+
         /// <summary>물류 담당이 한 명이라도 있는지.</summary>
         public static bool HasLogisticsWorker(GameState s)
         {
@@ -232,7 +255,8 @@ namespace SofaSoGood.Core.Systems
         public static void Claim(GameState s, Worker w, HaulTask t)
         {
             t.Id = s.NextTaskId++;
-            t.Phase = t.Kind == HaulKind.LoadMaterial ? HaulPhase.GoToLoad : t.Kind == HaulKind.Carry ? HaulPhase.GoToPick : HaulPhase.GoToFirst;
+            t.Phase = t.Kind == HaulKind.LoadMaterial ? HaulPhase.GoToLoad : t.Kind == HaulKind.Carry ? HaulPhase.GoToPick
+                : t.Kind == HaulKind.Fetch && t.SwapCartId >= 0 ? HaulPhase.FetchGoToEmpty : HaulPhase.GoToFirst;
             if (t.Kind != HaulKind.LoadMaterial) Reserve(s, t.CartId, t.Id);
             Reserve(s, t.SwapCartId, t.Id);
             w.Task = t;
@@ -254,6 +278,13 @@ namespace SofaSoGood.Core.Systems
             Unreserve(s, t.CartId, t.Id);
             Unreserve(s, t.SwapCartId, t.Id);
             w.Task = null;
+        }
+
+        /// <summary>교체용 대차 예약을 풀고 교체 없이 진행하게 한다.</summary>
+        public static void DropSwap(GameState s, HaulTask t)
+        {
+            Unreserve(s, t.SwapCartId, t.Id);
+            t.SwapCartId = -1;
         }
 
         static void Unreserve(GameState s, int cartId, int taskId)
@@ -286,6 +317,7 @@ namespace SofaSoGood.Core.Systems
         public static GridPos FirstPos(GameState s, StepContext ctx, HaulTask t)
         {
             if (t.Kind == HaulKind.LoadMaterial) return LoadPos(ctx);
+            if (t.Kind == HaulKind.Fetch && t.SwapCartId >= 0) return ctx.Spots.Get(t.TargetSpot).Pos; // 자기 빈 투입 대차부터
             if (t.SourceSpot != null) return ctx.Spots.Get(t.SourceSpot).Pos;
             var c = s.Cart(t.CartId);
             return c != null && c.Parked ? c.ParkPos : default;
@@ -519,6 +551,12 @@ namespace SofaSoGood.Core.Systems
             if (inCart != null && (!inCart.IsEmpty || inCart.ReservedBy >= 0)) return null;
             var src = FindPullSource(s, ctx, s.Stations[index].Process, out var srcSpot, w, mineOnly);
             if (src == null) return null;
+            // 공정 사이는 다음 공정이 당겨 온다 (M1.8R): 자기 빈 투입 대차를 끌고 가서 앞 공정 완료 자리에서 맞바꾼다
+            if (srcSpot.Kind == SpotKind.StationOut)
+            {
+                if (mineOnly || (w != null && !MayFetch(s, w, index))) return null;
+                return new HaulTask { Kind = HaulKind.Fetch, StationIndex = index, CartId = src.Id, SwapCartId = inCart != null ? inCart.Id : -1, SourceSpot = srcSpot.Id, TargetSpot = inSpot.Id };
+            }
             // 자재 대차 배달은 물류 일: 남이 채운(또는 채운 사람 없는) 자재 대차는 물류 담당 우선 (자기가 채운 것은 자기가 배달)
             if (ctx.Spots.MaterialCart != null && srcSpot.Id == ctx.Spots.MaterialCart.Id && w != null && src.FilledBy != w.Id && !MayDoMaterial(s, ctx, w)) return null;
             return new HaulTask
@@ -823,7 +861,15 @@ namespace SofaSoGood.Core.Systems
         public static bool NeedsOutputCart(GameState s, StepContext ctx, int index)
         {
             var o = ctx.Spots.StationOut[index];
-            if (o == null || s.CartAt(o.Id) != null) return false;
+            if (o == null) return false;
+            var o2 = ctx.Spots.StationOut2[index];
+            // 완료 자리 2칸이면 받을 수 있는(닫히지 않은) 대차가 하나라도 있으면 필요 없다
+            if (o2 != null)
+            {
+                if (ProductionOps.OutputCart(s, ctx.Spots, index, null) != null) return false;
+                if (s.CartAt(o.Id) != null && s.CartAt(o2.Id) != null) return false;
+            }
+            else if (s.CartAt(o.Id) != null) return false;
             var st = s.Stations[index];
             return st.Blocked == StationBlock.NoOutputCart || st.Current >= 0 || WorkerSystem.InputCount(s, ctx.Spots, index) > 0;
         }
@@ -835,10 +881,18 @@ namespace SofaSoGood.Core.Systems
         public static Spot ReturnTarget(GameState s, StepContext ctx)
         {
             var outs = ctx.Spots.StationOut;
+            var outs2 = ctx.Spots.StationOut2;
             for (int i = outs.Length - 1; i >= 0; i--)
-                if (outs[i] != null && NeedsOutputCart(s, ctx, i) && SpotFree(s, outs[i].Id) && !AwaitingSwapReturn(s, outs[i].Id)) return outs[i];
+                if (outs[i] != null && NeedsOutputCart(s, ctx, i))
+                {
+                    if (SpotFree(s, outs[i].Id) && !AwaitingSwapReturn(s, outs[i].Id)) return outs[i];
+                    if (outs2[i] != null && SpotFree(s, outs2[i].Id) && !AwaitingSwapReturn(s, outs2[i].Id)) return outs2[i];
+                }
             for (int i = outs.Length - 1; i >= 0; i--)
+            {
                 if (outs[i] != null && SpotFree(s, outs[i].Id) && !AwaitingSwapReturn(s, outs[i].Id)) return outs[i];
+                if (outs2[i] != null && SpotFree(s, outs2[i].Id) && !AwaitingSwapReturn(s, outs2[i].Id)) return outs2[i];
+            }
             var m = ctx.Spots.MaterialCart;
             return m != null && SpotFree(s, m.Id) ? m : null;
         }

@@ -41,10 +41,13 @@ namespace SofaSoGood.Tests
             Assert.Greater(SimTestKit.RunUntil(sim, () => raw.All(it => it.StepIndex >= 1), 8000), 0, SimTestKit.Dump(sim));
         }
 
-        /// <summary>엣지 직원이 채운 가공 완료 대차 (채운 직원 = 엣지 직원이라 그 직원이 배달한다).</summary>
-        Cart FullCutCart(Simulation sim, Worker w)
+        /// <summary>
+        /// 가공 직원이 실은 찬 자재 대차 (채운 직원이 배달하는 교체 순서는 M1.8R부터 자재 → 가공 구간에만 남았다).
+        /// 가공 투입 자리에는 기본 빈 대차가 있다.
+        /// </summary>
+        Cart FullMaterialCart(Simulation sim, Worker w)
         {
-            var c = SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
+            var c = SimTestKit.PutCart(sim, "material.cart", 4, "cut", closed: true);
             c.FilledBy = w.Id;
             return c;
         }
@@ -54,11 +57,11 @@ namespace SofaSoGood.Tests
         {
             var sim = SimTestKit.NewSim(_data);
             sim.State.Multitask = false;
-            var w = SimTestKit.PlaceWorker(sim, "st_edge");
-            var full = FullCutCart(sim, w);
+            var w = SimTestKit.PlaceWorker(sim, "st_cut");
+            var full = FullMaterialCart(sim, w);
             Assert.Greater(SimTestKit.RunUntil(sim, () => full.Parked, 600), 0, SimTestKit.Dump(sim));
-            SimTestKit.RemoveCart(sim, "st_edge.in"); // 디버그 조작: 치우러 갈 빈 대차가 사라짐
-            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_edge.in" && w.Task == null, 1000), 0, SimTestKit.Dump(sim));
+            SimTestKit.RemoveCart(sim, "st_cut.in"); // 디버그 조작: 치우러 갈 빈 대차가 사라짐
+            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_cut.in" && w.Task == null, 1000), 0, SimTestKit.Dump(sim));
         }
 
         [Test]
@@ -66,17 +69,17 @@ namespace SofaSoGood.Tests
         {
             var sim = SimTestKit.NewSim(_data);
             sim.State.Multitask = false;
-            var w = SimTestKit.PlaceWorker(sim, "st_edge");
-            var full = FullCutCart(sim, w);
-            var empty = sim.State.CartAt("st_edge.in");
+            var w = SimTestKit.PlaceWorker(sim, "st_cut");
+            var full = FullMaterialCart(sim, w);
+            var empty = sim.State.CartAt("st_cut.in");
             SimTestKit.RemoveCart(sim, "st_pack.out");
             Assert.Greater(SimTestKit.RunUntil(sim, () => w.Task != null && w.Task.Phase == HaulPhase.HaulEmpty && w.Task.ReturnSpot != null, 1000), 0, SimTestKit.Dump(sim));
             string first = w.Task.ReturnSpot;
-            Assert.AreEqual("st_cut.out", first, "반납 자리: 대차가 필요한 완료 자리가 없으면 찬 대차를 가져온 자리 (M1.6R)");
+            Assert.AreEqual("material.cart", first, "반납 자리: 대차가 필요한 완료 자리가 없으면 찬 대차를 가져온 자리 (M1.6R)");
             SimTestKit.PutCart(sim, first, 0, null); // 디버그 조작: 그 자리를 다른 대차가 차지
             Assert.Greater(SimTestKit.RunUntil(sim, () => empty.HaulerId < 0, 1500), 0, SimTestKit.Dump(sim));
             Assert.AreNotEqual(first, empty.SpotId);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_edge.in", 1500), 0, SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_cut.in", 1500), 0, SimTestKit.Dump(sim));
         }
 
         [Test]
@@ -84,18 +87,18 @@ namespace SofaSoGood.Tests
         {
             var sim = SimTestKit.NewSim(_data);
             sim.State.Multitask = false;
-            var w = SimTestKit.PlaceWorker(sim, "st_edge");
-            var full = FullCutCart(sim, w);
-            var empty = sim.State.CartAt("st_edge.in");
-            // 빈 대차를 놓을 수 있는 자리를 모두 채운다 (가공 완료 자리는 찬 대차를 떼면 빈다 → 그것도 막는다)
+            var w = SimTestKit.PlaceWorker(sim, "st_cut");
+            var full = FullMaterialCart(sim, w);
+            var empty = sim.State.CartAt("st_cut.in");
+            // 빈 대차를 놓을 수 있는 자리를 모두 채운다 (자재 적재 자리는 찬 대차를 떼면 빈다 → 그것도 막는다)
             foreach (var sp in sim.Spots.All)
                 if (sp.HoldsCart && sim.State.CartAt(sp.Id) == null) SimTestKit.PutCart(sim, sp.Id, 1, null);
             Assert.Greater(SimTestKit.RunUntil(sim, () => full.HaulerId == w.Id, 600), 0, SimTestKit.Dump(sim));
-            SimTestKit.PutCart(sim, "st_cut.out", 1, null);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_edge.in" && w.Task == null, 2000), 0, SimTestKit.Dump(sim));
+            SimTestKit.PutCart(sim, "material.cart", 1, null);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_cut.in" && w.Task == null, 2000), 0, SimTestKit.Dump(sim));
             Assert.IsTrue(empty.Parked, "놓을 자리가 없는 빈 대차는 바닥 칸에 세운다\n" + SimTestKit.Dump(sim));
             // 자리가 생기면 세운 빈 대차도 반납된다
-            SimTestKit.RemoveCart(sim, "st_cut.out");
+            SimTestKit.RemoveCart(sim, "material.cart");
             sim.State.Multitask = true;
             Assert.Greater(SimTestKit.RunUntil(sim, () => empty.SpotId != null, 3000), 0, SimTestKit.Dump(sim));
         }
@@ -105,21 +108,21 @@ namespace SofaSoGood.Tests
         {
             var sim = SimTestKit.NewSim(_data);
             sim.State.Multitask = false;
-            var w = SimTestKit.PlaceWorker(sim, "st_edge");
-            var full = FullCutCart(sim, w);
-            var empty = sim.State.CartAt("st_edge.in");
-            var inPos = sim.Spots.Get("st_edge.in").Pos;
+            var w = SimTestKit.PlaceWorker(sim, "st_cut");
+            var full = FullMaterialCart(sim, w);
+            var empty = sim.State.CartAt("st_cut.in");
+            var inPos = sim.Spots.Get("st_cut.in").Pos;
             var order = new List<string>();
             GridPos parkedAt = default;
             Assert.Greater(SimTestKit.RunUntil(sim, () =>
             {
                 if (full.Parked && order.Count == 0) { order.Add("park"); parkedAt = full.ParkPos; }
-                if (order.Count == 1 && empty.HaulerId < 0 && empty.SpotId != "st_edge.in" && empty.SpotId != null) order.Add("empty:" + empty.SpotId);
-                if (order.Count == 2 && full.SpotId == "st_edge.in") order.Add("place");
-                return order.Count == 3 && w.IsWorkingAt("st_edge");
+                if (order.Count == 1 && empty.HaulerId < 0 && empty.SpotId != "st_cut.in" && empty.SpotId != null) order.Add("empty:" + empty.SpotId);
+                if (order.Count == 2 && full.SpotId == "st_cut.in") order.Add("place");
+                return order.Count == 3 && w.IsWorkingAt("st_cut");
             }, 3000), 0, string.Join(",", order) + "\n" + SimTestKit.Dump(sim));
             Assert.AreEqual("park", order[0]);
-            Assert.AreEqual("empty:st_cut.out", order[1], "빈 대차는 반납 자리(비게 된 가공 완료 자리)로");
+            Assert.AreEqual("empty:material.cart", order[1], "빈 대차는 반납 자리(찬 대차를 가져온 자재 적재 자리)로");
             Assert.LessOrEqual(System.Math.Max(System.Math.Abs(parkedAt.X - inPos.X), System.Math.Abs(parkedAt.Y - inPos.Y)), 1, "투입 자리 옆 칸에 세운다");
         }
 
@@ -128,9 +131,9 @@ namespace SofaSoGood.Tests
         {
             var sim = SimTestKit.NewSim(_data);
             sim.State.Multitask = false;
-            var w = SimTestKit.PlaceWorker(sim, "st_edge");
-            var full = FullCutCart(sim, w);
-            var inPos = sim.Spots.Get("st_edge.in").Pos;
+            var w = SimTestKit.PlaceWorker(sim, "st_cut");
+            var full = FullMaterialCart(sim, w);
+            var inPos = sim.Spots.Get("st_cut.in").Pos;
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = -1; dy <= 1; dy++)
                 {
@@ -139,7 +142,7 @@ namespace SofaSoGood.Tests
                 }
             Assert.IsNull(FirstBeside(sim, inPos), "옆 칸이 모두 막혔다");
             GridPos parkedAt = default;
-            Assert.Greater(SimTestKit.RunUntil(sim, () => { if (full.Parked) parkedAt = full.ParkPos; return full.SpotId == "st_edge.in" && w.Task == null; }, 3000), 0, SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => { if (full.Parked) parkedAt = full.ParkPos; return full.SpotId == "st_cut.in" && w.Task == null; }, 3000), 0, SimTestKit.Dump(sim));
             Assert.Greater(System.Math.Abs(parkedAt.X - inPos.X) + System.Math.Abs(parkedAt.Y - inPos.Y), 1, "대체: 가장 가까운 빈 바닥 칸");
         }
 
@@ -148,8 +151,8 @@ namespace SofaSoGood.Tests
         {
             var sim = SimTestKit.NewSim(_data);
             sim.State.Multitask = false;
-            var w = SimTestKit.PlaceWorker(sim, "st_edge");
-            var full = FullCutCart(sim, w);
+            var w = SimTestKit.PlaceWorker(sim, "st_cut");
+            var full = FullMaterialCart(sim, w);
             var dummies = new List<Cart>();
             for (int y = 0; y < sim.Context.Map.Height; y++)
                 for (int x = 0; x < sim.Context.Map.Width; x++)
@@ -161,7 +164,7 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(w.Id, full.HaulerId, "끈 채 기다린다");
             Assert.AreEqual(StallReasons.NoFreeSpot, Logistics.StallReason(sim.State, sim.Context));
             sim.State.Carts.Remove(dummies[dummies.Count / 2]);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_edge.in" && w.Task == null, 4000), 0, SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_cut.in" && w.Task == null, 4000), 0, SimTestKit.Dump(sim));
         }
 
         static GridPos? FirstBeside(Simulation sim, GridPos p)
@@ -249,5 +252,122 @@ namespace SofaSoGood.Tests
             SimTestKit.Run(sim, (int)System.Math.Ceiling(_data.Balance.Logistics.StallWarnSeconds * 1.5 / Dt));
             Assert.IsFalse(sim.State.StallWarned);
         }
+    
+        // ───────────── M1.8R 당겨 오기 (공정 사이): 다음 공정이 빈 대차를 끌고 가서 앞 공정 완료 자리에서 맞바꾼다 ─────────────
+
+        [Test]
+        public void Fetch_SwapAtSource_Order_AndOutputEmptyOnlyAFewSeconds()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = false;
+            var edge = SimTestKit.PlaceWorker(sim, "st_edge");
+            var full = SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
+            var empty = sim.State.CartAt("st_edge.in");
+            var outPos = sim.Spots.Get("st_cut.out").Pos;
+            var order = new List<string>();
+            double vacant = 0;
+            Assert.Greater(SimTestKit.RunUntil(sim, () =>
+            {
+                if (sim.State.CartAt("st_cut.out") == null) vacant += Dt;
+                if (order.Count == 0 && empty.Parked) { order.Add("empty parked"); Assert.LessOrEqual(Cheb(empty.ParkPos, outPos), 1, "빈 대차는 완료 자리 옆 칸"); }
+                if (order.Count == 1 && full.HaulerId == edge.Id) order.Add("full out");
+                if (order.Count == 2 && empty.SpotId == "st_cut.out") order.Add("empty in");
+                if (order.Count == 3 && full.SpotId == "st_edge.in") order.Add("full placed");
+                return order.Count == 4 && edge.IsWorkingAt("st_edge");
+            }, 3000), 0, string.Join(",", order) + "\n" + SimTestKit.Dump(sim));
+            Assert.LessOrEqual(vacant, 5.0, $"앞 공정 완료 자리는 맞바꾸는 몇 초만 빈다 ({vacant:F1}초)");
+        }
+
+        [Test]
+        public void Fetch_NoInputCart_PullsFullOnly()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = false;
+            var edge = SimTestKit.PlaceWorker(sim, "st_edge");
+            var full = SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
+            SimTestKit.RemoveCart(sim, "st_edge.in");
+            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_edge.in" && edge.Task == null, 2000), 0, SimTestKit.Dump(sim));
+        }
+
+        [Test]
+        public void Fetch_NoTileBesideOutput_WaitsHoldingEmpty_ThenSwaps()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = false;
+            var edge = SimTestKit.PlaceWorker(sim, "st_edge");
+            var full = SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
+            var dummies = new List<Cart>();
+            for (int y = 0; y < sim.Context.Map.Height; y++)
+                for (int x = 0; x < sim.Context.Map.Width; x++)
+                {
+                    var p = new GridPos(x, y);
+                    if (Logistics.IsFreeFloor(sim.State, sim.Context, p)) dummies.Add(SimTestKit.ParkDummy(sim, p));
+                }
+            Assert.Greater(SimTestKit.RunUntil(sim, () => edge.Task != null && edge.Task.Phase == HaulPhase.FetchHaulEmpty && !edge.Task.HasReturnPark, 1000), 0, SimTestKit.Dump(sim));
+            SimTestKit.Run(sim, 100);
+            Assert.AreEqual("st_cut.out", full.SpotId, "세울 칸이 없으면 빈 대차를 끈 채 기다리고 찬 대차는 그대로");
+            sim.State.Carts.Remove(dummies[dummies.Count / 2]);
+            sim.State.Carts.Remove(dummies[dummies.Count / 3]);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_edge.in" && edge.Task == null, 6000), 0, SimTestKit.Dump(sim));
+        }
+
+        [Test]
+        public void Fetch_OnlyOneTileBesideOutput_TakesFullWithoutSwap_EmptyReturnedLater()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = true;
+            var edge = SimTestKit.PlaceWorker(sim, "st_edge");
+            var full = SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
+            var empty = sim.State.CartAt("st_edge.in");
+            // 완료 자리 주변(대각선 포함)과 먼 바닥을 모두 막고, 가장 가까운 한 칸만 남긴다
+            var outPos = sim.Spots.Get("st_cut.out").Pos;
+            GridPos? keep = null;
+            for (int y = 0; y < sim.Context.Map.Height; y++)
+                for (int x = 0; x < sim.Context.Map.Width; x++)
+                {
+                    var p = new GridPos(x, y);
+                    if (!Logistics.IsFreeFloor(sim.State, sim.Context, p)) continue;
+                    if (keep == null && Logistics.Adjacent(p, outPos)) { keep = p; continue; }
+                    SimTestKit.ParkDummy(sim, p);
+                }
+            Assert.IsNotNull(keep);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_edge.in", 3000), 0, "찬 대차를 세울 칸이 없으면 맞바꾸지 않고 찬 대차를 바로 가져온다\n" + SimTestKit.Dump(sim));
+            Assert.IsTrue(empty.Parked || empty.SpotId != null);
+        }
+
+        [Test]
+        public void Blocked_ClearsWhenInputRunsOut()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = false;
+            SimTestKit.PlaceWorker(sim, "st_cut");
+            SimTestKit.RemoveCart(sim, "st_cut.out");
+            var raw = SimTestKit.PutOnInput(sim, "st_cut", 1);
+            SimTestKit.Run(sim, 2);
+            Assert.AreEqual(StationBlock.NoOutputCart, sim.State.Stations[0].Blocked);
+            // 투입이 없어지면(디버그로 비움) 지나간 막힘 표시가 남지 않는다
+            sim.State.CartAt("st_cut.in").Items.Clear();
+            sim.State.Items.Remove(raw[0]);
+            SimTestKit.Run(sim, 2);
+            Assert.IsNull(sim.State.Stations[0].Blocked);
+        }
+
+        [Test]
+        public void SecondOutputSpot_KeepsProducing_WhileFirstIsFetched()
+        {
+            var f = _data.Factory("tier1");
+            f.Stations.First(st => st.Id == "st_cut").OutputCart2 = new GridPos(6, 2);
+            f.Carts = f.Carts.Concat(new[] { new GridPos(6, 2) }).ToArray();
+            var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = false;
+            SimTestKit.PlaceWorker(sim, "st_cut");
+            var full = SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
+            var raw = SimTestKit.PutOnInput(sim, "st_cut", 2);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => raw.All(it => it.StepIndex >= 1), 2000), 0, "첫 완료 대차가 가득 차도 두 번째 완료 대차에 계속 쌓는다\n" + SimTestKit.Dump(sim));
+            Assert.AreEqual(2, sim.State.CartAt("st_cut.out2").Items.Count);
+            Assert.AreEqual("st_cut.out", full.SpotId);
+        }
+
+        static int Cheb(GridPos a, GridPos b) => System.Math.Max(System.Math.Abs(a.X - b.X), System.Math.Abs(a.Y - b.Y));
     }
 }

@@ -57,6 +57,9 @@ namespace SofaSoGood.Core.Model
         /// <summary>스테이션별 완료 대차 자리 (없으면 null).</summary>
         public readonly Spot[] StationOut;
 
+        /// <summary>스테이션별 두 번째 완료 대차 자리 (없으면 null, M1.8R).</summary>
+        public readonly Spot[] StationOut2;
+
         /// <summary>스테이션별 내려놓는 자리.</summary>
         public readonly List<Spot>[] StationDrops;
 
@@ -78,6 +81,7 @@ namespace SofaSoGood.Core.Model
             int n = f.Stations.Length;
             StationIn = new Spot[n];
             StationOut = new Spot[n];
+            StationOut2 = new Spot[n];
             StationDrops = new List<Spot>[n];
             InputFrom = new int[n];
             for (int i = 0; i < n; i++)
@@ -87,6 +91,7 @@ namespace SofaSoGood.Core.Model
                 InputFrom[i] = -1;
                 if (st.InputCart.HasValue) StationIn[i] = Add(st.Id + ".in", SpotKind.StationIn, st.InputCart.Value, i, 0);
                 if (st.OutputCart.HasValue) StationOut[i] = Add(st.Id + ".out", SpotKind.StationOut, st.OutputCart.Value, i, 0);
+                if (st.OutputCart2.HasValue) StationOut2[i] = Add(st.Id + ".out2", SpotKind.StationOut, st.OutputCart2.Value, i, 1);
                 if (st.DropSpots != null)
                     for (int k = 0; k < st.DropSpots.Length; k++)
                         StationDrops[i].Add(Add($"{st.Id}.drop.{k}", SpotKind.Drop, st.DropSpots[k], i, k));

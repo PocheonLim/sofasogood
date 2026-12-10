@@ -65,13 +65,47 @@ namespace SofaSoGood.Core.Systems
         public static string OutputBlock(GameState s, SpotTable spots, int index, Item next)
         {
             if (spots.StationDrops[index].Count > 0) return null;
-            var outSpot = spots.StationOut[index];
-            if (outSpot == null) return null;
-            var c = s.CartAt(outSpot.Id);
-            if (c == null) return StationBlock.NoOutputCart;
-            if (c.Items.Count > 0 && next != null && c.ProductId != next.ProductId) return StationBlock.OutputClosed;
-            if (c.Closed) return StationBlock.OutputFull;
-            return null;
+            if (spots.StationOut[index] == null) return null;
+            if (OutputCart(s, spots, index, next) != null) return null;
+            // 받을 대차가 없다: 사유는 품목이 다름 → 가득 참 → 대차 없음 순
+            bool mismatch = false, full = false;
+            for (int k = 0; k < 2; k++)
+            {
+                var sp = k == 0 ? spots.StationOut[index] : spots.StationOut2[index];
+                var c = sp == null ? null : s.CartAt(sp.Id);
+                if (c == null) continue;
+                if (c.Items.Count > 0 && next != null && c.ProductId != next.ProductId) mismatch = true;
+                else if (c.Closed) full = true;
+            }
+            return mismatch ? StationBlock.OutputClosed : full ? StationBlock.OutputFull : StationBlock.NoOutputCart;
+        }
+
+        /// <summary>
+        /// 다음 아이템(next)을 실을 완료 대차: 같은 품목으로 채우던(닫히지 않은) 대차 → 빈 대차 (완료 자리 2칸이면 둘 중). 없으면 null.
+        /// </summary>
+        public static Cart OutputCart(GameState s, SpotTable spots, int index, Item next)
+        {
+            Cart empty = null;
+            for (int k = 0; k < 2; k++)
+            {
+                var sp = k == 0 ? spots.StationOut[index] : spots.StationOut2[index];
+                var c = sp == null ? null : s.CartAt(sp.Id);
+                if (c == null || c.Closed) continue;
+                if (c.Items.Count == 0) { if (empty == null) empty = c; continue; }
+                if (next == null || c.ProductId == next.ProductId) return c;
+            }
+            return empty;
+        }
+
+        /// <summary>다음 아이템과 품목이 달라 받을 수 없는 채우던 완료 대차를 닫는다 (닫힌 대차는 바로 당겨 갈 수 있다).</summary>
+        public static void CloseMismatchedOutputs(GameState s, SpotTable spots, int index, Item next)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                var sp = k == 0 ? spots.StationOut[index] : spots.StationOut2[index];
+                var c = sp == null ? null : s.CartAt(sp.Id);
+                if (c != null && c.Items.Count > 0 && next != null && c.ProductId != next.ProductId) c.Closed = true;
+            }
         }
 
         /// <summary>대차에 싣는다 (CanLoad 확인 뒤). 한도에 닿으면 닫는다.</summary>

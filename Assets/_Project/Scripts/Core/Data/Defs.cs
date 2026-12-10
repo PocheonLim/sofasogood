@@ -121,6 +121,8 @@ namespace SofaSoGood.Core.Data
         /// <summary>완료 대차 자리 (작업자 오른쪽, 엣지는 기계 끝). dropSpots를 쓰면 없음.</summary>
         [JsonConverter(typeof(NullableGridPosConverter))]
         public GridPos? OutputCart;
+        /// <summary>두 번째 완료 대차 자리 (선택, M1.8R): 한 대차를 당겨 가는 동안 다른 대차에 계속 쌓는다.</summary>
+        public GridPos? OutputCart2;
 
         /// <summary>완료품이 기계 끝 대차에 자동으로 쌓이는지 (표시용).</summary>
         public bool AutoOutput;

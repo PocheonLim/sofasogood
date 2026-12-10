@@ -27,12 +27,11 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void Swap_EmptyGoesBack_FullComesIn_InAttachAndHaulTime()
+        public void FetchSwap_EmptyIntoSourceOutput_FullComesIn_InAttachAndHaulTime()
         {
             var sim = NewSim();
             var w = SimTestKit.PlaceWorker(sim, "st_edge");
             var full = SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
-            full.FilledBy = w.Id;
             var empty = sim.State.CartAt("st_edge.in");
             double v = WorkerOps.WalkSpeed(w, _data.Workers);
             double handling = 0, walked = 0, hauled = 0;
@@ -48,9 +47,9 @@ namespace SofaSoGood.Tests
                 return full.SpotId == "st_edge.in";
             }, 2000);
             Assert.Greater(steps, 0);
-            Assert.AreEqual("st_cut.out", empty.SpotId, "빈 대차는 반납 자리(비게 된 가공 완료 자리)로");
-            Assert.AreEqual(4 * Attach, handling, 4 * Dt, "붙이기 4번: 찬 대차, 옆 칸에 세우기, 빈 대차, 다시 찬 대차 (도착마다 한 스텝 지연 포함)");
-            Assert.AreEqual(handling + walked / v + hauled / (v * Haul), steps * Dt, 3 * Dt, "시간 = 붙이기 + 걷기 ÷ 속도 + 끌기 ÷ (속도 × haul 배율)");
+            Assert.AreEqual("st_cut.out", empty.SpotId, "M1.8R 당겨 오기: 빈 투입 대차는 앞 공정 완료 자리로");
+            Assert.AreEqual(6 * Attach, handling, 6 * Dt, "붙이기 6번: 빈 대차, 옆 칸에 세우기, 찬 대차 빼기, 찬 대차 세우기, 빈 대차 다시, 찬 대차 다시 (도착마다 한 스텝 지연 포함)");
+            Assert.AreEqual(handling + walked / v + hauled / (v * Haul), steps * Dt, 6 * Dt, "시간 = 붙이기 + 걷기 ÷ 속도 + 끌기 ÷ (속도 × haul 배율)");
             Assert.Greater(hauled, 0);
             Assert.AreEqual(-1, full.ReservedBy);
             Assert.AreEqual(-1, empty.ReservedBy);
@@ -108,7 +107,7 @@ namespace SofaSoGood.Tests
             }
             SimTestKit.PutCart(sim, "st_cut.out", 12, "edge", closed: true);
             SimTestKit.Run(sim, 2);
-            int pulls = sim.State.Workers.Count(w => w.Task != null && w.Task.Kind == HaulKind.Pull && w.Task.TargetSpot == "st_edge.in");
+            int pulls = sim.State.Workers.Count(w => w.Task != null && w.Task.Kind == HaulKind.Fetch && w.Task.TargetSpot == "st_edge.in");
             Assert.AreEqual(1, pulls);
             var reserved = sim.State.Carts.Where(c => c.ReservedBy >= 0).Select(c => c.ReservedBy).ToList();
             Assert.AreEqual(reserved.Count, reserved.Distinct().Count() * 2, "교환: 찬 대차와 빈 대차를 한 일이 예약");

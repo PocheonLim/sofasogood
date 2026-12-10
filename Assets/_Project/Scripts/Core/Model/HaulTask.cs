@@ -20,6 +20,12 @@ namespace SofaSoGood.Core.Model
         Carry,
         /// <summary>조립 직후 두 사람이 함께 들고 포장대로 (M1.5R.5).</summary>
         PairCarry,
+        /// <summary>
+        /// 당겨 오기 (M1.8R, 공정 사이): 다음 공정 작업자가 자기 빈 투입 대차를 끌고 앞 공정 완료 자리로 가서 맞바꾼다.
+        /// 빈 대차를 완료 자리 옆 칸에 세움 → 찬 대차를 빼서 다른 옆 칸에 세움 → 빈 대차를 완료 자리에 넣음 → 찬 대차를 끌고 와 투입 자리에 놓음.
+        /// 투입 대차가 없으면 찬 대차만 끌고 온다.
+        /// </summary>
+        Fetch,
     }
 
     /// <summary>운반 일의 진행 단계.</summary>
@@ -65,6 +71,28 @@ namespace SofaSoGood.Core.Model
         PairFollow,
         /// <summary>포장대에 올려 포장하는 중. 포장이 끝나면(진행 1) 일을 마친다.</summary>
         Process,
+        /// <summary>당겨 오기: 자기 빈 투입 대차로 걸어간다.</summary>
+        FetchGoToEmpty,
+        /// <summary>당겨 오기: 빈 투입 대차에 붙는 중.</summary>
+        FetchAttachEmpty,
+        /// <summary>당겨 오기: 빈 대차를 앞 공정 완료 자리 옆 칸으로 끌고 간다 (칸이 없으면 끈 채 기다림).</summary>
+        FetchHaulEmpty,
+        /// <summary>당겨 오기: 빈 대차를 옆 칸에 세우는 중.</summary>
+        FetchParkEmpty,
+        /// <summary>당겨 오기: 찬 대차(완료 자리)로 걸어간다.</summary>
+        FetchGoToFull,
+        /// <summary>당겨 오기: 찬 대차에 붙어 완료 자리에서 빼는 중.</summary>
+        FetchAttachFull,
+        /// <summary>당겨 오기: 찬 대차를 다른 옆 칸으로 끌고 간다.</summary>
+        FetchHaulFull,
+        /// <summary>당겨 오기: 찬 대차를 옆 칸에 세우는 중.</summary>
+        FetchParkFull,
+        /// <summary>당겨 오기: 세워 둔 빈 대차로 걸어간다.</summary>
+        FetchGoToEmptyParked,
+        /// <summary>당겨 오기: 세워 둔 빈 대차에 붙는 중.</summary>
+        FetchAttachEmptyParked,
+        /// <summary>당겨 오기: 빈 대차를 완료 자리에 넣으러 간다.</summary>
+        FetchPlaceEmpty,
     }
 
     /// <summary>직원이 잡은 운반 일. 잡히지 않은 후보는 상태에 저장하지 않는다.</summary>
@@ -135,6 +163,7 @@ namespace SofaSoGood.Core.Model
         public bool IsCarry => Kind == HaulKind.Carry || Kind == HaulKind.PairCarry;
 
         /// <summary>아직 아무것도 옮기지 않아 놓아도 되는 단계인지 (담당 변경 시).</summary>
-        public bool CanAbandon => Phase == HaulPhase.GoToFirst || Phase == HaulPhase.AttachFirst || Phase == HaulPhase.GoToLoad || Phase == HaulPhase.Loading || Phase == HaulPhase.GoToPick;
+        public bool CanAbandon => Phase == HaulPhase.GoToFirst || Phase == HaulPhase.AttachFirst || Phase == HaulPhase.GoToLoad || Phase == HaulPhase.Loading || Phase == HaulPhase.GoToPick
+            || Phase == HaulPhase.FetchGoToEmpty || Phase == HaulPhase.FetchAttachEmpty;
     }
 }

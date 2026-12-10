@@ -26,14 +26,16 @@ namespace SofaSoGood.Core.Systems
                 // 완료 대차가 받을 수 없으면 새 아이템을 꺼내지 않는다 (작업자가 대차를 배달하러 갈 수 있게).
                 // 다른 품목이 기다리면 작업자가 없어도 완료 대차를 닫는다: 닫힌 대차는 바로 배달할 수 있다 (닫지 않으면 아무도 안 와서 교착)
                 int peek = WorkerSystem.NextInputItem(s, ctx.Spots, index);
-                if (peek < 0) return;
+                // 꺼낼 것이 없거나 막힘이 풀렸으면 이전 막힘 표시를 지운다 (M1.8R: 지나간 막힘이 남아 반납 우선순위·통계를 흐리던 문제)
+                if (peek < 0) { st.Blocked = null; return; }
                 string why = ProductionOps.OutputBlock(s, ctx.Spots, index, s.Item(peek));
                 if (why != null)
                 {
-                    if (why == StationBlock.OutputClosed) s.CartAt(ctx.Spots.StationOut[index].Id).Closed = true;
+                    if (why == StationBlock.OutputClosed) ProductionOps.CloseMismatchedOutputs(s, ctx.Spots, index, s.Item(peek));
                     st.Blocked = why;
                     return;
                 }
+                st.Blocked = null;
                 if (CountWorking(s, st.Id) == 0) return;
                 int id = TakeInput(s, ctx, index);
                 if (id < 0) return;
@@ -105,21 +107,14 @@ namespace SofaSoGood.Core.Systems
                 }
                 return StationBlock.DropFull;
             }
-            var outSpot = spots.StationOut[index];
-            var cart = outSpot == null ? null : s.CartAt(outSpot.Id);
-            if (cart == null) return StationBlock.NoOutputCart;
+            if (spots.StationOut[index] == null) return null;
+            var cart = ProductionOps.OutputCart(s, spots, index, item);
+            if (cart == null) return ProductionOps.OutputBlock(s, spots, index, item) ?? StationBlock.NoOutputCart;
             string why = ProductionOps.CanLoad(s, ctx.Data, cart, item);
             if (why != null) return why;
             ProductionOps.LoadOnto(s, ctx.Data, cart, item);
-            cart.FilledBy = FirstWorking(s, s.Stations[index].Id);
+            // M1.8R: 공정 사이는 다음 공정이 당겨 오므로 완료 대차에는 채운 사람을 적지 않는다 (채운 사람 배달은 자재 대차만)
             return null;
-        }
-
-        /// <summary>그 스테이션에서 작업 중인 첫 직원 ID (완료 대차를 채운 사람). 없으면 -1.</summary>
-        static int FirstWorking(GameState s, string stationId)
-        {
-            for (int i = 0; i < s.Workers.Count; i++) if (s.Workers[i].IsWorkingAt(stationId)) return s.Workers[i].Id;
-            return -1;
         }
 
         static int CountWorking(GameState s, string stationId)

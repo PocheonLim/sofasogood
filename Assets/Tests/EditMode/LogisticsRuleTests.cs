@@ -19,22 +19,23 @@ namespace SofaSoGood.Tests
         double Dt => _data.Config.SimStep;
 
         [Test]
-        public void FillerDeliversOwnCart_NotHandedToIdleWorker()
+        public void NextStationPullsFromPrevious_CutterKeepsCutting()
         {
             var sim = SimTestKit.NewSim(_data);
             var cutter = SimTestKit.PlaceWorker(sim, "st_cut");
-            var edger = SimTestKit.PlaceWorker(sim, "st_edge"); // 놀고 있다
+            var edger = SimTestKit.PlaceWorker(sim, "st_edge");
             SimTestKit.PutOnInput(sim, "st_cut", 2);
             var cart = sim.State.CartAt("st_cut.out");
             int deliverer = -1;
             Assert.Greater(SimTestKit.RunUntil(sim, () =>
             {
                 foreach (var w in sim.State.Workers)
-                    if (w.Task != null && w.Task.Kind == HaulKind.Pull && w.Task.CartId == cart.Id) deliverer = w.Id;
+                    if (w.Task != null && (w.Task.Kind == HaulKind.Pull || w.Task.Kind == HaulKind.Fetch) && w.Task.CartId == cart.Id) deliverer = w.Id;
                 return cart.SpotId == "st_edge.in";
             }, 3000), 0, SimTestKit.Dump(sim));
-            Assert.AreEqual(cutter.Id, deliverer, "가공 완료 대차는 채운 가공 직원이 배달한다");
-            Assert.AreNotEqual(edger.Id, deliverer);
+            Assert.AreEqual(edger.Id, deliverer, "M1.8R: 공정 사이는 다음 공정(엣지) 직원이 당겨 온다");
+            Assert.AreNotEqual(cutter.Id, deliverer);
+            Assert.IsNotNull(sim.State.CartAt("st_cut.out"), "맞바꾸기: 가공 완료 자리에 빈 대차가 들어갔다");
         }
 
         [Test]
@@ -65,7 +66,7 @@ namespace SofaSoGood.Tests
         {
             var sim = SimTestKit.NewSim(_data);
             var a = SimTestKit.PlaceWorker(sim, "st_cut");
-            var cart = SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
+            var cart = SimTestKit.PutCart(sim, "material.cart", 4, "cut", closed: true);
             cart.FilledBy = a.Id;
             sim.Enqueue(new AssignWorkerCommand(a.Id, "st_pack"));
             SimTestKit.Run(sim, 1);
@@ -85,6 +86,11 @@ namespace SofaSoGood.Tests
                 case HaulPhase.AttachEmpty: return spots.Get(t.TargetSpot).Pos;
                 case HaulPhase.Loading: return spots.MaterialCart.Pos;
                 case HaulPhase.Unstack: return spots.Get(t.StackSpot).Pos;
+                case HaulPhase.FetchAttachEmpty: return spots.Get(t.TargetSpot).Pos;
+                case HaulPhase.FetchParkEmpty:
+                case HaulPhase.FetchAttachEmptyParked: return t.ReturnPark;
+                case HaulPhase.FetchAttachFull: return spots.Get(t.SourceSpot).Pos;
+                case HaulPhase.FetchParkFull: return t.ParkPos;
                 default: return null;
             }
         }

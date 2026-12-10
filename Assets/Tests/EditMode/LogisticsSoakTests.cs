@@ -17,7 +17,7 @@ namespace SofaSoGood.Tests
         static readonly string[] Products = { "nightstand", "bookshelf", "bed_headboard" };
         const int OrderQty = 5;
 
-        DataSet _data;
+        internal DataSet _data;
 
         [SetUp]
         public void SetUp() => _data = TestData.Load();
@@ -160,7 +160,7 @@ namespace SofaSoGood.Tests
                 {
                     var r = Saturated(seed, crew);
                     bool ship = crew == 5;
-                    TestContext.WriteLine($"[sat] {r.Workers}명 seed {seed}: 월 {r.PerMonth:F1}개 (협탁 {r.ByProduct["nightstand"] / 2.0:F1}, 책장 {r.ByProduct["bookshelf"] / 2.0:F1}, 침대 {r.ByProduct["bed_headboard"] / 2.0:F1}), 작업량 {r.WorkSecondsPerMonth:F0}초/월, 운반 {r.HaulRatio:P1}, 생산 직원 운반 {r.ProdHaul:P1}, 직원별 {r.PerWorker}");
+                    TestContext.WriteLine($"[sat] {r.Workers}명 seed {seed}: 월 {r.PerMonth:F1}개 (협탁 {r.ByProduct["nightstand"] / 2.0:F1}, 책장 {r.ByProduct["bookshelf"] / 2.0:F1}, 침대 {r.ByProduct["bed_headboard"] / 2.0:F1}), 작업량 {r.WorkSecondsPerMonth:F0}초/월, 운반 {r.HaulRatio:P1}, 생산 직원 운반 {r.ProdHaul:P1}, 완료 대차 없음(조립은 내려놓을 칸 없음) {r.NoOutput}, 직원별 {r.PerWorker}");
                 }
             Assert.Pass();
         }
@@ -170,6 +170,7 @@ namespace SofaSoGood.Tests
             public int Workers;
             public double PerMonth;
             public double WorkSecondsPerMonth;
+            public string NoOutput;
             public double ProdHaul;
             public double HaulRatio;
             public string PerWorker;
@@ -195,6 +196,8 @@ namespace SofaSoGood.Tests
             var rng = new Rng(Rng.CreateState(seed * 7919 + 1));
             int order = 0;
             var r = new SatResult { Workers = s.Workers.Count };
+            var noOut = new int[s.Stations.Count];
+            int satSteps = 0;
             double haul0 = 0, total0 = 0;
             var haulW0 = new double[s.Workers.Count];
             var totalW0 = new double[s.Workers.Count];
@@ -215,7 +218,18 @@ namespace SofaSoGood.Tests
                     sim.ApplyCommands();
                     order++;
                 }
-                for (int k = 0; k < stepsPerDay; k++) { sim.Step(cfg.SimStep); if (day >= monthDays) SatStepHook?.Invoke(sim); }
+                for (int k = 0; k < stepsPerDay; k++)
+                {
+                    sim.Step(cfg.SimStep);
+                    if (day < monthDays) continue;
+                    SatStepHook?.Invoke(sim);
+                    satSteps++;
+                    for (int q = 0; q < s.Stations.Count; q++)
+                    {
+                        string b = s.Stations[q].Blocked;
+                        if (b == StationBlock.NoOutputCart || b == StationBlock.DropFull) noOut[q]++;
+                    }
+                }
                 var shipped = new List<Item>();
                 foreach (var f in s.FloorStacks) foreach (int id in f.Items) shipped.Add(s.Item(id));
                 foreach (var sp in sim.Spots.Outbound)
@@ -232,6 +246,7 @@ namespace SofaSoGood.Tests
                     }
             }
             r.PerMonth = r.ByProduct.Values.Sum() / 2.0;
+            r.NoOutput = string.Join(", ", s.Stations.Select((st, q) => $"{st.Id} {(double)noOut[q] / satSteps:P0}"));
             r.WorkSecondsPerMonth /= 2.0;
             r.HaulRatio = (s.Workers.Sum(w => w.HaulSeconds) - haul0) / (s.Workers.Sum(w => w.TotalSeconds) - total0);
             double ph = 0, pt = 0;

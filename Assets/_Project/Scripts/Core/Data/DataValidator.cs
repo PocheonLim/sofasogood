@@ -218,6 +218,11 @@ namespace SofaSoGood.Core.Data
                             e.Add(new DataError(DataErrorCodes.BadRange, F, sw + ".outputCart/dropSpots", "exactly one"));
                         if (hasInCart) Place(sw + ".inputCart", st.InputCart.Value, true);
                         if (hasOutCart) Place(sw + ".outputCart", st.OutputCart.Value, true);
+                        if (st.OutputCart2.HasValue)
+                        {
+                            if (!hasOutCart) e.Add(new DataError(DataErrorCodes.BadRange, F, sw + ".outputCart2", "needs outputCart"));
+                            Place(sw + ".outputCart2", st.OutputCart2.Value, true);
+                        }
                         if (hasDrop)
                             for (int k = 0; k < st.DropSpots.Length; k++) Place($"{sw}.dropSpots[{k}]", st.DropSpots[k], false);
                         if (hasFrom)
