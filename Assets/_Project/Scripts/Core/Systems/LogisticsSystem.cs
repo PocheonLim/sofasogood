@@ -13,6 +13,8 @@ namespace SofaSoGood.Core.Systems
         {
             Logistics.CloseMaterialCartIfDone(s, ctx);
             s.SinceProgress += ctx.Dt;
+            for (int i = 0; i < s.Stations.Count; i++)
+                if (s.Stations[i].Broken) { s.SinceProgress = 0; break; } // 고장으로 멈춘 것은 교착이 아니다 (M1.8)
             if (s.StallWarned || s.SinceProgress < ctx.Data.Balance.Logistics.StallWarnSeconds) return;
             if (!Logistics.HasUnfinished(s, ctx)) return;
             s.StallWarned = true;

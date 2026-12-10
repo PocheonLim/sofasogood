@@ -125,6 +125,7 @@ namespace SofaSoGood.Unity.Bootstrap
             StationBarsView.Create(transform, Simulation, FactoryView);
             Workers = WorkerView.Create(transform, Simulation, Labels, () => InterpolationAlpha, () => _events);
             TruckView.Create(transform, Simulation, Labels);
+            BreakdownView.Create(transform, Simulation, FactoryView, UI, CameraController.Camera);
             if (Scenario != null) CameraController.SetZoom(Scenario.ZoomIndex);
             CameraController.PointerBlocked = UI.IsPointerOverUI;
             Hud = new HudController(UI, Simulation, CameraController);
@@ -205,6 +206,15 @@ namespace SofaSoGood.Unity.Bootstrap
                 case MonthSettled ms:
                     Settlement.Show(ms.Report);
                     break;
+                case StationBroken sb:
+                    Hud.ShowText(Loc.Get("notice.station_broken", StationName(sb.StationId)));
+                    break;
+                case RepairCalled rc:
+                    Hud.ShowText(Loc.Get("notice.repair_called", MoneyFormat.Format(rc.Cost, Simulation.Data.Config.CurrencySymbolKey)));
+                    break;
+                case StationRepaired sr:
+                    Hud.ShowText(Loc.Get("notice.station_repaired", StationName(sr.StationId)));
+                    break;
                 case GameOverWarning gw:
                     Hud.ShowText(Loc.Get("notice.bankruptcy_warning", gw.Months));
                     break;
@@ -215,6 +225,13 @@ namespace SofaSoGood.Unity.Bootstrap
         {
             foreach (var c in Simulation.Data.Clients) if (c.Id == id) return Loc.Get(c.NameKey);
             return id;
+        }
+
+        string StationName(string id)
+        {
+            var st = Simulation.State.Station(id);
+            var p = st != null ? Simulation.Data.Process(st.Process) : null;
+            return p != null ? Loc.Get(p.NameKey) : id;
         }
 
         string ProductName(string id)

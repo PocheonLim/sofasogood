@@ -55,6 +55,7 @@ namespace SofaSoGood.Core.Sim
             _systems.Add(new OfferSystem());
             _systems.Add(new TruckSystem());
             _systems.Add(new MoneySystem());
+            _systems.Add(new BreakdownSystem());
             _systems.Add(new LogisticsSystem());
             _systems.Add(new WorkerSystem());
             _systems.Add(new ProductionSystem());

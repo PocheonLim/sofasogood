@@ -115,7 +115,7 @@ namespace SofaSoGood.Core.Systems
 
             // 작업
             bool processing = st.Current >= 0 && st.Progress < 1;
-            if (WorkCount(s, ctx.Spots, i) > 0 && (processing || !helping || InputCount(s, ctx.Spots, i) > 0) && FreeSpot(s, def, w, out var spot))
+            if (!MachineDown(s, ctx, i) && WorkCount(s, ctx.Spots, i) > 0 && (processing || !helping || InputCount(s, ctx.Spots, i) > 0) && FreeSpot(s, def, w, out var spot))
             {
                 GoTo(s, ctx, w, def.Id, spot, helping);
                 if (helping) BeginHelp(w, i, InputCartId(s, ctx, i), -1);
@@ -202,7 +202,7 @@ namespace SofaSoGood.Core.Systems
                 var c = inSpot == null ? null : s.CartAt(inSpot.Id);
                 cartLeft = c != null && c.Id == w.HelpCartId && !c.IsEmpty;
             }
-            if (!cartLeft || WorkCount(s, ctx.Spots, i) == 0) return false;
+            if (!cartLeft || MachineDown(s, ctx, i) || WorkCount(s, ctx.Spots, i) == 0) return false;
             if (!FreeSpot(s, def, w, out var spot)) return false;
             GoTo(s, ctx, w, def.Id, spot, true);
             return true;

@@ -211,6 +211,16 @@ namespace SofaSoGood.Unity.Bootstrap
             s.FloorStacks.Add(f);
         }
 
+        /// <summary>breakdown / repair (M1.8): 협탁 자재를 넣고 가공 기계를 고장 낸다. callRepair면 바로 수리 기사를 부른다.</summary>
+        public static void Breakdown(Simulation sim, bool callRepair)
+        {
+            sim.State.FirstOfferDone = true;
+            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, 20));
+            sim.Enqueue(new DebugBreakStationCommand("st_cut"));
+            if (callRepair) sim.Enqueue(new CallRepairCommand("st_cut"));
+            sim.ApplyCommands();
+        }
+
         /// <summary>ui_orders: 제안 3개(수락 가능), 진행 주문 2개(하나는 늦음).</summary>
         public static void UiOrders(Simulation sim)
         {

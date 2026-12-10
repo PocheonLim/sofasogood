@@ -17,7 +17,11 @@ namespace SofaSoGood.Tests.EditMode
         DataSet _data;
 
         [SetUp]
-        public void SetUp() => _data = TestData.Load();
+        public void SetUp()
+        {
+            _data = TestData.Load();
+            _data.Events.Breakdown.DailyChancePerMachine = TestData.LoadReal().Events.Breakdown.DailyChancePerMachine; // 경제는 고장 포함 (봇이 바로 수리를 부른다)
+        }
 
         /// <summary>품목 평균 단가 = 단가 범위 중간 × 그 품목을 주는 거래처 배율 평균.</summary>
         double AvgFee(string product)
@@ -85,6 +89,7 @@ namespace SofaSoGood.Tests.EditMode
             for (int k = 0; k < steps; k++)
             {
                 sim.Step(cfg.SimStep);
+                foreach (var st in s.Stations) if (st.Broken && !st.RepairCalled) sim.Enqueue(new CallRepairCommand(st.Id)); // 고장 나면 바로 수리 (M1.8)
                 if (firstPaidDay < 0 && s.Orders.Any(x => x.State == OrderState.Done)) firstPaidDay = s.TotalDays;
                 foreach (var o in s.Offers.ToList())
                 {

@@ -189,6 +189,39 @@ namespace SofaSoGood.Core.Sim
         public OrderCompleted(int orderId, long paid, int lateDays) { OrderId = orderId; Paid = paid; LateDays = lateDays; }
     }
 
+    /// <summary>기계 고장 (M1.8).</summary>
+    public sealed class StationBroken : SimEvent
+    {
+        /// <summary>스테이션 ID.</summary>
+        public readonly string StationId;
+
+        /// <summary>스테이션 ID로 만든다.</summary>
+        public StationBroken(string stationId) { StationId = stationId; }
+    }
+
+    /// <summary>수리 기사를 부름 (M1.8). 비용은 이미 빠졌다.</summary>
+    public sealed class RepairCalled : SimEvent
+    {
+        /// <summary>스테이션 ID.</summary>
+        public readonly string StationId;
+
+        /// <summary>낸 비용.</summary>
+        public readonly int Cost;
+
+        /// <summary>스테이션 ID와 비용으로 만든다.</summary>
+        public RepairCalled(string stationId, int cost) { StationId = stationId; Cost = cost; }
+    }
+
+    /// <summary>수리 끝 (M1.8).</summary>
+    public sealed class StationRepaired : SimEvent
+    {
+        /// <summary>스테이션 ID.</summary>
+        public readonly string StationId;
+
+        /// <summary>스테이션 ID로 만든다.</summary>
+        public StationRepaired(string stationId) { StationId = stationId; }
+    }
+
     /// <summary>주문 수량이 모두 출고 영역에 모여 납품 준비 완료가 됨. 픽업일 전이면 다음 날 시작에 픽업 트럭이 온다 (M1.7R).</summary>
     public sealed class OrderReady : SimEvent
     {

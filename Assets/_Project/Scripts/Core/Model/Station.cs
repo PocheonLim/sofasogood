@@ -21,6 +21,15 @@ namespace SofaSoGood.Core.Model
         /// <summary>기계 고장 (M1.8).</summary>
         public bool Broken;
 
+        /// <summary>수리 기사를 불렀는지 (M1.8). 고치면 false.</summary>
+        public bool RepairCalled;
+
+        /// <summary>수리 기사가 도착하는 날 (누적 일수). 부르지 않았으면 -1.</summary>
+        public double TechArriveDay = -1;
+
+        /// <summary>수리가 끝나는 날 (누적 일수). 기사가 오기 전이면 -1.</summary>
+        public double RepairDoneDay = -1;
+
         /// <summary>막힘 사유 (StationBlock 상수). 막히지 않았으면 null.</summary>
         public string Blocked;
 

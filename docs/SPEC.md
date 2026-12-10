@@ -206,8 +206,8 @@ docs/
 - M1.5R.8의 "+60"은 이 계산으로 대체했다.
 
 **고장·트럭** (한 달 = 28일은 그대로이므로 일 단위 확률은 월 빈도로 본다)
-- `dailyChancePerMachine` 0.01: 기계 2대(가공·엣지) × 28일 × 0.01 ≈ 월 0.56회.
-- 수리는 `techArrivalDays` 0.5 + `repairDays` 1.0 = 1.5일(15초)로, 약 1~2개 분량이 밀린다. `repairCost` 300 ≈ 월 매출의 9%.
+- `dailyChancePerMachine` 0.006 (M1.8에서 0.01 → 0.006): 기계 2대(가공·엣지) × 28일 × 0.006 ≈ 월 0.34회.
+- 수리는 `techArrivalDays` 0.5 + `repairDays` 1.0 = 1.5일(15초)로, 약 1~2개 분량이 밀린다. `repairCost` 200 (M1.8에서 300 → 200) ≈ 월 매출의 6%. 0.01·300이면 골라 받기 판정이 2명 0.79·3명 0.79로 떨어졌다.
 - 트럭 `pickupWaitDays` 1.0(10초)은 12개 상차 7.2초를 담을 수 있어 그대로 두었다. `materialTruckDelayDays` 1과 `retryTruckEveryDays` 1도 그대로다.
 
 모든 작업 시간(`baseTime`)은 **1배속 기준 초**다. 날짜는 `Calendar { year, month, week, day }`와 누적 일수 `totalDays`(실수)로 관리한다. HUD 표기: `1년차 3월 2주`.
@@ -394,7 +394,7 @@ docs/
 
 ```json
 {
-  "breakdown": { "dailyChancePerMachine": 0.01, "repairCost": 300, "techArrivalDays": 0.5, "repairDays": 1.0 },
+  "breakdown": { "dailyChancePerMachine": 0.006, "repairCost": 200, "techArrivalDays": 0.5, "repairDays": 1.0 },
   "late": { "penaltyPerDay": 0.05, "maxPenalty": 0.5, "retryTruckEveryDays": 1 },
   "truck": { "pickupWaitDays": 1.0, "loadSecondsPerUnit": 0.6, "unloadSecondsPerUnit": 0.4, "loadCarryMax": 4 }
 }
@@ -594,6 +594,10 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 
 - 매일 시작 시 `hasMachine` 스테이션마다 `dailyChancePerMachine` 확률로 고장.
 - 고장: 진행 멈춤, 연기 이펙트, 토스트. 플레이어가 `CallRepair` → 비용 지출 → `techArrivalDays` 뒤 수리 기사 도착(원으로 표시해도 됨) → `repairDays` 뒤 복구.
+- (M1.8 구현) `BreakdownSystem`(Money 다음): `StationState.Broken·RepairCalled·TechArriveDay·RepairDoneDay`. 고장 난 스테이션은 일감 0(`WorkCount`)이라 담당은 하던 아이템도 놓고 다른 일(규칙 b)을 한다. 처리 중 아이템은 그대로 멈췄다가 고치면 이어서 한다. 공급(당겨 오기·자재 싣기)은 계속된다. 고장 중에는 정체 경고를 세지 않는다.
+- 수리비는 부를 때 현금에서 빠지고 그 달 정산의 수리비(`MonthRepairs`)로 적힌다. 고장 안 난 곳·이미 부른 곳은 무시.
+- 화면: 기계 위 깜빡이는 회색 원(`fx_smoke`), 그 위 "고장!" + "수리 기사 부르기 ◎300" 버튼 → "기사 오는 중 · n일" → 기사(주황 원 `char_tech`)가 작업자 자리에 서고 "수리 중 n%". 토스트: 고장·호출·수리 완료.
+- 디버그·캡처용 `DebugBreakStationCommand`(개발 빌드만).
 
 ### 7.8 고용
 

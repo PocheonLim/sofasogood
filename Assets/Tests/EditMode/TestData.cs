@@ -24,11 +24,15 @@ namespace SofaSoGood.Tests
 
     public static class TestData
     {
-        /// <summary>실제 데이터를 로드하고 시작 인원만 테스트 시나리오용 4명(가공·엣지·조립·포장)으로 바꾼다 (M1.7R).</summary>
+        /// <summary>
+        /// 실제 데이터를 로드하고 테스트 시나리오용으로 바꾼다: 시작 인원 4명(가공·엣지·조립·포장, M1.7R),
+        /// 무작위 고장 끔 (M1.8: 물류·판단 테스트가 수리 호출 없이 멈추지 않게. 고장은 BreakdownTests, 경제 리포트는 켜고 수리를 부른다).
+        /// </summary>
         public static DataSet Load()
         {
             var d = LoadReal();
             SofaSoGood.Unity.Bootstrap.DebugScenarios.UseFourCrew(d);
+            d.Events.Breakdown.DailyChancePerMachine = 0;
             return d;
         }
 

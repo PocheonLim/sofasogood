@@ -93,6 +93,10 @@ namespace SofaSoGood.Core.Systems
             return n;
         }
 
+        /// <summary>기계가 고장 나 그 스테이션에서 지금 일할 수 없는지 (M1.8: 기계 공정만 고장이 효과가 있다).</summary>
+        public static bool MachineDown(GameState s, StepContext ctx, int index)
+            => s.Stations[index].Broken && ctx.Data.Process(s.Stations[index].Process).HasMachine;
+
         /// <summary>
         /// 스테이션의 일감 수: 투입 아이템 + 처리 중. 완료품을 놓을 곳이 없어 막혀 있으면 0 (지금 할 수 있는 일이 없다).
         /// </summary>
@@ -200,11 +204,11 @@ namespace SofaSoGood.Core.Systems
             var f = ctx.Factory;
             var cfg = ctx.Data.Workers;
             int own = WorkerOps.StationIndex(f, w.Assignment);
-            int ownWork = own >= 0 ? WorkCount(s, ctx.Spots, own) : 0;
+            int ownWork = own >= 0 && !MachineDown(s, ctx, own) ? WorkCount(s, ctx.Spots, own) : 0;
 
             // 하던 아이템은 끝낸다: 자리에 남기로 한 뒤 처리 중인 아이템이 끝날 때까지 다시 판단하지 않는다
             int at = w.State == WorkerState.Working ? WorkerOps.StationIndex(f, w.TargetStation) : -1;
-            if (at >= 0 && w.CommitItem >= 0 && s.Stations[at].Current == w.CommitItem && s.Stations[at].Progress < 1) return;
+            if (at >= 0 && w.CommitItem >= 0 && s.Stations[at].Current == w.CommitItem && s.Stations[at].Progress < 1 && !MachineDown(s, ctx, at)) return;
             w.CommitItem = -1;
             DecidePriority(s, ctx, w);
             at = w.Task == null && w.State == WorkerState.Working ? WorkerOps.StationIndex(f, w.TargetStation) : -1;

@@ -111,6 +111,48 @@ namespace SofaSoGood.Core.Sim
         }
     }
 
+    /// <summary>수리 기사 호출 (M1.8, SPEC 7.7): 고장 난 스테이션이고 아직 안 불렀으면 repairCost를 내고 techArrivalDays 뒤 기사가 온다.</summary>
+    public sealed class CallRepairCommand : ICommand
+    {
+        /// <summary>스테이션 ID.</summary>
+        public readonly string StationId;
+
+        /// <summary>스테이션 ID로 만든다.</summary>
+        public CallRepairCommand(string stationId) { StationId = stationId; }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            var st = s.Station(StationId);
+            if (st == null || !st.Broken || st.RepairCalled) return;
+            var b = ctx.Data.Events.Breakdown;
+            st.RepairCalled = true;
+            st.TechArriveDay = s.TotalDays + b.TechArrivalDays;
+            st.RepairDoneDay = -1;
+            s.Cash -= b.RepairCost;
+            s.MonthRepairs += b.RepairCost;
+            ctx.Events.Emit(new RepairCalled(StationId, b.RepairCost));
+        }
+    }
+
+    /// <summary>디버그: 기계 스테이션을 바로 고장 낸다 (개발 빌드·캡처·테스트).</summary>
+    public sealed class DebugBreakStationCommand : ICommand
+    {
+        /// <summary>스테이션 ID.</summary>
+        public readonly string StationId;
+
+        /// <summary>스테이션 ID로 만든다.</summary>
+        public DebugBreakStationCommand(string stationId) { StationId = stationId; }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            if (!ctx.AllowDebug) return;
+            var st = s.Station(StationId);
+            if (st != null) Systems.BreakdownSystem.Break(s, ctx, st);
+        }
+    }
+
     /// <summary>하청 제안 수락 (M1.6): 주문을 만들고 자재 트럭(다음 날 시작)·픽업 트럭(픽업일 시작)을 예약한다. 진행 주문이 maxActiveOrders면 무시.</summary>
     public sealed class AcceptOfferCommand : ICommand
     {
