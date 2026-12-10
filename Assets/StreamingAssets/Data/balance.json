@@ -10,6 +10,7 @@
     "haulSpeedMultiplier": 0.7,
     "carrySpeedMultiplier": { "small": 0.9, "large": 0.6 },
     "pairCarrySpeedMultiplier": 0.6,
+    "soloLargeCarrySpeedMultiplier": 0.4,
     "pairWaitTimeout": 5.0,
     "stallWarnSeconds": 30.0,
     "prestageMaxItems": 1,

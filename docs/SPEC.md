@@ -396,6 +396,7 @@ docs/
     "haulSpeedMultiplier": 0.7,
     "carrySpeedMultiplier": { "small": 0.9, "large": 0.6 },
     "pairCarrySpeedMultiplier": 0.6,
+    "soloLargeCarrySpeedMultiplier": 0.4,
     "pairWaitTimeout": 5.0,
     "stallWarnSeconds": 30.0,
     "prestageMaxItems": 1
@@ -403,6 +404,7 @@ docs/
 }
 ```
 
+- `logistics.soloLargeCarrySpeedMultiplier` (M1.10R 후속): 큰 가구를 짝 없이 혼자 들고 걷는 속도 배율 (`pairWaitTimeout` 뒤 혼자 들 때). 2인 운반(`pairCarrySpeedMultiplier`)보다 확실히 느리게 둔다.
 - `logistics.pullMinItems` (M1.9R, ≥ 1): 담당 우선순위에서 다음 공정 작업자가 앞 완료 대차를 맞바꿔 가는 최소 개수. 이보다 적어도 앞 공정이 더 만들 것이 없으면(1개 이상) 가져간다. `pullMinLoad`·`prestageMaxItems`는 역할 고정에서 쓰지 않는다 (M1 비활성).
 
 - `packHaulAlert*`(물류 담당 권유 알림)는 M1.10R에서 물류 담당과 함께 없앴다.

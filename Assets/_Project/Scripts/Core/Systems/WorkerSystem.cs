@@ -1305,7 +1305,8 @@ namespace SofaSoGood.Core.Systems
                 else
                 {
                     string size = ctx.Data.Product(s.Item(t.ItemId).ProductId).Size;
-                    if (L.CarrySpeedMultiplier != null && L.CarrySpeedMultiplier.TryGetValue(size, out double m)) speed *= m;
+                    if (size == "large" && t.Kind == HaulKind.CarryOut) speed *= L.SoloLargeCarrySpeedMultiplier; // 큰 가구를 혼자 들기 (2인 운반보다 확실히 느림)
+                    else if (L.CarrySpeedMultiplier != null && L.CarrySpeedMultiplier.TryGetValue(size, out double m)) speed *= m;
                 }
             }
             double dist = speed * ctx.Dt;

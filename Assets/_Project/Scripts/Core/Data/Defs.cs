@@ -282,6 +282,9 @@ namespace SofaSoGood.Core.Data
         /// <summary>2인 운반 속도 배율 (느린 쪽 기준).</summary>
         public double PairCarrySpeedMultiplier;
 
+        /// <summary>큰 가구를 짝 없이 혼자 들고 걸을 때 걷기 속도 배율 (M1.10R 후속, 2인 운반보다 느림).</summary>
+        public double SoloLargeCarrySpeedMultiplier;
+
         /// <summary>2인 운반 짝을 기다리는 최대 시간(초).</summary>
         public double PairWaitTimeout;
 
