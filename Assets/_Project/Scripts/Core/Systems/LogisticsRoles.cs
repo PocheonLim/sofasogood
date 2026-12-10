@@ -1,0 +1,223 @@
+using SofaSoGood.Core.Data;
+using SofaSoGood.Core.Model;
+using SofaSoGood.Core.Sim;
+
+namespace SofaSoGood.Core.Systems
+{
+    /// <summary>
+    /// 역할 고정 운반 일 (M1.9R, SPEC 7.3, docs/specs/M1R-logistics.md 9장).
+    /// 가공: 빈 투입 대차를 끌고 가서 자재를 싣고 온다 (물류 담당이 있으면 물류 담당).
+    /// 엣지·조립: 빈 투입 대차를 앞 공정 완료 자리 옆 대기 칸에 세우고 기다렸다가 맞바꿔 가져온다.
+    /// 포장: 완료 대차가 차면 출고로 옮긴다 (물류 담당이 있으면 물류 담당).
+    /// </summary>
+    public static partial class Logistics
+    {
+        /// <summary>역할 고정 모드인지 (workers.json fixedRoles).</summary>
+        public static bool FixedRoles(StepContext ctx) => ctx.Data.Workers.FixedRoles;
+
+        /// <summary>
+        /// 스테이션 index의 투입 대차를 채우는 앞 공정 스테이션 (공정 순서상 바로 앞 공정이면서 완료 대차 자리가 있는 곳).
+        /// 첫 공정(자재를 받음)이거나 투입 대차가 없으면 -1.
+        /// </summary>
+        public static int Upstream(StepContext ctx, int index)
+        {
+            if (ctx.Spots.StationIn[index] == null) return -1;
+            var ps = ctx.Data.Processes;
+            string process = ctx.Factory.Stations[index].Process;
+            int r = -1;
+            for (int i = 0; i < ps.Count; i++) if (ps[i].Id == process) r = i;
+            if (r <= 0) return -1;
+            string prev = ps[r - 1].Id;
+            var st = ctx.Factory.Stations;
+            for (int i = 0; i < st.Length; i++)
+                if (st[i].Process == prev && ctx.Spots.StationOut[i] != null) return i;
+            return -1;
+        }
+
+        /// <summary>마지막 공정(완성품을 만드는 공정, 포장) 스테이션인지.</summary>
+        public static bool IsFinalStation(StepContext ctx, int index)
+        {
+            var ps = ctx.Data.Processes;
+            return ps.Count > 0 && ctx.Factory.Stations[index].Process == ps[ps.Count - 1].Id;
+        }
+
+        /// <summary>스테이션 완료 대차(첫 칸)에 쌓인 아이템 수.</summary>
+        public static int OutCount(GameState s, StepContext ctx, int index)
+        {
+            var o = ctx.Spots.StationOut[index];
+            var c = o == null ? null : s.CartAt(o.Id);
+            return c == null ? 0 : c.Items.Count;
+        }
+
+        /// <summary>파렛트에 process 공정으로 갈 자재가 남아 있는지.</summary>
+        static bool PalletItemsFor(GameState s, StepContext ctx, string process)
+        {
+            foreach (var p in s.Pallets)
+                if (p.Items.Count > 0 && ProductionOps.NextProcess(ctx.Data, s.Item(p.Items[0])) == process) return true;
+            return false;
+        }
+
+        /// <summary>투입 자리로 아이템을 실은 대차가 오고 있는지 (싣고 오는 중·끌고 오는 중).</summary>
+        static bool InboundLoaded(GameState s, StepContext ctx, int index)
+        {
+            var inSpot = ctx.Spots.StationIn[index];
+            if (inSpot == null) return false;
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var t = s.Workers[i].Task;
+                if (t == null) continue;
+                if (t.Kind == HaulKind.Restock && (t.ReturnSpot == inSpot.Id || t.TargetSpot == inSpot.Id || t.SourceSpot == inSpot.Id)) return true;
+                if (t.TargetSpot != inSpot.Id || t.Wait) continue;
+                var c = t.Attached >= 0 ? s.Cart(t.Attached) : t.CartId >= 0 ? s.Cart(t.CartId) : null;
+                if (c != null && !c.IsEmpty) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 스테이션이 아직 더 만들 것이 있는지: 처리 중·투입에 아이템이 있거나, 투입으로 실은 대차가 오는 중이거나,
+        /// 앞 공정 완료 대차에 쌓였거나 앞 공정이 더 만들 것이 있다 (첫 공정은 파렛트 자재).
+        /// </summary>
+        public static bool HasMore(GameState s, StepContext ctx, int index, int depth = 0)
+        {
+            var st = s.Stations[index];
+            if (st.Current >= 0 || WorkerSystem.InputCount(s, ctx.Spots, index) > 0 || InboundLoaded(s, ctx, index)) return true;
+            if (depth > s.Stations.Count) return false;
+            int up = Upstream(ctx, index);
+            if (up < 0) return ctx.Spots.StationIn[index] != null && PalletItemsFor(s, ctx, st.Process);
+            return OutCount(s, ctx, up) > 0 || HasMore(s, ctx, up, depth + 1);
+        }
+
+        /// <summary>앞 공정이 지금 무언가 하고 있는지 (처리 중·투입·완료 대차에 아이템, 실은 대차가 오는 중). 당겨 오기 대기를 시작하는 조건.</summary>
+        public static bool UpstreamActive(GameState s, StepContext ctx, int up)
+        {
+            var st = s.Stations[up];
+            return st.Current >= 0 || WorkerSystem.InputCount(s, ctx.Spots, up) > 0 || OutCount(s, ctx, up) > 0 || InboundLoaded(s, ctx, up);
+        }
+
+        /// <summary>
+        /// 대기 중인 당겨 오기가 맞바꿀 때가 됐는지: 완료 대차에 pullMinItems개 이상, 또는 1개 이상이고 대차가 닫혔거나 앞 공정이 더 만들 것이 없다.
+        /// </summary>
+        public static Cart FetchReady(GameState s, StepContext ctx, HaulTask t)
+        {
+            var c = s.CartAt(t.SourceSpot);
+            if (c == null || c.IsEmpty || c.ReservedBy >= 0) return null;
+            int up = ctx.Spots.Get(t.SourceSpot).StationIndex;
+            if (c.Items.Count >= ctx.Data.Balance.Logistics.PullMinItems || c.Closed) return c;
+            return up >= 0 && !HasMore(s, ctx, up) ? c : null;
+        }
+
+        /// <summary>
+        /// 가공(첫 공정)의 자재 싣기 (역할 고정): 투입 대차가 비어 있고 자재 적재 자리가 비었고 그 공정으로 갈 파렛트 자재가 있으면,
+        /// 빈 투입 대차를 자재 적재 자리로 끌고 가는 일. 없으면 null.
+        /// </summary>
+        public static HaulTask FindRestock(GameState s, StepContext ctx, int index)
+        {
+            var inSpot = ctx.Spots.StationIn[index];
+            var m = ctx.Spots.MaterialCart;
+            if (inSpot == null || m == null || Upstream(ctx, index) >= 0 || SpotTargeted(s, inSpot.Id)) return null;
+            var c = s.CartAt(inSpot.Id);
+            if (c == null || !c.IsEmpty || c.ReservedBy >= 0) return null;
+            if (!SpotFree(s, m.Id) || !PalletItemsFor(s, ctx, s.Stations[index].Process)) return null;
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var t = s.Workers[i].Task;
+                if (t != null && t.Kind == HaulKind.Restock) return null; // 자재 적재 자리는 한 대만
+            }
+            return new HaulTask { Kind = HaulKind.Restock, StationIndex = index, CartId = c.Id, SourceSpot = inSpot.Id, TargetSpot = m.Id };
+        }
+
+        /// <summary>
+        /// 엣지·조립의 당겨 오기 대기 (역할 고정): 자기 투입 대차가 비었고 앞 공정이 무언가 하고 있으면,
+        /// 빈 투입 대차를 앞 공정 완료 자리 옆 대기 칸에 세우고 기다리는 일. 없으면 null.
+        /// </summary>
+        public static HaulTask FindFetchWait(GameState s, StepContext ctx, int index)
+        {
+            var inSpot = ctx.Spots.StationIn[index];
+            int up = Upstream(ctx, index);
+            if (inSpot == null || up < 0 || SpotTargeted(s, inSpot.Id)) return null;
+            var src = ctx.Spots.StationOut[up];
+            var c = s.CartAt(inSpot.Id);
+            if (c != null && (!c.IsEmpty || c.ReservedBy >= 0)) return null;
+            if (!UpstreamActive(s, ctx, up)) return null;
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var t = s.Workers[i].Task;
+                if (t != null && t.Kind == HaulKind.Fetch && t.SourceSpot == src.Id) return null;
+            }
+            if (c == null)
+            {
+                // 투입 대차가 없다 (드묾): 찬 대차만 가져올 수 있을 때 가져온다
+                var full = s.CartAt(src.Id);
+                if (full == null || full.IsEmpty || full.ReservedBy >= 0) return null;
+                var probe = new HaulTask { SourceSpot = src.Id };
+                if (FetchReady(s, ctx, probe) == null) return null;
+                return new HaulTask { Kind = HaulKind.Fetch, StationIndex = index, CartId = full.Id, SourceSpot = src.Id, TargetSpot = inSpot.Id };
+            }
+            return new HaulTask { Kind = HaulKind.Fetch, Wait = true, StationIndex = index, SwapCartId = c.Id, SourceSpot = src.Id, TargetSpot = inSpot.Id };
+        }
+
+        /// <summary>
+        /// 출고 이동 (역할 고정): 완성품 완료 대차가 닫혔거나(가득·품목 바뀜) 더 쌓일 것이 없을 때만. 없으면 null.
+        /// sourceSpot이 주어지면 그 자리의 대차만 (포장 담당은 자기 완료 대차만).
+        /// </summary>
+        public static HaulTask FindOutboundFixed(GameState s, StepContext ctx, string sourceSpot)
+        {
+            var t = FindMoveToOutbound(s, ctx, out _);
+            if (t == null || (sourceSpot != null && t.SourceSpot != sourceSpot)) return null;
+            var c = s.Cart(t.CartId);
+            var sp = ctx.Spots.Get(t.SourceSpot);
+            if (!c.Closed && !IsResting(s, ctx, sp, c)) return null;
+            return t;
+        }
+
+        /// <summary>
+        /// 대차가 없는 자리(target)로 남는 빈 대차를 가져다 놓는 일 (역할 고정): 바닥에 세워 둔 빈 대차(당겨 오기 대체 동작 뒤 남은 것)
+        /// 또는 출고 칸의 빈 대차. 다른 공정의 투입·완료 대차는 가져가지 않는다. 가까운 것. 없으면 null.
+        /// </summary>
+        public static HaulTask FindSpareEmptyFor(GameState s, StepContext ctx, Worker w, Spot target)
+        {
+            if (target == null || !SpotFree(s, target.Id)) return null;
+            Cart best = null;
+            Spot bestSpot = null;
+            int bestD = int.MaxValue;
+            for (int i = 0; i < s.Carts.Count; i++)
+            {
+                var c = s.Carts[i];
+                if (!c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0) continue;
+                Spot sp = null;
+                GridPos pos;
+                if (c.Parked) pos = c.ParkPos;
+                else
+                {
+                    sp = ctx.Spots.Get(c.SpotId);
+                    if (sp == null || sp.Kind != SpotKind.Outbound) continue;
+                    pos = sp.Pos;
+                }
+                int d = Dist(w, pos);
+                if (d < bestD) { best = c; bestSpot = sp; bestD = d; }
+            }
+            if (best == null) return null;
+            return new HaulTask { Kind = HaulKind.ReturnEmpty, StationIndex = target.StationIndex, CartId = best.Id, SourceSpot = bestSpot?.Id, TargetSpot = target.Id };
+        }
+
+        /// <summary>
+        /// 조립 완료품을 내려놓을 빈 자리 (아이템 없음, 다른 들고 가는 일이 노리지 않음). 없으면 null.
+        /// </summary>
+        public static Spot FreeDropFor(GameState s, StepContext ctx, int index)
+        {
+            foreach (var sp in ctx.Spots.StationDrops[index])
+            {
+                if (s.Drop(sp.Id).ItemId >= 0) continue;
+                bool taken = false;
+                for (int i = 0; i < s.Workers.Count && !taken; i++)
+                {
+                    var t = s.Workers[i].Task;
+                    taken = t != null && t.Kind == HaulKind.CarryOut && t.TargetSpot == sp.Id;
+                }
+                if (!taken) return sp;
+            }
+            return null;
+        }
+    }
+}

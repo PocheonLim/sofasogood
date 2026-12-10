@@ -45,5 +45,8 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>2인 운반 짝을 기다리는 중 (pairWaitTimeout까지).</summary>
         public const string PairWait = "pair_wait";
+
+        /// <summary>완료품을 조립 담당이 들어 옮기기를 기다림 (역할 고정).</summary>
+        public const string AwaitCarry = "await_carry";
     }
 }

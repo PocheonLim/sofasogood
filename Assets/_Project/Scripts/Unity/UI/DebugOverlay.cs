@@ -88,6 +88,7 @@ namespace SofaSoGood.Unity.UI
                 case StationBlock.OutputClosed: return Loc.Get("ui.debug.block.output_closed");
                 case StationBlock.DropFull: return Loc.Get("ui.debug.block.drop_full");
                 case StationBlock.PairWait: return Loc.Get("ui.debug.block.pair_wait");
+                case StationBlock.AwaitCarry: return Loc.Get("ui.debug.block.await_carry");
                 default: return reason;
             }
         }

@@ -65,6 +65,28 @@ namespace SofaSoGood.Unity.Bootstrap
                 Setup = DebugScenarios.LogisticsFlow,
                 ShotSeconds = new[] { 0.5f, 1.2f, 6.8f, 7.4f, 8.0f, 8.6f, 110f }, // 4배속: 게임 2초(자재 싣기) · 4.8초(찬 자재 대차 옆에 세움) · 27~34초(엣지가 빈 대차를 끌고 가 가공 완료 자리에서 맞바꿈) · 440초
             });
+            // 역할 고정 장면 (M1.9R), 1배속
+            Add(new CaptureScenario
+            {
+                Id = "role_s1",
+                DebugOverlay = true,
+                Setup = DebugScenarios.RoleS1,
+                ShotSeconds = new[] { 4.2f, 20.8f, 24.5f }, // 가공 자재 싣기·엣지 대기 칸에서 기다림·조립 쉼 · 엣지가 찬 대차를 잡고 빈 대차를 밀어 넣음 · 엣지 작업 시작, 가공 계속
+            });
+            Add(new CaptureScenario
+            {
+                Id = "role_s2",
+                DebugOverlay = true,
+                Setup = DebugScenarios.RoleS2,
+                ShotSeconds = new[] { 3.5f, 6.8f, 13f }, // 조립이 빈 대차를 엣지 완료 자리 옆에 세움 · 맞바꿈 · 조립 시작, 엣지 계속
+            });
+            Add(new CaptureScenario
+            {
+                Id = "role_s3",
+                DebugOverlay = true,
+                Setup = DebugScenarios.RoleS3,
+                ShotSeconds = new[] { 5f, 10f, 15f }, // 조립 2명이 작업 · 둘이 함께 들고 이동 · 포장이 들어 옴
+            });
             Add(new CaptureScenario
             {
                 Id = "assembly_pair",

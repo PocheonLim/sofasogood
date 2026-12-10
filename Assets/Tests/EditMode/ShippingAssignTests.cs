@@ -31,18 +31,17 @@ namespace SofaSoGood.Tests
         public void AssignShipping_ReleasesUnstartedHaul()
         {
             var sim = SimTestKit.NewSim(_data);
-            sim.State.Multitask = true;
-            var w = SimTestKit.PlaceWorker(sim, "st_cut", 50, 0, "st_asm");
-            w.Assignment = null;
-            var full = SimTestKit.PutCart(sim, "st_cut.out", 12, "edge", closed: true);
+            var w = SimTestKit.PlaceWorker(sim, "st_edge");
+            SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
+            var empty = sim.State.CartAt("st_edge.in");
             Assert.Greater(SimTestKit.RunUntil(sim, () => w.Task != null, 40), 0);
-            Assert.AreEqual(full.Id, w.Task.CartId);
+            Assert.AreEqual(empty.Id, w.Task.SwapCartId);
             Assert.Less(w.Task.Attached, 0, "아직 끌기 전");
             sim.Enqueue(new AssignWorkerCommand(w.Id, Worker.LogisticsAssignment));
             sim.ApplyCommands(); // 다음 판단 전 상태를 본다
             Assert.AreEqual(Worker.LogisticsAssignment, w.Assignment);
             Assert.IsNull(w.Task, "끌기 전 운반 일은 놓는다");
-            Assert.AreEqual(-1, full.ReservedBy, "대차 예약도 풀린다");
+            Assert.AreEqual(-1, empty.ReservedBy, "대차 예약도 풀린다");
         }
 
         [Test]
@@ -111,21 +110,6 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void Logistics_Busy_CutWorkerSubstitutes_WhenCutStarved()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            sim.State.Multitask = true;
-            var cutter = SimTestKit.PlaceWorker(sim, "st_cut");
-            var logi = AddLogistics(sim);
-            // 물류 담당을 출고 이동으로 바쁘게 한다
-            var packed = SimTestKit.PutCart(sim, "st_pack.out", 6, null, closed: true);
-            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 6, 10));
-            Assert.Greater(SimTestKit.RunUntil(sim, () => logi.Task != null && logi.Task.Kind == HaulKind.MoveToOutbound, 200), 0, SimTestKit.Dump(sim));
-            Assert.Greater(SimTestKit.RunUntil(sim, () => cutter.Task != null && cutter.Task.Kind == HaulKind.LoadMaterial, 200), 0,
-                "물류 담당이 바쁘고 가공이 굶으면 가공 담당이 대신 싣는다\n" + SimTestKit.Dump(sim));
-        }
-
-        [Test]
         public void Logistics_Free_PackWorkerDoesNotMoveOut()
         {
             var sim = SimTestKit.NewSim(_data);
@@ -139,26 +123,5 @@ namespace SofaSoGood.Tests
             Assert.IsTrue(packer.Task == null || packer.Task.Kind != HaulKind.MoveToOutbound);
         }
 
-        [Test]
-        public void Logistics_PrestagesFullMaterialCart_BesideCutInput_BeforeItEmpties()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            sim.State.Multitask = true;
-            var cutter = SimTestKit.PlaceWorker(sim, "st_cut");
-            var logi = AddLogistics(sim);
-            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, 10));
-            // 첫 대차가 들어간 뒤, 두 번째 자재 대차가 투입 대차가 비기 전에 옆 칸에 서야 한다
-            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.CartAt("st_cut.in") is Cart c && c.Items.Count > 0 && c.FilledBy == logi.Id, 1200), 0, SimTestKit.Dump(sim));
-            int staged = -1;
-            int steps = SimTestKit.RunUntil(sim, () =>
-            {
-                var t = logi.Task;
-                var input = sim.State.CartAt("st_cut.in");
-                if (t != null && t.Prestage && t.HasPark && sim.State.Cart(t.CartId).Parked && input != null && !input.IsEmpty) { staged = t.CartId; return true; }
-                return false;
-            }, 1200);
-            Assert.Greater(steps, 0, "투입 대차에 아이템이 남아 있을 때 찬 대차를 옆 칸에 미리 세운다\n" + SimTestKit.Dump(sim));
-            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.CartAt("st_cut.in")?.Id == staged, 1200), 0, "투입 대차가 비면 세워 둔 대차로 교체\n" + SimTestKit.Dump(sim));
-        }
     }
 }

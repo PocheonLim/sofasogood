@@ -114,6 +114,45 @@ namespace SofaSoGood.Unity.Bootstrap
             AddSampleOrders(sim);
         }
 
+        /// <summary>역할 고정 S1 (role_s1): 시작 4명, 협탁 자재 8개만. 가공이 싣고 와서 가공 → 엣지가 가공 완료 자리 옆에서 기다렸다 맞바꿈 → 조립은 쉼.</summary>
+        public static void RoleS1(Simulation sim)
+        {
+            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, sim.State.TotalDays + 20, -1));
+        }
+
+        /// <summary>역할 고정 S2 (role_s2): 시작 4명, 엣지 완료 대차에 끝난 협탁 2개, 엣지 투입에 2개 남음. 조립이 2개를 가져가고 엣지는 계속 작업.</summary>
+        public static void RoleS2(Simulation sim)
+        {
+            var s = sim.State;
+            LoadItems(sim, s.CartAt("st_edge.out"), "nightstand", "assemble", 2);
+            LoadItems(sim, s.CartAt("st_edge.in"), "nightstand", "edge", 2);
+        }
+
+        /// <summary>역할 고정 S3 (role_s3): 시작 4명 + 조립 1명. 조립 투입에 침대 헤드 1개. 조립 2명이 함께 들어 내려놓는 자리로, 포장이 가져간다.</summary>
+        public static void RoleS3(Simulation sim)
+        {
+            var s = sim.State;
+            var rng = new Rng(s.Rng);
+            s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
+            s.Rng = rng.State;
+            LoadItems(sim, s.CartAt("st_asm.in"), "bed_headboard", "assemble", 1);
+        }
+
+        /// <summary>대차에 nextProcess 공정을 기다리는 아이템 n개를 싣는다 (시작 상태 꾸미기용).</summary>
+        static void LoadItems(Simulation sim, Cart cart, string product, string nextProcess, int n)
+        {
+            var s = sim.State;
+            var route = sim.Data.Product(product).Route;
+            int step = 0;
+            while (step < route.Length && route[step].Process != nextProcess) step++;
+            for (int i = 0; i < n; i++)
+            {
+                var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = product, StepIndex = step, PickupDay = s.TotalDays + 10 + i };
+                s.Items.Add(it);
+                ProductionOps.LoadOnto(s, sim.Data, cart, it);
+            }
+        }
+
         /// <summary>담당이 stationId인 첫 직원 ID. 없으면 -1.</summary>
         public static int FindWorkerAt(Simulation sim, string stationId)
         {

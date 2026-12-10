@@ -81,49 +81,6 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void WorkerFinishesItemInProgress_BeforeLeaving()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            var helper = AddIdle(sim, null, Spot(sim, "st_edge"));
-            Queue(sim, "st_edge", 4);
-            var edge = sim.State.Station("st_edge");
-            Assert.Greater(SimTestKit.RunUntil(sim, () => helper.IsWorkingAt("st_edge") && edge.Current >= 0, 200), 0, SimTestKit.Dump(sim));
-            int item = edge.Current;
-            // 더 급한 일(채운 사람 없는 찬 대차, 비어 있는 가공)이 생겨도 하던 아이템은 끝낸다
-            SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
-            sim.State.CartAt("st_edge.in").Items.Clear();
-            Assert.Greater(SimTestKit.RunUntil(sim, () =>
-            {
-                if (edge.Current == item && edge.Progress < 1) Assert.IsTrue(helper.IsWorkingAt("st_edge"), "하던 아이템을 두고 떠났다\n" + SimTestKit.Dump(sim));
-                return edge.Current != item;
-            }, 400), 0, SimTestKit.Dump(sim));
-            Assert.GreaterOrEqual(sim.State.Item(item).StepIndex, 2);
-        }
-
-        [Test]
-        public void HelpPriority_FollowsProcessOrder()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            var helper = AddIdle(sim, null, new GridPos(6, 4));
-            Queue(sim, "st_asm", 4);  // 일감은 조립이 더 많지만
-            Queue(sim, "st_edge", 3); // 공정 순서가 앞선 엣지를 먼저 돕는다
-            SimTestKit.Run(sim, 4);
-            Assert.AreEqual("st_edge", helper.TargetStation, SimTestKit.Dump(sim));
-            Assert.IsTrue(helper.Helping);
-        }
-
-        [Test]
-        public void HelpPriority_AssemblyBeforePack_EvenWithLessWork()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            var helper = AddIdle(sim, null, new GridPos(6, 4));
-            Queue(sim, "st_asm", 3);
-            Queue(sim, "st_pack", 3); // 내려놓는 자리 3칸 가득
-            SimTestKit.Run(sim, 4);
-            Assert.AreEqual("st_asm", helper.TargetStation, "공정 순서가 앞서면 먼저 (조립 → 포장)\n" + SimTestKit.Dump(sim));
-        }
-
-        [Test]
         public void FirstMonthCandidates_OneHasStaminaFloor()
         {
             int min = _data.Workers.FirstMonthStaminaMin;
@@ -196,17 +153,6 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void IdleWorker_HelpsStationOverHelpThreshold()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            var helper = AddIdle(sim, "st_pack", Spot(sim, "st_pack"));
-            Queue(sim, "st_asm", _data.Workers.HelpThreshold);
-            SimTestKit.Run(sim, 20); // 첫 아이템이 끝나기 전 (4초 = 80스텝)
-            Assert.AreEqual("st_asm", helper.TargetStation);
-            Assert.IsTrue(helper.Helping);
-        }
-
-        [Test]
         public void BelowHelpThreshold_NoHelp()
         {
             var sim = SimTestKit.NewSim(_data);
@@ -215,37 +161,6 @@ namespace SofaSoGood.Tests
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 5, 10)); // 조립으로 더 올 아이템이 있다 (없으면 꼬리라 돕는다)
             SimTestKit.Run(sim, 20);
             Assert.AreNotEqual("st_asm", helper.TargetStation);
-        }
-
-        [Test]
-        public void BelowHelpThreshold_HelpsTail_WhenNothingMoreComing()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            var helper = AddIdle(sim, "st_pack", Spot(sim, "st_pack"));
-            Queue(sim, "st_asm", _data.Workers.HelpThreshold - 1);
-            SimTestKit.Run(sim, 20);
-            Assert.AreEqual("st_asm", helper.TargetStation);
-            Assert.IsTrue(helper.Helping);
-        }
-
-        [Test]
-        public void Helper_LeavesBlockedStation()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            sim.State.Multitask = true;
-            var helper = AddIdle(sim, null, new GridPos(5, 4));
-            Queue(sim, "st_asm", 6);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => helper.TargetStation == "st_asm", 100), -1);
-            // 내려놓는 자리를 미리 채워 조립이 막히게 한다
-            foreach (var d in sim.State.DropSlots)
-            {
-                var it = new Item { Id = sim.State.NextItemId++, ProductId = "nightstand", StepIndex = 3, State = ItemState.OnDropSpot, PickupDay = 10, Location = d.SpotId };
-                sim.State.Items.Add(it);
-                d.ItemId = it.Id;
-            }
-            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.Station("st_asm").Blocked == StationBlock.DropFull, 400), 0);
-            // 포장을 돕는 것은 내려놓는 자리의 조립품을 들어 오는 것부터다 (M1.5R.5)
-            Assert.Greater(SimTestKit.RunUntil(sim, () => helper.TargetStation == "st_pack" || (helper.Task != null && helper.Task.Kind == HaulKind.Carry), 40), -1, "막힌 조립을 떠나 포장을 돕는다");
         }
 
         [Test]
@@ -260,33 +175,9 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void Helper_ReturnsWhenOwnQueueReachesReturnThreshold()
+        public void UnassignedWorker_StaysPut_DoesNotHelp()
         {
-            var sim = SimTestKit.NewSim(_data);
-            var helper = AddIdle(sim, "st_pack", Spot(sim, "st_pack"));
-            Queue(sim, "st_asm", 8);
-            // 조립 첫 아이템(4초 = 80스텝)이 끝나 포장으로 넘어오기 전에 확인을 마친다
-            SimTestKit.Run(sim, 40);
-            Assert.AreEqual("st_asm", helper.TargetStation);
-
-            Queue(sim, "st_pack", _data.Workers.ReturnThreshold - 1);
-            SimTestKit.Run(sim, 12);
-            Assert.AreEqual("st_asm", helper.TargetStation, "returnThreshold 미만이면 계속 돕는다");
-
-            var asm = sim.State.Station("st_asm");
-            int working = asm.Current;
-            Queue(sim, "st_pack", 1);
-            // 하던 조립 아이템은 끝내고 돌아온다 (M1.6R 작업 우선순위). 포장 담당은 돌아와서 내려놓는 자리의 조립품을 들어 오는 것부터 한다
-            bool Back() => helper.TargetStation == "st_pack" || (helper.Task != null && helper.Task.Kind == HaulKind.Carry && sim.Factory.Stations[helper.Task.StationIndex].Id == "st_pack");
-            Assert.Greater(SimTestKit.RunUntil(sim, Back, 200), 0, SimTestKit.Dump(sim));
-            Assert.IsFalse(helper.Helping);
-            Assert.AreNotEqual(working, asm.Current, "돌아오기 전에 하던 아이템을 끝냈다");
-            Assert.GreaterOrEqual(sim.State.Item(working).StepIndex, 3);
-        }
-
-        [Test]
-        public void UnassignedWorker_OnlyHelps_OtherwiseStaysPut()
-        {
+            // 역할 고정 (M1.9R): 담당이 없는 직원은 아무 일도 하지 않고 그 자리에 선다 (돕기 없음)
             var sim = SimTestKit.NewSim(_data);
             var w = AddIdle(sim, null, new GridPos(1, 1));
             SimTestKit.Run(sim, 20);
@@ -294,23 +185,9 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(WorkerState.Idle, w.State);
             Queue(sim, "st_edge", 4);
             SimTestKit.Run(sim, 20);
-            Assert.AreEqual("st_edge", w.TargetStation);
-            Assert.IsTrue(w.Helping);
-        }
-
-        [Test]
-        public void Helper_PrefersUnderstaffedStation()
-        {
-            // 엣지 일감 4(침대 헤드: 2인 작업, 1명 있음 → 점수 8) vs 조립 일감 6(1인 작업, 0명 → 점수 12)... 
-            // 조립에 이미 1명이 있으면 점수 6 → 엣지(8)를 고른다
-            var sim = SimTestKit.NewSim(_data);
-            SimTestKit.PlaceWorker(sim, "st_edge", 50, 0);
-            SimTestKit.PlaceWorker(sim, "st_asm", 50, 0);
-            Queue(sim, "st_edge", 4, "bed_headboard");
-            Queue(sim, "st_asm", 6, "nightstand");
-            var helper = AddIdle(sim, null, new GridPos(1, 1));
-            SimTestKit.Run(sim, 1);
-            Assert.AreEqual("st_edge", helper.TargetStation);
+            Assert.IsNull(w.TargetStation);
+            Assert.IsFalse(w.Helping);
+            Assert.AreEqual(new GridPos(1, 1), w.Tile);
         }
 
         [Test]
@@ -327,22 +204,6 @@ namespace SofaSoGood.Tests
                 var spots = sim.State.Workers.Where(w => w.HasTargetSpot).Select(w => w.TargetSpot).ToList();
                 Assert.AreEqual(spots.Count, spots.Distinct().Count(), "step " + k + "\n" + SimTestKit.Dump(sim) + string.Join(",", sim.State.Workers.Select(w => w.HasTargetSpot ? w.TargetSpot.ToString() : "-")));
             }
-        }
-
-        [Test]
-        public void Owner_DisplacesHelper()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            // 가공 자리(1칸)에 겸업 직원이 와 있다
-            var helper = AddIdle(sim, "st_pack", Spot(sim, "st_pack"));
-            Queue(sim, "st_cut", 8);
-            SimTestKit.Run(sim, 200);
-            Assert.AreEqual("st_cut", helper.TargetStation);
-            // 담당자 등장
-            var owner = AddIdle(sim, "st_cut", new GridPos(0, 0));
-            SimTestKit.Run(sim, 2);
-            Assert.AreEqual("st_cut", owner.TargetStation);
-            Assert.AreNotEqual("st_cut", helper.TargetStation);
         }
 
         [Test]

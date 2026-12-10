@@ -165,14 +165,14 @@ namespace SofaSoGood.Unity.View
         void UpdateCarryBox(Body b, Worker w)
         {
             var t = w.Task;
-            bool on = t != null && t.Phase == HaulPhase.CarryToTable && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
+            bool on = t != null && (t.Phase == HaulPhase.CarryToTable || t.Phase == HaulPhase.CarryOutWalk) && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
             if (b.Box.enabled != on) b.Box.enabled = on;
             if (!on) return;
             var it = _sim.State.Item(t.ItemId);
             string key = it.ProductId + "#" + it.StepIndex;
             if (!_colorIds.TryGetValue(key, out var id)) { id = "item_" + ProductionOps.Stage(_sim.Data, it); _colorIds[key] = id; }
             b.Box.color = PlaceholderSprites.ColorOf(id);
-            float side = t.Kind == HaulKind.PairCarry ? PairSideTiles * 0.5f : 0f;
+            float side = t.Kind == HaulKind.PairCarry || (t.Kind == HaulKind.CarryOut && t.PartnerId >= 0) ? PairSideTiles * 0.5f : 0f;
             var off = IsoMapper.GridToWorld(side, 0) - IsoMapper.GridToWorld(0, 0);
             b.Box.transform.localPosition = new Vector3(off.x, off.y + (float)(BodyDiameterPx + CarryBoxRaisePx - CarryBoxH) / PlaceholderSprites.PixelsPerUnit, 0);
         }

@@ -43,6 +43,7 @@
     "ui.debug.block.output_closed": "완료 대차 닫힘 (품목 바뀜)",
     "ui.debug.block.drop_full": "내려놓는 자리 꽉 참",
     "ui.debug.block.pair_wait": "2인 운반 짝 기다림",
+    "ui.debug.block.await_carry": "완료품 옮기기 기다림",
     "ui.debug.stall": "정체 {0}초: {1}",
     "ui.debug.stall.outbound_full": "출고 영역 가득",
     "ui.debug.stall.no_empty_cart": "빈 대차 없음",

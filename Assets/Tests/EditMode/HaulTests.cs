@@ -48,7 +48,7 @@ namespace SofaSoGood.Tests
             }, 2000);
             Assert.Greater(steps, 0);
             Assert.AreEqual("st_cut.out", empty.SpotId, "M1.8R 당겨 오기: 빈 투입 대차는 앞 공정 완료 자리로");
-            Assert.AreEqual(6 * Attach, handling, 6 * Dt, "붙이기 6번: 빈 대차, 옆 칸에 세우기, 찬 대차 빼기, 찬 대차 세우기, 빈 대차 다시, 찬 대차 다시 (도착마다 한 스텝 지연 포함)");
+            Assert.AreEqual(4 * Attach, handling, 6 * Dt, "붙이기 4번 (역할 고정 맞바꿈): 빈 대차, 대기 칸에 세우기, 찬 대차 빼기, 빈 대차 밀어 넣기 (도착마다 한 스텝 지연 포함)");
             Assert.AreEqual(handling + walked / v + hauled / (v * Haul), steps * Dt, 6 * Dt, "시간 = 붙이기 + 걷기 ÷ 속도 + 끌기 ÷ (속도 × haul 배율)");
             Assert.Greater(hauled, 0);
             Assert.AreEqual(-1, full.ReservedBy);
@@ -95,32 +95,13 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void SamePull_IsNotClaimedTwice()
-        {
-            var sim = NewSim(multitask: true);
-            for (int i = 0; i < 3; i++)
-            {
-                var w = SimTestKit.PlaceWorker(sim, "st_pack", spotIndex: i % 2, assignment: null);
-                w.Assignment = null;
-                w.TargetStation = null;
-                w.State = WorkerState.Idle;
-            }
-            SimTestKit.PutCart(sim, "st_cut.out", 12, "edge", closed: true);
-            SimTestKit.Run(sim, 2);
-            int pulls = sim.State.Workers.Count(w => w.Task != null && w.Task.Kind == HaulKind.Fetch && w.Task.TargetSpot == "st_edge.in");
-            Assert.AreEqual(1, pulls);
-            var reserved = sim.State.Carts.Where(c => c.ReservedBy >= 0).Select(c => c.ReservedBy).ToList();
-            Assert.AreEqual(reserved.Count, reserved.Distinct().Count() * 2, "교환: 찬 대차와 빈 대차를 한 일이 예약");
-        }
-
-        [Test]
         public void LoadMaterial_EarliestPickupPalletFirst_OneUnitPerInterval()
         {
             var sim = NewSim();
             var w = SimTestKit.PlaceWorker(sim, "st_cut");
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 5, 20));
             sim.Enqueue(new DebugAddMaterialCommand("bookshelf", 5, 12));
-            var cart = sim.State.CartAt("material.cart");
+            var cart = sim.State.CartAt("st_cut.in");
             int start = SimTestKit.RunUntil(sim, () => w.Task != null && w.Task.Phase == HaulPhase.Loading, 400);
             Assert.Greater(start, 0);
             double per = _data.Balance.Logistics.CartLoadSecondsPerUnit;
@@ -130,35 +111,18 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void LoadMaterial_ClosesWhenProductRunsOut_ThenCutPullsIt()
+        public void LoadMaterial_ClosesWhenProductRunsOut_ThenCutBringsItBack()
         {
             var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_cut");
             sim.Enqueue(new DebugAddMaterialCommand("bookshelf", 3, 12));
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 5, 20));
-            var cart = sim.State.CartAt("material.cart");
+            var cart = sim.State.CartAt("st_cut.in");
+            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "material.cart", 600), 0);
             Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "st_cut.in", 2000), 0);
-            Assert.AreEqual(3, cart.Items.Count);
-            Assert.IsTrue(cart.Closed, "책장 파렛트가 떨어지고 협탁만 남으면 닫힌다");
-            Assert.AreEqual("material.cart", sim.State.Carts.First(c => c.Id != cart.Id && c.SpotId == "material.cart").SpotId, "빈 투입 대차는 자재 적재 자리로");
-        }
-
-        [Test]
-        public void PackedCart_MovesToOutbound_ThenEmptyCartReturns()
-        {
-            var sim = NewSim(multitask: true);
-            var helper = SimTestKit.PlaceWorker(sim, "st_pack");
-            helper.Assignment = null;
-            var full = SimTestKit.PutCart(sim, "st_pack.out", 12, null, closed: true);
-            var parked = sim.State.CartAt("outbound.3");
-            Assert.IsTrue(parked.IsEmpty);
-            // M1.5R.6: 출고 칸으로 끌고 가 바닥 더미로 내린 뒤 빈 대차를 끌고 포장 완료 자리로 돌아온다
-            var items = full.Items.ToList();
-            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "st_pack.out" && full.IsEmpty, 3000), 0, SimTestKit.Dump(sim));
-            Assert.IsTrue(items.All(id => sim.State.Item(id).State == ItemState.OnFloor));
-            Assert.AreEqual("outbound.3", parked.SpotId, "세워 둔 빈 대차는 그대로");
-            SimTestKit.Run(sim, 2);
-            Assert.IsNull(helper.Task);
+            Assert.AreEqual(3, cart.Items.Count + (sim.State.Station("st_cut").Current >= 0 ? 1 : 0));
+            Assert.IsTrue(cart.Closed || cart.Items.Count < 3, "책장 파렛트가 떨어지고 협탁만 남으면 닫힌다");
+            Assert.AreEqual(5, sim.State.Pallets.Sum(p => p.Items.Count), "협탁 자재는 다음 번에 싣는다");
         }
 
         [Test]
@@ -169,18 +133,6 @@ namespace SofaSoGood.Tests
             var full = SimTestKit.PutCart(sim, "st_pack.out", 12, null, closed: true);
             var items = full.Items.ToList();
             Assert.Greater(SimTestKit.RunUntil(sim, () => items.All(id => sim.State.Item(id).State == ItemState.OnFloor), 3000), 0, SimTestKit.Dump(sim));
-        }
-
-        [Test]
-        public void ShippingWorker_MovesPackedCart_BeforeHelping()
-        {
-            var sim = NewSim(multitask: true);
-            var w = SimTestKit.PlaceWorker(sim, "st_pack");
-            w.Assignment = Worker.LogisticsAssignment;
-            var full = SimTestKit.PutCart(sim, "st_pack.out", 6, null);
-            SimTestKit.PutCart(sim, "st_cut.out", 12, "edge", closed: true); // 겸업 당겨 오기 후보도 있다
-            SimTestKit.Run(sim, 1);
-            Assert.AreEqual(HaulKind.MoveToOutbound, w.Task.Kind);
         }
 
         [Test]

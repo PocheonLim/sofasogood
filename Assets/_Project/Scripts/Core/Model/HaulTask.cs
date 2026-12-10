@@ -26,6 +26,12 @@ namespace SofaSoGood.Core.Model
         /// 투입 대차가 없으면 찬 대차만 끌고 온다.
         /// </summary>
         Fetch,
+
+        /// <summary>역할 고정 (M1.9R): 빈 투입 대차를 자재 적재 자리로 끌고 가 파렛트에서 싣고 투입 자리로 돌아온다.</summary>
+        Restock,
+
+        /// <summary>역할 고정 (M1.9R): 조립 완료품을 손으로 들고(큰 가구는 2명) 내려놓는 자리까지 옮긴다.</summary>
+        CarryOut,
     }
 
     /// <summary>운반 일의 진행 단계.</summary>
@@ -93,6 +99,12 @@ namespace SofaSoGood.Core.Model
         FetchAttachEmptyParked,
         /// <summary>당겨 오기: 빈 대차를 완료 자리에 넣으러 간다.</summary>
         FetchPlaceEmpty,
+
+        /// <summary>당겨 오기 (역할 고정): 빈 대차를 앞 공정 완료 자리 옆 대기 칸에 세우고, 완료 대차에 충분히 쌓일 때까지 기다린다.</summary>
+        FetchWait,
+
+        /// <summary>조립 완료품을 들고 내려놓는 자리 옆으로 걷는다.</summary>
+        CarryOutWalk,
     }
 
     /// <summary>직원이 잡은 운반 일. 잡히지 않은 후보는 상태에 저장하지 않는다.</summary>
@@ -143,6 +155,9 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>미리 세워 두기 (M1.7R): 투입 대차가 아직 비기 전에 찬 대차를 옆 칸에 세우고 빌 때까지 기다린 뒤 교체한다.</summary>
         public bool Prestage;
+
+        /// <summary>당겨 오기 (역할 고정): 대기 칸에서 앞 공정 완료 대차가 찰 때까지 기다리는 일 (CartId는 그때 정한다).</summary>
+        public bool Wait;
 
         /// <summary>진행 단계.</summary>
         public HaulPhase Phase;

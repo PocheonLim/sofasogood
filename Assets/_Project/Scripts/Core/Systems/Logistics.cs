@@ -8,7 +8,7 @@ namespace SofaSoGood.Core.Systems
     /// 운반 일 후보 계산·예약·교착 방지 (docs/specs/M1R-logistics.md 2.3·2.6·2.8·5장).
     /// 후보는 직원이 판단할 때 그 자리에서 계산하고, 잡힌 일만 Worker.Task에 저장한다.
     /// </summary>
-    public static class Logistics
+    public static partial class Logistics
     {
         /// <summary>겸업 운반 점수: 출고 이동 (포장이 완료 대차 때문에 막힘).</summary>
         public const int ScoreOutboundBlocked = 40;
@@ -95,7 +95,8 @@ namespace SofaSoGood.Core.Systems
             {
                 var n = new GridPos(target.X + DX[d], target.Y + DY[d]);
                 if (!ctx.Map.IsWalkable(n)) continue;
-                int cost = System.Math.Abs(from.X - n.X) + System.Math.Abs(from.Y - n.Y) + (TileBusy(s, ctx, n) ? 100 : 0);
+                // 빈 대차 자리·출고 칸 같은 물건 자리는 서는 칸으로 덜 고른다 (곧 대차가 놓이면 길을 막는다)
+                int cost = System.Math.Abs(from.X - n.X) + System.Math.Abs(from.Y - n.Y) + (TileBusy(s, ctx, n) ? 100 : 0) + (ctx.Spots.At(n) != null ? 50 : 0);
                 if (cost < bestCost) { bestCost = cost; best = n; }
             }
             return best;
@@ -110,10 +111,14 @@ namespace SofaSoGood.Core.Systems
             if (s.CartParkedAt(p) != null) return false;
             for (int i = 0; i < s.Workers.Count; i++)
             {
-                var t = s.Workers[i].Task;
-                if (t != null && t.HasPark && t.ParkPos.Equals(p)) return false;
+                var o = s.Workers[i];
+                var t = o.Task;
+                if (t != null && ((t.HasPark && t.ParkPos.Equals(p)) || (t.HasReturnPark && t.ReturnPark.Equals(p)))) return false;
+                // 사람이 서 있거나 가려는 칸에는 세우지 않는다 (M1.9R: 세운 대차는 걷기 불가 칸)
+                if (o.Tile.Equals(p) || (o.HasTargetSpot && o.TargetSpot.Equals(p))) return false;
             }
-            return true;
+            // 세워도 모든 작업 자리 사이 길이 남아야 한다
+            return KeyTilesConnected(s, ctx, p);
         }
 
         /// <summary>
@@ -160,10 +165,12 @@ namespace SofaSoGood.Core.Systems
         /// <summary>대차를 바닥 칸에 세운다.</summary>
         public static void ParkCart(GameState s, StepContext ctx, Cart c, GridPos p)
         {
+            SetCartTile(ctx, c, false);
             c.SpotId = null;
             c.HaulerId = -1;
             c.Parked = true;
             c.ParkPos = p;
+            SetCartTile(ctx, c, true);
             ProductionOps.NoteProgress(s);
             ctx.Events.Emit(new CartDetached(c.Id, null));
         }
@@ -296,6 +303,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>대차를 자리에서 떼어 직원에게 붙인다.</summary>
         public static void Attach(GameState s, StepContext ctx, Cart c, Worker w)
         {
+            SetCartTile(ctx, c, false);
             c.SpotId = null;
             c.Parked = false;
             c.HaulerId = w.Id;
@@ -306,9 +314,11 @@ namespace SofaSoGood.Core.Systems
         /// <summary>끌던 대차를 자리에 놓는다.</summary>
         public static void Detach(GameState s, StepContext ctx, Cart c, string spotId)
         {
+            SetCartTile(ctx, c, false);
             c.SpotId = spotId;
             c.Parked = false;
             c.HaulerId = -1;
+            SetCartTile(ctx, c, true);
             ProductionOps.NoteProgress(s);
             ctx.Events.Emit(new CartDetached(c.Id, spotId));
         }

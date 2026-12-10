@@ -301,26 +301,28 @@ docs/
     "stations": [
       { "id": "st_cut",  "process": "cut",      "pos": [4, 1], "footprint": [1, 1],
         "operatorSpots": [[4, 2]], "inputCart": [3, 2], "outputCart": [5, 2] },
-      { "id": "st_edge", "process": "edge",     "pos": [8, 1], "footprint": [3, 1],
-        "operatorSpots": [[8, 2], [10, 2]], "inputCart": [7, 2], "outputCart": [11, 1], "autoOutput": true },
+      { "id": "st_edge", "process": "edge",     "pos": [7, 1], "footprint": [3, 1],
+        "operatorSpots": [[7, 2], [9, 2]], "inputCart": [6, 2], "outputCart": [10, 1], "autoOutput": true },
       { "id": "st_asm",  "process": "assemble", "pos": [8, 6], "footprint": [2, 1],
         "operatorSpots": [[8, 5], [9, 5]], "inputCart": [10, 5], "dropSpots": [[4, 6], [5, 6], [4, 7]] },
       { "id": "st_pack", "process": "pack",     "pos": [3, 6], "footprint": [1, 1],
         "operatorSpots": [[3, 5], [4, 5]], "inputFrom": "st_asm", "outputCart": [2, 5] }
     ],
-    "carts": [[0, 1], [3, 2], [5, 2], [7, 2], [11, 1], [10, 5], [2, 5], [1, 7]],
+    "carts": [[3, 2], [5, 2], [6, 2], [10, 1], [10, 5], [2, 5], [1, 7]],
     "walls": []
   }
 ]
 ```
 
 - 좌표는 `[gx, gy]`, 그리드는 x 0–11, y 0–7. `truckPos`는 그리드 바깥(벽 너머)에 트럭이 서는 자리다.
-- **기계·작업대**(`pos`·`footprint`)와 벽만 걸을 수 없다. 대차 자리, 파렛트 자리, 내려놓는 자리, 출고 칸은 걸을 수 있다.
+- **기계·작업대**(`pos`·`footprint`)와 벽은 걸을 수 없다. 파렛트 자리, 내려놓는 자리, 빈 대차 자리, 빈 출고 칸은 걸을 수 있다. **(M1.9R) 대차가 서 있는 칸은 걸을 수 없다** (자리·대기 칸·출고 칸에 세워 둔 대차 모두, 끄는 중인 대차는 제외). 직원끼리는 겹쳐도 된다.
+- M1.9R: 엣지 기계를 한 칸 왼쪽으로 옮겼다 (`pos` [7,1], 작업자 [7,2]·[9,2], 투입 [6,2], 완료 [10,1]). 완료 자리가 구석(11,1)이면 맞바꾸러 기계를 돌아가야 해서 길었다. 자재 적재 대차는 없앴다 (`carts`에서 [0,1] 제거): 가공이 자기 빈 투입 대차를 끌고 가서 싣는다. `materialIn.cartSpot`은 싣는 동안 대차를 세우는 자리로만 쓴다.
 - 스테이션: `operatorSpots`(작업자 자리, 개수 = 인원 한도), 투입은 `inputCart`(대차 자리) 또는 `inputFrom`(그 스테이션의 `dropSpots`에서 받음) 중 하나, 완료는 `outputCart`(대차 자리) 또는 `dropSpots`(완료품을 하나씩 내려놓는 바닥 칸) 중 하나. `outputCart2`(선택, M1.8R)는 두 번째 완료 대차 자리다: 채우던 대차 → 빈 대차 순으로 싣고, 한 대차를 당겨 가는 동안 다른 대차에 계속 쌓는다. 기본 데이터에는 넣지 않았다 (시험 결과는 PROGRESS M1.8R). `autoOutput`은 기계 끝에 자동으로 쌓이는 표시용 플래그(엣지).
 - `materialIn`: `palletSpots`(파렛트 자리), `cartSpot`(자재 적재 대차 자리), `workSpots`(하역·싣기 자리).
 - `outbound`: 출고 대기 영역 `cells`, 출고 작업 자리 `workSpots`. 창고 건물은 없다.
 - M1.7R: 조립 `dropSpots`를 포장대(3,6) 옆으로 옮겼다 (전 [7,6],[6,6],[6,7]). 포장 작업자가 들어 오는 거리가 짧아진다. 조립품은 조립이 끝나면 내려놓는 칸에 바로 놓이므로 조립 쪽 걸음은 늘지 않는다.
 - `carts`: 대차 시작 자리. 길이가 공장의 대차 수다.
+- 검증(M1.9R, 테스트 `Layout_AllWorkSpotsConnected_WithCartsAtSpotsAndWaitTiles`): 모든 대차 자리와 대기 칸에 대차가 서 있어도 모든 작업 자리끼리 길이 있다. 빈 대차를 세울 칸을 고를 때도 그 칸에 세우면 길이 끊기는 칸은 고르지 않는다.
 - 검증: 물건 자리끼리·기계 칸과 겹치지 않음, 대차 시작 자리는 대차 자리, 투입·완료는 각각 정확히 하나, 모든 자리가 첫 작업자 자리에서 걸어서 닿음(`data.error.unreachable`), 제품 경로 공정마다 인원 한도가 맞는 스테이션.
 - `workerCap`은 고용 한도. 물류 담당은 스테이션이 아니라 `"logistics"` 담당으로 배치한다.
 - 그리드는 10×7에서 12×8로 넓혔다 (M1.5R.1 캡처에서 대차 운반 거리가 1칸뿐이고 라벨이 겹쳐서).
@@ -336,11 +338,13 @@ docs/
   "walkSpeedBase": 1.6, "walkSpeedPerStamina": 1.2,
   "skillFactorMin": 0.6, "skillFactorRange": 0.8,
   "helpThreshold": 3, "returnThreshold": 2, "decisionInterval": 0.5,
+  "fixedRoles": true,
   "firstMonthStaminaMin": 60,
   "namePoolKey": "names"
 }
 ```
 
+- `fixedRoles` (M1.9R): true면 역할 고정 동작(7.3 맨 앞). 겸업·돕기 점수·대신하기 규칙은 꺼진다 (`helpThreshold`·`returnThreshold`·겸업 토글은 false일 때만 쓴다).
 - `firstMonthStaminaMin`: 첫 달 지원자 중 1명은 stamina가 이 값 이상이다 (물류 담당 후보, M1.6R).
 
 - `decisionInterval`: 직원 판단 주기(초). 7.3의 "0.5초마다"를 데이터로 뺐다.
@@ -383,6 +387,7 @@ docs/
   "overstaffBonusPerWorker": 0.25,
   "logistics": {
     "pullMinLoad": 0.5,
+    "pullMinItems": 2,
     "cartAttachSeconds": 0.5,
     "cartLoadSecondsPerUnit": 0.3,
     "floorStackSecondsPerUnit": 0.3,
@@ -400,6 +405,8 @@ docs/
 }
 ```
 
+- `logistics.pullMinItems` (M1.9R, ≥ 1): 역할 고정에서 다음 공정 작업자가 앞 완료 대차를 맞바꿔 가는 최소 개수. 이보다 적어도 앞 공정이 더 만들 것이 없으면(1개 이상) 가져간다. `pullMinLoad`·`prestageMaxItems`는 역할 고정에서 쓰지 않는다 (M1 비활성).
+
 - `packHaulAlert*` (M1.6R): 포장 담당의 하루 운반 시간 비율이 `packHaulAlertRatio` 이상인 날이 `packHaulAlertDays`일 이어지면 알림 `notice.pack_haul_high`를 띄운다. 다음 알림은 `packHaulAlertCooldownDays`일 뒤부터.
 
 - `handoffSeconds`(자동 넘기기)는 M1.5R에서 없앴다. 물류 계수의 뜻은 `docs/specs/M1R-logistics.md` 3.1.
@@ -407,6 +414,12 @@ docs/
 ## 7. 시스템 규칙 (M1)
 
 ### 7.1 아이템과 흐름 (M1.5R: 직원이 대차로 옮긴다)
+
+**M1.9R 역할 고정 (`workers.json fixedRoles: true`, 아래 목록보다 우선).** 상세는 `docs/specs/M1R-logistics.md` 14장.
+- 아이템 위치는 손(들기)이나 대차(끌기)로만 바뀐다. 순간이동 없음.
+- 조립 완료품: 조립 작업자가 들어서 빈 내려놓는 자리로 옮긴다 (`HaulKind.CarryOut`, 들고 걷는 속도 × `carrySpeedMultiplier[size]`). 큰 가구는 조립 작업자 2명이 함께 든다 (`pairCarrySpeedMultiplier`). 조립 담당이 둘인데 한 명이 자리에 없으면 돌아올 때까지 기다리고, 한 명뿐이면 혼자 든다. 내려놓는 자리가 다 차 있으면 들지 않고 다음 아이템도 시작하지 않는다 (막힘 `drop_full`, 놓을 자리는 있고 옮길 사람을 기다리면 `await_carry`).
+- 포장: 포장 작업자가 내려놓는 자리에서 하나씩 들고 와 포장 → 포장 완료 대차에 쌓는다.
+- **M1 비활성**: 아래 "2인 운반"(조립 → 포장대로 직접 들고 가 둘이 포장)은 역할 고정에서 쓰지 않는다. 조립 완료품이 내려놓는 자리에 바로 놓이던 규칙도 역할 고정에서는 쓰지 않는다.
 
 상세 규칙은 `docs/specs/M1R-logistics.md` 2장. 요약:
 
@@ -442,6 +455,17 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - 예시: 2인 작업(침대 헤드 엣지 6초)을 craft 50 직원 1명이 하면 6 × 3 / 1.0 = 18초, 2명이면 6초, 3명은 슬롯이 2라 불가.
 
 ### 7.3 직원 판단 (`WorkerSystem`, M1.5R)
+
+**M1.9R 역할 고정 (`fixedRoles: true`, 아래 M1.6R·M1.7R·우선순위 목록보다 우선).** 상세: `docs/specs/M1R-logistics.md` 14장.
+- 역할: 가공·엣지·조립·포장·물류. 시작 직원은 가공·엣지·조립·포장 1명씩(4명). **자기 역할만 하고 다른 스테이션을 돕지 않는다.** 앞에서 올 것이 없으면 자기 자리에서 쉰다.
+- 가공: 투입 대차가 비면 빈 대차를 끌고 자재 파렛트 옆(`materialIn.cartSpot`)으로 가서 품목별 `cartCap`만큼 싣고 돌아온다 (`HaulKind.Restock`). 물류 담당이 있으면 물류가 하고 가공은 기다린다. 하나씩 처리해 완료 대차에 쌓고, 완료 대차가 가득 차면 다음 공정이 가져갈 때까지 기다린다.
+- 엣지·조립 (`HaulKind.Fetch` + 기다리기): 투입 대차가 비면 빈 대차를 끌고 앞 공정 완료 자리 옆 대기 칸에 세우고 기다린다 (`FetchWait`, 운반 시간에 넣지 않음). 앞 완료 대차가 `pullMinItems`개 이상이거나, 1개 이상인데 앞 공정이 더 만들 것이 없으면: 찬 대차를 잡고 → 세워 둔 빈 대차를 완료 자리로 밀어 넣고 → 찬 대차를 끌고 와 자기 투입에 놓고 작업한다. 앞 공정은 멈추지 않는다 (완료 자리가 비는 시간은 맞바꾸는 동안뿐). 기다리는 중에 앞에서 더 올 것이 없어지면 빈 대차를 끌고 돌아온다. 엣지 기계는 기계 끝 대차에 자동으로 쌓는다.
+- 조립: 완료품을 들어 내려놓는 자리로 (7.1).
+- 포장: 내려놓는 자리에서 하나씩 들고 와 포장, 포장 완료 대차에 쌓는다. 대차가 가득 차거나 쉴 때 출고로 끌고 가서 바닥에 쌓거나 대차째 두고 빈 대차를 가져온다. 물류 담당이 있으면 물류가 한다.
+- 물류(선택): 가공의 자재 싣기·배달, 포장 완료 대차 출고 이동·바닥 쌓기, 트럭 상차(M1.6), 대차째 둔 것 정리, 출고에 남은 빈 대차를 포장 완료 자리로 반납. 공정 작업은 하지 않는다. 순서: 포장이 막혔으면 출고 이동 → 가공 자재 → 출고 이동 → 정리 → 빈 대차 반납.
+- 빈 대차 공급: 완료 자리에 대차가 없으면 세워 둔 빈 대차나 출고 칸의 빈 대차만 가져다 놓는다 (다른 스테이션 대차는 건드리지 않는다).
+- 대차가 서 있는 칸은 걸을 수 없다 (6장 factories.json). 이동 중 매 스텝 경로를 다시 확인하고, 막히면 다시 찾는다.
+- **M1 비활성** (`fixedRoles: false`일 때만 동작, 코드는 남김): 겸업(`SetMultitask`)과 4번 겸업 우선순위, 현장 돕기·운반 돕기 점수, 꼬리 규칙, "생산 직원이 물류 일을 대신하는 조건", 물류 담당 점수표, 미리 세워 두기(`prestageMaxItems`), "채운 사람이 배달"(공정 사이), 자재 적재 대차 교체 순서, `pullMinLoad`.
 
 상세: `docs/specs/M1R-logistics.md` 4장. 직원 상태: `Idle`, `Walking`, `Working`, `Hauling`(대차를 끄는 중), `Handling`(붙이기·교환·싣기 중), `Unloading`·`Loading`(M1.6). 판단은 `decisionInterval`(0.5초)마다.
 

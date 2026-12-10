@@ -10,7 +10,7 @@ namespace SofaSoGood.Core.Systems
     /// 우선순위: 0 하던 운반 끝내기 → (1 도크 일 M1.6) → 2 담당 스테이션 작업 → 3 담당 공급(당겨 오기·자재 싣기·출고 이동·빈 대차 반납)
     /// → 4 겸업(4a 운반 돕기, 4b 현장 돕기) → 6 담당 자리에서 대기.
     /// </summary>
-    public sealed class WorkerSystem : ISimSystem
+    public sealed partial class WorkerSystem : ISimSystem
     {
         readonly System.Collections.Generic.List<GridPos> _path = new System.Collections.Generic.List<GridPos>();
 
@@ -18,6 +18,7 @@ namespace SofaSoGood.Core.Systems
         public void Step(GameState s, StepContext ctx)
         {
             double interval = ctx.Data.Workers.DecisionInterval;
+            Logistics.RefreshCartBlocks(s, ctx);
             for (int i = 0; i < s.Workers.Count; i++)
             {
                 var w = s.Workers[i];
@@ -27,9 +28,10 @@ namespace SofaSoGood.Core.Systems
                 w.DaySeconds += ctx.Dt;
                 if (w.Task != null)
                 {
-                    if (w.State != WorkerState.Working)
+                    // 들고 와서 포장 중인 시간과 당겨 오기 대기 칸에서 서 있는 시간은 운반이 아니다
+                    if (w.State != WorkerState.Working && w.Task.Phase != HaulPhase.FetchWait)
                     {
-                        w.HaulSeconds += ctx.Dt; // 들고 와서 포장 중인 시간은 운반이 아니다
+                        w.HaulSeconds += ctx.Dt;
                         w.DayHaulSeconds += ctx.Dt;
                     }
                     RunTask(s, ctx, w);
@@ -241,7 +243,8 @@ namespace SofaSoGood.Core.Systems
             int at = w.State == WorkerState.Working ? WorkerOps.StationIndex(f, w.TargetStation) : -1;
             if (at >= 0 && w.CommitItem >= 0 && s.Stations[at].Current == w.CommitItem && s.Stations[at].Progress < 1) return;
             w.CommitItem = -1;
-            DecideCore(s, ctx, w, own, ownWork, cfg);
+            if (Logistics.FixedRoles(ctx)) DecideFixed(s, ctx, w);
+            else DecideCore(s, ctx, w, own, ownWork, cfg);
             at = w.Task == null && w.State == WorkerState.Working ? WorkerOps.StationIndex(f, w.TargetStation) : -1;
             if (at >= 0 && s.Stations[at].Current >= 0 && s.Stations[at].Progress < 1) w.CommitItem = s.Stations[at].Current;
         }
@@ -691,6 +694,18 @@ namespace SofaSoGood.Core.Systems
                         return;
                     }
                     Face(w, ctx.Spots.Get(t.TargetSpot).Pos);
+                    if (t.Kind == HaulKind.Restock)
+                    {
+                        // 자재 적재 자리에 도착: 대차를 놓고 파렛트 옆 싣는 자리로 가서 싣는다
+                        if (s.CartAt(t.TargetSpot) != null || s.FloorAt(t.TargetSpot) != null) { t.Phase = HaulPhase.WaitPlace; t.Remaining = ctx.Data.Workers.DecisionInterval; return; }
+                        Logistics.Detach(s, ctx, c, t.TargetSpot);
+                        t.Attached = -1;
+                        t.ReturnSpot = t.SourceSpot; // 돌아갈 투입 자리를 다른 일이 노리지 않게
+                        t.SourceSpot = t.TargetSpot;
+                        t.Phase = HaulPhase.GoToLoad;
+                        if (!PathTo(ctx, w, Logistics.LoadPos(ctx))) WalkTo(s, ctx, w, ctx.Spots.Get(t.SourceSpot).Pos);
+                        return;
+                    }
                     if (t.Kind == HaulKind.MoveToOutbound && !t.PlaceOnly && !c.IsEmpty)
                     {
                         // 출고 칸에 도착: 바닥 더미로 하나씩 내린다
@@ -719,10 +734,17 @@ namespace SofaSoGood.Core.Systems
                 case HaulPhase.FetchPlaceEmpty:
                     RunFetch(s, ctx, w, t);
                     return;
+                case HaulPhase.FetchWait:
+                    RunFetchWait(s, ctx, w, t);
+                    return;
+                case HaulPhase.CarryOutWalk:
+                    RunCarryOut(s, ctx, w, t);
+                    return;
                 case HaulPhase.WaitPlace:
                 {
                     t.Remaining -= ctx.Dt;
                     if (t.Remaining > 1e-9) return;
+                    if (t.Kind == HaulKind.Restock && t.Attached >= 0) { t.Phase = HaulPhase.HaulToTarget; HaulToTarget(s, ctx, w, t); return; }
                     Relocate(s, ctx, w, t);
                     return;
                 }
@@ -831,13 +853,25 @@ namespace SofaSoGood.Core.Systems
                     t.Remaining -= ctx.Dt;
                     if (t.Remaining > 1e-9) return;
                     // 다 실었으면 일을 마친다: 바로 다음 판단에서 이 직원이 채운 대차를 배달한다 (운반 연속성)
-                    if (!Logistics.LoadMaterialUnit(s, ctx, t.CartId, w.Id)) { FinishTask(s, w); return; }
+                    // 역할 고정 자재 싣기(Restock)는 다 실으면 그 대차를 끌고 투입 자리로 돌아간다
+                    if (!Logistics.LoadMaterialUnit(s, ctx, t.CartId, w.Id)) { EndLoading(s, ctx, w, t); return; }
                     var c = s.Cart(t.CartId);
-                    if (!Logistics.FindLoadMaterialContinues(s, ctx, c)) { FinishTask(s, w); return; }
+                    if (!Logistics.FindLoadMaterialContinues(s, ctx, c)) { EndLoading(s, ctx, w, t); return; }
                     t.Remaining += L.CartLoadSecondsPerUnit;
                     return;
                 }
             }
+        }
+
+        /// <summary>싣기를 마쳤다: 자재 싣기(Restock)면 실은 대차를 끌고 투입 자리로 돌아가는 단계로, 아니면 일을 마친다.</summary>
+        void EndLoading(GameState s, StepContext ctx, Worker w, HaulTask t)
+        {
+            if (t.Kind != HaulKind.Restock) { FinishTask(s, w); return; }
+            t.Kind = HaulKind.Pull;
+            t.TargetSpot = t.ReturnSpot;
+            t.ReturnSpot = null;
+            t.Phase = HaulPhase.GoToFirst;
+            WalkTo(s, ctx, w, ctx.Spots.Get(t.SourceSpot).Pos);
         }
 
         /// <summary>교체 순서 1단계: 찬 대차를 세울 투입 자리 옆 칸을 정하고 그 옆으로 끌고 간다. 칸이 없으면 끈 채 기다린다 (대체 동작).</summary>
@@ -950,9 +984,10 @@ namespace SofaSoGood.Core.Systems
                 case HaulPhase.FetchAttachEmpty:
                 {
                     var e = s.Cart(t.SwapCartId);
-                    if (!Logistics.CartIsAt(full, t.SourceSpot)) { CancelTask(s, w); return; }
+                    if (!t.Wait && !Logistics.CartIsAt(full, t.SourceSpot)) { CancelTask(s, w); return; }
                     if (!Logistics.CartIsAt(e, t.TargetSpot) || !e.IsEmpty)
                     {
+                        if (t.Wait) { CancelTask(s, w); return; }
                         // 빈 투입 대차가 없어졌다: 찬 대차만 끌고 온다
                         Logistics.DropSwap(s, t);
                         t.Phase = HaulPhase.GoToFirst;
@@ -1001,6 +1036,14 @@ namespace SofaSoGood.Core.Systems
                     if (t.Remaining > 1e-9) return;
                     Logistics.ParkCart(s, ctx, s.Cart(t.Attached), t.ReturnPark);
                     t.Attached = -1;
+                    if (t.Wait)
+                    {
+                        // 역할 고정: 대기 칸에 세운 빈 대차 옆에서 기다린다
+                        t.Phase = HaulPhase.FetchWait;
+                        w.State = WorkerState.Idle;
+                        RunFetchWait(s, ctx, w, t);
+                        return;
+                    }
                     t.Phase = HaulPhase.FetchGoToFull;
                     WalkTo(s, ctx, w, srcPos);
                     return;
@@ -1023,6 +1066,13 @@ namespace SofaSoGood.Core.Systems
                     Logistics.Attach(s, ctx, full, w);
                     t.Attached = full.Id;
                     t.ReturnSpot = t.SourceSpot; // 빈 대차를 넣을 때까지 완료 자리를 다른 반납 일이 노리지 않게
+                    if (Logistics.FixedRoles(ctx) && t.SwapCartId >= 0)
+                    {
+                        // 역할 고정: 찬 대차를 잡은 채 세워 둔 빈 대차 옆으로 가서 빈 대차를 완료 자리로 밀어 넣는다 (대기 칸 하나로 맞바꿈)
+                        t.Phase = HaulPhase.FetchGoToEmptyParked;
+                        WalkTo(s, ctx, w, t.ReturnPark);
+                        return;
+                    }
                     var k = Logistics.ParkTileNear(s, ctx, srcPos);
                     if (k == null)
                     {
@@ -1070,9 +1120,11 @@ namespace SofaSoGood.Core.Systems
                 case HaulPhase.FetchAttachEmptyParked:
                 {
                     var e = s.Cart(t.SwapCartId);
+                    bool holding = t.Attached >= 0; // 찬 대차를 잡은 채 (역할 고정 맞바꿈)
                     if (e == null || !e.Parked || !e.ParkPos.Equals(t.ReturnPark) || e.HaulerId >= 0)
                     {
                         t.ReturnSpot = null;
+                        if (holding) { Logistics.DropSwap(s, t); t.Phase = HaulPhase.HaulToTarget; HaulToTarget(s, ctx, w, t); return; }
                         t.Phase = HaulPhase.GoToParked;
                         WalkTo(s, ctx, w, t.ParkPos);
                         return;
@@ -1088,6 +1140,17 @@ namespace SofaSoGood.Core.Systems
                     }
                     t.Remaining -= ctx.Dt;
                     if (t.Remaining > 1e-9) return;
+                    if (holding)
+                    {
+                        // 빈 대차를 바로 옆 완료 자리로 밀어 넣고, 잡고 있던 찬 대차를 끌고 투입 자리로 돌아간다
+                        t.ReturnSpot = null;
+                        if (s.CartAt(t.SourceSpot) == null && s.FloorAt(t.SourceSpot) == null && Logistics.Adjacent(e.ParkPos, srcPos)) Logistics.Slide(s, ctx, e, t.SourceSpot);
+                        Logistics.DropSwap(s, t);
+                        t.HasReturnPark = false;
+                        t.Phase = HaulPhase.HaulToTarget;
+                        HaulToTarget(s, ctx, w, t);
+                        return;
+                    }
                     Logistics.Attach(s, ctx, e, w);
                     t.Attached = e.Id;
                     t.HasReturnPark = false;
@@ -1142,7 +1205,8 @@ namespace SofaSoGood.Core.Systems
         /// <summary>대상 칸 옆(Approach)으로 경로를 만든다. 갈 수 없으면 끈 채 기다린다.</summary>
         void WalkTo(GameState s, StepContext ctx, Worker w, GridPos target)
         {
-            if (!PathTo(ctx, w, Logistics.Approach(s, ctx, w.Tile, target)) && w.Task != null)
+            // 역할 고정: 길이 막혔으면 단계를 그대로 두고 목표 칸만 기억한다 (Move가 길이 열리면 다시 찾는다)
+            if (!PathTo(ctx, w, Logistics.Approach(s, ctx, w.Tile, target)) && w.Task != null && !Logistics.FixedRoles(ctx))
             {
                 w.Task.Phase = HaulPhase.WaitPlace;
                 w.Task.Remaining = ctx.Data.Workers.DecisionInterval;
@@ -1365,6 +1429,14 @@ namespace SofaSoGood.Core.Systems
                 else w.State = moving ? WorkerState.Walking : WorkerState.Handling;
                 return;
             }
+            if (w.Task != null && w.Task.Kind == HaulKind.CarryOut)
+            {
+                bool moving = w.Path.Count > 0;
+                if (w.Task.Phase == HaulPhase.PairFollow) w.State = WorkerState.PairCarrying;
+                else w.State = moving ? (w.Task.PartnerId >= 0 ? WorkerState.PairCarrying : WorkerState.Carrying) : WorkerState.Handling;
+                return;
+            }
+            if (w.Task != null && w.Task.Phase == HaulPhase.FetchWait && w.Path.Count == 0) { w.State = WorkerState.Idle; return; }
             if (w.Task != null)
             {
                 bool hauling = w.Task.Attached >= 0;
@@ -1377,16 +1449,59 @@ namespace SofaSoGood.Core.Systems
             else w.State = WorkerState.Idle;
         }
 
-        static void Move(GameState s, StepContext ctx, Worker w)
+        /// <summary>남은 경로가 세워진 대차 칸을 지나지 않는지 (지금 서 있는 칸은 뺀다).</summary>
+        static bool PathClear(StepContext ctx, Worker w)
         {
+            var here = w.Tile;
+            for (int i = 0; i < w.Path.Count; i++)
+                if (!w.Path[i].Equals(here) && !ctx.Map.IsWalkable(w.Path[i])) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// 대차가 길을 막았거나 길을 못 찾아 서 있으면 다시 찾는다 (M1.9R). 목표 칸 자체가 막혔으면 그 옆 빈 칸을 새 목표로 한다.
+        /// 갈 수 없으면 지금 칸에서 멈추고 다음 스텝에 다시 찾는다.
+        /// </summary>
+        void Replan(StepContext ctx, Worker w)
+        {
+            var goal = w.TargetSpot;
+            if (!ctx.Map.IsWalkable(goal))
+            {
+                var here = w.Tile;
+                int best = int.MaxValue;
+                for (int d = 0; d < 4; d++)
+                {
+                    var n = new GridPos(goal.X + (d == 0 ? 1 : d == 1 ? -1 : 0), goal.Y + (d == 2 ? 1 : d == 3 ? -1 : 0));
+                    if (!ctx.Map.IsWalkable(n)) continue;
+                    int c = Math.Abs(n.X - here.X) + Math.Abs(n.Y - here.Y);
+                    if (c < best) { best = c; goal = n; }
+                }
+            }
+            var keep = w.State;
+            if (!PathTo(ctx, w, goal))
+            {
+                w.TargetSpot = goal;
+                w.HasTargetSpot = true;
+                var t = w.Tile;
+                w.Path.Clear();
+                if (Math.Abs(w.X - t.X) > 1e-9 || Math.Abs(w.Y - t.Y) > 1e-9) w.Path.Add(t);
+                if (w.Path.Count == 0) w.State = keep;
+            }
+        }
+
+        void Move(GameState s, StepContext ctx, Worker w)
+        {
+            bool follower = w.Task != null && w.Task.Phase == HaulPhase.PairFollow;
+            if (!follower && w.HasTargetSpot && !AtSpot(w) && (w.Path.Count == 0 || !PathClear(ctx, w))) Replan(ctx, w);
+            else if (w.Path.Count > 0 && !PathClear(ctx, w)) Replan(ctx, w);
             if (w.Path.Count == 0) return;
             double speed = WorkerOps.WalkSpeed(w, ctx.Data.Workers);
             var t = w.Task;
             var L = ctx.Data.Balance.Logistics;
             if (t != null && t.Attached >= 0) speed *= L.HaulSpeedMultiplier;
-            else if (t != null && t.Phase == HaulPhase.CarryToTable)
+            else if (t != null && (t.Phase == HaulPhase.CarryToTable || t.Phase == HaulPhase.CarryOutWalk))
             {
-                if (t.Kind == HaulKind.PairCarry)
+                if (t.Kind == HaulKind.PairCarry || (t.Kind == HaulKind.CarryOut && t.PartnerId >= 0))
                 {
                     var p = s.Worker(t.PartnerId);
                     if (p != null) speed = Math.Min(speed, WorkerOps.WalkSpeed(p, ctx.Data.Workers));

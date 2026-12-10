@@ -207,6 +207,10 @@ MonoBehaviour:
     m_Key: ui.logistics.pick_title
     m_Metadata:
       m_Items: []
+  - m_Id: 611504234975232
+    m_Key: ui.debug.block.await_carry
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

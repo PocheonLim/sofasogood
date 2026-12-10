@@ -104,7 +104,7 @@ namespace SofaSoGood.Tests
             var f = _data.Factory("tier1");
             Assert.AreEqual(f.Carts.Length, s.Carts.Count);
             Assert.IsNotNull(s.CartAt("st_cut.in"));
-            Assert.IsNotNull(s.CartAt("material.cart"));
+            Assert.IsNull(s.CartAt("material.cart"), "역할 고정: 자재 적재 자리는 가공 투입 대차를 끌고 와서 싣는 자리 (대차가 따로 없다)");
             Assert.IsNotNull(s.CartAt("st_edge.out"));
             Assert.IsNull(s.CartAt("st_pack.in"));
             Assert.AreEqual(f.Stations[2].DropSpots.Length, s.DropSlots.Count);

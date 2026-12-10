@@ -111,7 +111,7 @@ namespace SofaSoGood.Tests
             foreach (var w in s.Workers)
             {
                 var t = w.Task;
-                if (t == null || !t.IsCarry || t.ItemId < 0 || s.Item(t.ItemId).State != ItemState.Carried) continue;
+                if (t == null || (!t.IsCarry && t.Kind != HaulKind.CarryOut) || t.ItemId < 0 || s.Item(t.ItemId).State != ItemState.Carried) continue;
                 if (t.Phase == HaulPhase.PairFollow) continue; // 리더 쪽에서 센다
                 Add(t.ItemId);
             }

@@ -4,8 +4,8 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 
 ## 현재 위치
 
-- 마일스톤: **M1 — 생산 프로토타입**, **M1.8R 공정 사이 당겨 오기** 구현했으나 측정 목표 일부 미달 → 3번(완료 자리 2칸) 시험 결과와 함께 보고 후 멈춤 (지시)
-- 다음 작업: 사용자 결정 후 M1.6 첫날 하청 제안·트럭 상차 → M1.7 돈·정산
+- 마일스톤: **M1 — 생산 프로토타입**, **M1.9R 역할 고정 동작** 구현·테스트 완료 → 보고 후 멈춤 (지시: M1.6·M1.7은 사용자가 빌드 확인 후 지시)
+- 다음 작업: 사용자 빌드 확인 후 지시
 - 마지막 갱신: 2026-12-10
 
 ## 체크리스트
@@ -36,6 +36,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 - [x] M1.6R 플레이 피드백 반영 (대차 크기, 채운 사람이 배달·교체 순서, 이웃 칸 상호작용, 작업 우선순위, 하루 10초·경제 재조정, 출하 담당 권유 알림)
 - [~] M1.7R 물류 담당·레이아웃 (구현·테스트 완료, 측정 목표 미달 — 아래 "M1.7R 측정")
 - [~] M1.8R 공정 사이 당겨 오기 (구현·테스트 완료, 측정 목표 일부 미달 — 아래 "M1.8R 측정", 3번 시험 포함)
+- [x] M1.9R 역할 고정 동작 (겸업·돕기·대신하기 M1 비활성, 대차 칸 막힘, 조립 완료품 손으로 옮기기, S1~S3 시나리오 테스트·캡처)
 - [ ] M1.6 제안·주문·트럭
 - [ ] M1.7 돈·정산
 - [ ] M1.8 고장
@@ -82,6 +83,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 | 2026-12-09 | M1.6R 플레이 피드백 반영 | 대차 4/2, 채운 사람 배달·교체 순서, 이웃 칸 상호작용·바라보기, 일감 있으면 자리 지킴·공정 순서 돕기, 하루 10초·경제 재조정(SPEC 5.1), 출하 권유 알림·토스트, 첫 달 stamina 60 지원자 | EditMode 198 · PlayMode 1 통과, `logistics_flow` 캡처 |
 | 2026-12-10 | M1.7R 물류 담당·레이아웃 | 물류 담당(일·대신 조건·미리 세워 두기), 조립 내려놓는 자리 이동, 알림 문구 변경 | EditMode 203 통과. 측정 목표 미달로 멈춤 |
 | 2026-12-10 | M1.8R 공정 사이 당겨 오기 | `HaulKind.Fetch`(빈 투입 대차를 끌고 가 앞 공정 완료 자리 옆에서 맞바꿈), 물류 담당 보조, 채운 사람 배달은 자재 구간만, 지나간 막힘 표시 정리, 선택 `outputCart2` | EditMode 209/209, PlayMode 1/1. 4명/3명 1.27배 충족, 4+물류/4명 1.17배 미달 |
+| 2026-12-10 | M1.9R 역할 고정 | `fixedRoles`(역할만 함, 돕기 없음), 가공 `Restock`(자기 빈 대차로 자재 싣기), 엣지·조립 `FetchWait`(앞 완료 옆에서 기다렸다 `pullMinItems`개면 밀어 넣어 맞바꿈), 조립 `CarryOut`(손으로 내려놓는 자리, 큰 가구 2명), 서 있는 대차 칸 막힘(`GridMap` 대차 층, 이동 중 경로 재확인), 엣지 기계 한 칸 왼쪽·자재 적재 대차 제거, `RoleScenarioTests` S1~S3 + 불변식, 캡처 `role_s1~3` | EditMode 188 통과, PlayMode 스모크 통과. 지운 테스트 27개·이름 바꿔 다시 쓴 것 4개 (아래 "M1.9R 지운 테스트") |
 
 ## 바뀐 결정
 
@@ -149,6 +151,30 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
   - 조립 내려놓는 자리를 포장대 옆 [4,6],[5,6],[4,7]로 옮겼다.
   - 새 수치 `prestageMaxItems` 1.
 - **(M1.7R) 시험만 하고 넣지 않은 것**: 남는 빈 대차 2~3대를 바닥에 세워 둔 포화 실험. 대차가 없어 막히는 시간(`no_output_cart`)과 생산량이 그대로였다 (아래 원인).
+
+### M1.9R 지운 테스트 (돕기·겸업·대신하기 전제)
+
+- 지운 것 (27개):
+  - AssemblyDropTests: NoPackWorker_Multitask_HelperCarriesTail
+  - DeadlockTests: Case1_NoSpareEmptyCart_PullsEmptyHanded_ThenReturnRestoresFlow, Case2_EmptyVanishedWhileParked_PlacesFullDirectly, Case2_NoSpotForEmpty_ParksItOnFloor_ThenFullPlaced, Case2_ReturnSpotTaken_EmptyGoesToAlternative, Case3_NoEmptyCart_BlocksWithNoOutputCart_ThenResumesWhenCartEmpties, NoFreeFloorAtAll_WaitsHoldingFull_ThenParksWhenTileFrees, NoTileBesideInput_ParksAtNearestFreeFloor, SwapOrder_ParkBeside_ClearEmpty_PlaceFull_ThenWork
+  - HaulTests: PackedCart_MovesToOutbound_ThenEmptyCartReturns, SamePull_IsNotClaimedTwice, ShippingWorker_MovesPackedCart_BeforeHelping
+  - LogisticsRuleTests: MaterialLoader_DeliversTheCartItLoaded_ThenStartsWork
+  - PairCarryTests: Large_NoPacker_TwoAssemblers_CarryTogether_ThenPack, PartnerBusy_WaitsUpToTimeout_ThenDrops
+  - ShippingAssignTests: Logistics_Busy_CutWorkerSubstitutes_WhenCutStarved, Logistics_PrestagesFullMaterialCart_BesideCutInput_BeforeItEmpties
+  - WorkerDecisionTests: BelowHelpThreshold_HelpsTail_WhenNothingMoreComing, HelpPriority_AssemblyBeforePack_EvenWithLessWork, HelpPriority_FollowsProcessOrder, Helper_LeavesBlockedStation, Helper_PrefersUnderstaffedStation, Helper_ReturnsWhenOwnQueueReachesReturnThreshold, IdleWorker_HelpsStationOverHelpThreshold, Owner_DisplacesHelper, UnassignedWorker_OnlyHelps_OtherwiseStaysPut, WorkerFinishesItemInProgress_BeforeLeaving
+- 새 규칙으로 다시 쓰고 이름을 바꾼 것 (4개): DeadlockTests.Fetch_OnlyOneTileBesideOutput_TakesFullWithoutSwap_EmptyReturnedLater → Fetch_OnlyOneTileBesideOutput_StillSwaps, HaulTests.LoadMaterial_ClosesWhenProductRunsOut_ThenCutPullsIt → …_ThenCutBringsItBack, MaterialTests.Loading_StopsWhenCartFull_ThenCutPullsIt → …_ThenCutBringsItBack, MaterialTests.MaterialCart_PartialPulled_WhenPalletsOfProductRunOut → PartialCart_BroughtBack_WhenPalletsOfProductRunOut
+- 2인 운반은 S3(`RoleScenarioTests`)가 대신한다.
+
+### M1.9R 참고 측정 (목표 판정 없음, `LogisticsSoakTests`)
+
+| 측정 | 3명 (가공·엣지·포장) | 4명 | 4명 + 물류 |
+| --- | --- | --- | --- |
+| 포화 월 생산량 (seed 31~35) | 0 (조립 담당 없음 → 조립 안 함) | 평균 19.0 (13.5 / 21.5 / 15.0 / 19.5 / 25.5) | 평균 18.7 (13.5 / 18.5 / 15.0 / 21.0 / 25.5) |
+| 포화 운반 비율 | 0 % | 21.0~28.8 % | 전체 16.3~22.3 %, 생산 직원 16.1~21.5 % |
+| 협탁 10개 한 묶음 (seed 1~3) | 끝나지 않음 (조립 없음) | 155.1 / 166.2 / 166.2초 | 152.8 / 165.8 / 163.0초 |
+| 한 묶음 운반 비율 | 1.5 % | 22.7~24.5 % | 17.5~18.7 % |
+
+- 운반 비율에서 앞 공정 옆에서 기다리는 시간(`FetchWait`)은 뺐다.
 
 ### M1.8R 측정 (포화 월 생산량, seed 31~35, `LogisticsSoakTests`)
 
@@ -218,6 +244,10 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 - 협탁 한 묶음(10개)은 인원과 상관없이 약 155~162초: 한 대차 묶음이 공정을 차례로 지나가고 가공 자리가 하나라 사람을 늘려도 겹치지 않는다. 사람 수 효과는 여러 주문이 동시에 흐를 때 보인다.
 
 ## 질문 (사용자 확인 필요)
+
+- **(M1.9R)** 3명(가공·엣지·포장)은 역할 고정에서 조립하는 사람이 없어 생산 0이다. 시작 4명이면 문제없지만, 조립 담당을 해고·재배치하면 라인이 선다. 그대로 둘지 (빈 역할 알림을 M1.9 고용에서 띄우기 등)?
+- **(M1.9R)** 큰 가구를 조립 1명이 혼자 들 때 (느린 속도로 혼자 든다)와, 엣지 2인 작업을 1명이 할 때 (3배 느림)는 그대로 두었다.
+- **(M1.9R)** 물류 담당은 지시 목록 외에 출고 칸 대차째 둔 것 정리와 남은 빈 대차를 포장 완료 자리로 반납하는 일도 한다 (포장 출고 이동의 일부로 봄).
 
 (2026-12-09 M0 질문 4개 답변 받음: 화폐 = 동전 아이콘 + 숫자(아이콘 전까지 임시 기호, Loc 키), 폰트 = Fusion Pixel 12px Proportional KR, 템플릿 패키지 4개 제거, .vsconfig 커밋)
 

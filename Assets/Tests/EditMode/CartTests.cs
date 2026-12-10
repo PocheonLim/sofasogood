@@ -105,12 +105,11 @@ namespace SofaSoGood.Tests
             SimTestKit.PlaceWorker(sim, "st_cut");
             SimTestKit.PutOnInput(sim, "st_cut", 1);
             var st = sim.State.Station("st_cut");
-            // 완료 대차가 올 때까지 꺼내지 않는다 (작업자는 빈 대차를 가지러 간다)
-            Assert.Greater(SimTestKit.RunUntil(sim, () =>
-            {
-                Assert.IsTrue(sim.State.CartAt("st_cut.out") != null || st.Current < 0, "완료 대차 없이 꺼냈다");
-                return sim.State.CartAt("st_cut.out") != null;
-            }, 2000), 0, SimTestKit.Dump(sim));
+            // 완료 대차가 올 때까지 꺼내지 않는다 (역할 고정: 가공 담당은 자리에서 기다린다. 대차는 다음 공정이 맞바꿔 넣는다)
+            SimTestKit.Run(sim, 200);
+            Assert.AreEqual(-1, st.Current, "완료 대차 없이 꺼냈다");
+            Assert.AreEqual(StationBlock.NoOutputCart, st.Blocked);
+            SimTestKit.PutCart(sim, "st_cut.out", 0, "edge");
             Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.CartAt("st_cut.out").Items.Count == 1, 2000), 0, SimTestKit.Dump(sim));
         }
 

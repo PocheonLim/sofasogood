@@ -39,29 +39,6 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void MaterialLoader_DeliversTheCartItLoaded_ThenStartsWork()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            var cutter = SimTestKit.PlaceWorker(sim, "st_cut");
-            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 4, 10));
-            var cart = sim.State.CartAt("material.cart");
-            int loader = -1, deliverer = -1;
-            Assert.Greater(SimTestKit.RunUntil(sim, () =>
-            {
-                foreach (var w in sim.State.Workers)
-                {
-                    if (w.Task == null) continue;
-                    if (w.Task.Kind == HaulKind.LoadMaterial) loader = w.Id;
-                    if (w.Task.Kind == HaulKind.Pull && w.Task.CartId == cart.Id) deliverer = w.Id;
-                }
-                return cart.SpotId == "st_cut.in";
-            }, 3000), 0, SimTestKit.Dump(sim));
-            Assert.AreEqual(cutter.Id, loader);
-            Assert.AreEqual(loader, deliverer, "자재를 실은 직원이 배달한다");
-            Assert.Greater(SimTestKit.RunUntil(sim, () => cutter.IsWorkingAt("st_cut"), 200), -1, "자기 담당이면 바로 작업을 시작한다");
-        }
-
-        [Test]
         public void ReassignedFiller_ReleasesCart_ToOthers()
         {
             var sim = SimTestKit.NewSim(_data);

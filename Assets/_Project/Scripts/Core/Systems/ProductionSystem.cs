@@ -89,6 +89,11 @@ namespace SofaSoGood.Core.Systems
         {
             var spots = ctx.Spots;
             var drops = spots.StationDrops[index];
+            if (drops.Count > 0 && Logistics.FixedRoles(ctx))
+            {
+                // 역할 고정 (M1.9R): 완료품은 작업대 위에 남고, 조립 담당이 손으로 들어 내려놓는 자리로 옮긴다 (순간 이동 없음)
+                return Logistics.FreeDropFor(s, ctx, index) == null ? StationBlock.DropFull : StationBlock.AwaitCarry;
+            }
             if (drops.Count > 0)
             {
                 var st = s.Stations[index];

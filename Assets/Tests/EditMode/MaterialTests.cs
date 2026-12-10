@@ -57,7 +57,7 @@ namespace SofaSoGood.Tests
             var sim = NewSim();
             var w = SimTestKit.PlaceWorker(sim, "st_cut");
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 20, 10));
-            var cart = sim.State.CartAt("material.cart");
+            var cart = sim.State.CartAt("st_cut.in"); // 역할 고정: 가공 담당이 자기 빈 투입 대차를 끌고 가서 싣는다
             int cap = _data.Product("nightstand").CartCapFor("raw");
             Assert.Greater(SimTestKit.RunUntil(sim, () => cart.Items.Count == 1, 600), 0);
             Assert.AreEqual(WorkerState.Handling, w.State);
@@ -66,13 +66,14 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void Loading_StopsWhenCartFull_ThenCutPullsIt()
+        public void Loading_StopsWhenCartFull_ThenCutBringsItBack()
         {
             var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_cut");
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 20, 10));
-            var cart = sim.State.CartAt("material.cart");
+            var cart = sim.State.CartAt("st_cut.in");
             int cap = _data.Product("nightstand").CartCapFor("raw");
+            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "material.cart", 600), 0, SimTestKit.Dump(sim));
             Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "st_cut.in", 2000), 0, SimTestKit.Dump(sim));
             Assert.AreEqual(cap, cart.Items.Count + (sim.State.Station("st_cut").Current >= 0 ? 1 : 0));
             Assert.AreEqual(20 - cap, sim.State.Pallets.Sum(p => p.Items.Count));
@@ -85,18 +86,19 @@ namespace SofaSoGood.Tests
             SimTestKit.PlaceWorker(sim, "st_cut");
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 4, 20, -1));
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 4, 11, -2));
-            var cart = sim.State.CartAt("material.cart");
+            var cart = sim.State.CartAt("st_cut.in");
             Assert.Greater(SimTestKit.RunUntil(sim, () => cart.Items.Count == 4, 1000), 0);
             Assert.IsTrue(cart.Items.All(id => sim.State.Item(id).OrderId == -2), "픽업일이 빠른 주문 먼저");
         }
 
         [Test]
-        public void MaterialCart_PartialPulled_WhenPalletsOfProductRunOut()
+        public void PartialCart_BroughtBack_WhenPalletsOfProductRunOut()
         {
             var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_cut");
-            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 3, 10)); // 3/12 < pullMinLoad, 파렛트가 떨어지면 쉬는 중
-            var cart = sim.State.CartAt("material.cart");
+            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 3, 10)); // 대차 한도보다 적어도 파렛트가 떨어지면 싣던 대차를 끌고 돌아온다
+            var cart = sim.State.CartAt("st_cut.in");
+            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "material.cart", 600), 0, SimTestKit.Dump(sim));
             Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "st_cut.in", 1500), 0, SimTestKit.Dump(sim));
             Assert.AreEqual(0, sim.State.Pallets.Count);
         }

@@ -96,14 +96,5 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(expect, moved, 1e-6);
         }
 
-        [Test]
-        public void NoPackWorker_Multitask_HelperCarriesTail()
-        {
-            var sim = NewSim();
-            sim.State.Multitask = true;
-            var w = SimTestKit.PlaceWorker(sim, "st_cut");
-            var it = SimTestKit.PutOnInput(sim, "st_pack", 1)[0];
-            Assert.Greater(SimTestKit.RunUntil(sim, () => it.State == ItemState.OnCart, 2000), 0, SimTestKit.Dump(sim));
-        }
     }
 }

@@ -430,6 +430,7 @@ namespace SofaSoGood.Core.Data
             NonNegative(e, F, "logistics.pairWaitTimeout", l.PairWaitTimeout);
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
             NonNegative(e, F, "logistics.prestageMaxItems", l.PrestageMaxItems);
+            if (l.PullMinItems < 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "logistics.pullMinItems", l.PullMinItems.ToString()));
             if (l.PackHaulAlertRatio <= 0 || l.PackHaulAlertRatio > 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "logistics.packHaulAlertRatio", l.PackHaulAlertRatio.ToString()));
             Positive(e, F, "logistics.packHaulAlertDays", l.PackHaulAlertDays);
             NonNegative(e, F, "logistics.packHaulAlertCooldownDays", l.PackHaulAlertCooldownDays);
