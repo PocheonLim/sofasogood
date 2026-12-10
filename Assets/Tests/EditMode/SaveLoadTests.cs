@@ -28,7 +28,6 @@ namespace SofaSoGood.Tests
             {
                 var s = sim.State;
                 if (s.Offers.Count > 0 && AcceptOfferCommand.CanAccept(s, sim.Factory)) sim.Enqueue(new AcceptOfferCommand(s.Offers[0].Id));
-                foreach (var st in s.Stations) if (st.Broken && !st.RepairCalled) sim.Enqueue(new CallRepairCommand(st.Id));
                 sim.Step(sim.Data.Config.SimStep);
             }
         }
@@ -85,7 +84,6 @@ namespace SofaSoGood.Tests
                 {
                     var s = sim.State;
                     if (s.Offers.Count > 0 && AcceptOfferCommand.CanAccept(s, sim.Factory)) sim.Enqueue(new AcceptOfferCommand(s.Offers[0].Id));
-                    foreach (var st in s.Stations) if (st.Broken && !st.RepairCalled) sim.Enqueue(new CallRepairCommand(st.Id));
                     sim.Step(data.Config.SimStep);
                 }
                 Assert.Greater(sim.State.Reports.Count, 2);

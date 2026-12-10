@@ -29,6 +29,9 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>이 날(누적 일수)이 되면 사라진다.</summary>
         public double ExpireDay;
+
+        /// <summary>새 게임 첫날 쉬운 제안인지 (수락하면 자재 트럭이 바로 온다).</summary>
+        public bool First;
     }
 
     /// <summary>주문 상태.</summary>

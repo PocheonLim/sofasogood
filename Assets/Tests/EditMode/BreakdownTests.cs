@@ -65,38 +65,35 @@ namespace SofaSoGood.Tests
             sim.Enqueue(new DebugBreakStationCommand("st_cut"));
             sim.Step(_data.Config.SimStep);
             double p = cut.Progress;
-            RunDays(sim, 2);
+            RunDays(sim, 1); // 자동 수리: 기사 도착 0.5일 + 수리 1일 전까지는 멈춰 있다
             Assert.AreEqual(p, cut.Progress, 1e-9, "고장 나면 진행이 멈춘다");
             Assert.IsFalse(s.Workers.Any(w => w.State == WorkerState.Working && w.TargetStation == "st_cut"), "고장 난 기계에서 일하지 않는다");
             Assert.IsTrue(s.Workers.Any(w => w.Assignment == "st_cut" && w.CommitItem < 0), "하던 아이템도 놓는다");
         }
 
         [Test]
-        public void CallRepair_PaysCost_TechArrives_ThenRepaired()
+        public void Breakdown_AutoCallsTech_PaysCost_ThenRepaired()
         {
             _data.Events.Breakdown.DailyChancePerMachine = 0;
             var sim = New();
             var s = sim.State;
             var b = _data.Events.Breakdown;
+            long cash = s.Cash;
+            var events = new List<SimEvent>();
             sim.Enqueue(new DebugBreakStationCommand("st_edge"));
             sim.Step(_data.Config.SimStep);
+            double broke = s.TotalDays;
             var st = s.Station("st_edge");
             Assert.IsTrue(st.Broken);
-            RunDays(sim, 3);
-            Assert.IsTrue(st.Broken, "부르지 않으면 계속 고장");
-            long cash = s.Cash;
-            double called = s.TotalDays;
-            var events = new List<SimEvent>();
-            sim.Enqueue(new CallRepairCommand("st_edge"));
-            sim.Enqueue(new CallRepairCommand("st_edge")); // 두 번 눌러도 한 번만
-            sim.Step(_data.Config.SimStep);
-            Assert.AreEqual(cash - b.RepairCost, s.Cash, "수리비는 부를 때 낸다");
+            Assert.IsTrue(st.RepairCalled, "고장 나면 수리 기사를 자동으로 부른다");
+            Assert.AreEqual(cash - b.RepairCost, s.Cash, "수리비는 고장 때 자동으로 나간다");
             Assert.AreEqual(b.RepairCost, s.MonthRepairs);
             Assert.IsTrue(SimTestKit.RunUntil(sim, () => BreakdownSystem.Repairing(st), 4000) >= 0);
-            Assert.AreEqual(called + b.TechArrivalDays, s.TotalDays, 0.02, "기사는 techArrivalDays 뒤 도착");
+            Assert.AreEqual(broke + b.TechArrivalDays, s.TotalDays, 0.02, "기사는 techArrivalDays 뒤 도착");
             Assert.IsTrue(SimTestKit.RunUntil(sim, () => !st.Broken, 4000) >= 0);
-            Assert.AreEqual(called + b.TechArrivalDays + b.RepairDays, s.TotalDays, 0.02, "repairDays 뒤 복구");
+            Assert.AreEqual(broke + b.TechArrivalDays + b.RepairDays, s.TotalDays, 0.02, "repairDays 뒤 복구");
             sim.DrainEvents(events);
+            Assert.AreEqual(1, events.OfType<StationBroken>().Count());
             Assert.AreEqual(1, events.OfType<RepairCalled>().Count());
             Assert.AreEqual(1, events.OfType<StationRepaired>().Count());
             Assert.IsFalse(st.RepairCalled);
@@ -110,7 +107,6 @@ namespace SofaSoGood.Tests
             var s = sim.State;
             sim.Enqueue(new DebugBreakStationCommand("st_cut"));
             sim.Step(_data.Config.SimStep);
-            sim.Enqueue(new CallRepairCommand("st_cut"));
             RunDays(sim, _data.Config.DaysPerWeek * _data.Config.WeeksPerMonth + 0.2);
             var rep = s.Reports.Single();
             Assert.AreEqual(_data.Events.Breakdown.RepairCost, rep.Repairs);
@@ -119,16 +115,15 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void NonMachine_CannotBreak_RepairOnHealthy_Ignored()
+        public void NonMachine_CannotBreak_NoCharge()
         {
             var sim = New();
             var s = sim.State;
             long cash = s.Cash;
             sim.Enqueue(new DebugBreakStationCommand("st_asm"));
-            sim.Enqueue(new CallRepairCommand("st_cut"));
             sim.Step(_data.Config.SimStep);
             Assert.IsFalse(s.Station("st_asm").Broken, "조립은 기계가 없다");
-            Assert.AreEqual(cash, s.Cash, "고장 안 난 곳은 부를 수 없다");
+            Assert.AreEqual(cash, s.Cash, "고장이 없으면 수리비도 없다");
         }
     }
 }

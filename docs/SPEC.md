@@ -96,7 +96,6 @@ Game.Unity (MonoBehaviour)
 | `SetMultitask` | bool | 전체 겸업 허용 토글 (기본 true) |
 | `HireCandidate` | candidateId | 고용 (한도 확인) |
 | `FireWorker` | workerId | 해고, 퇴직금 지출 |
-| `CallRepair` | stationId | 수리 기사 호출, 비용 지출 |
 | `Debug*` | 다양 | 디버그 빌드 전용 (돈 추가, 주문 생성, 16배속) |
 
 ### SimEvent (View·UI 알림용, M1)
@@ -383,10 +382,11 @@ docs/
 
 ```json
 { "meanDaysBetweenOffers": 4.0, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1, "firstOfferOnDay": 0,
-  "firstOffer": { "client": "client_a", "product": "nightstand", "qty": [4, 6], "leadDays": [18, 22] } }
+  "firstOffer": { "client": "client_a", "product": "nightstand", "qty": [4, 6], "leadDays": [18, 22], "materialDelayDays": 0 } }
 ```
 
 - `firstOffer` (M1.7R2, 선택): 새 게임 첫 제안을 "작고 쉬운 주문"으로 고정한다. 거래처·품목은 고정, 수량·납기는 범위 안 무작위, 단가는 일반 규칙. 없으면 첫 제안도 일반 규칙.
+  - `materialDelayDays` (≥ 0): 첫 제안을 수락하면 자재 트럭이 오는 날. 0 = 수락 즉시 (첫날, `Offer.First`).
 - `meanDaysBetweenOffers` 5.5 → **4.0** (M1.7R2, 제안 공급 부족 해소).
 
 - `firstOfferOnDay` (M1.6, ≥ 0): 새 게임에서 첫 제안을 바로 만드는 날. 0 = 첫 스텝. 그 뒤는 매일 확률로.
@@ -571,7 +571,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 
 ### 7.5 트럭
 
-- **자재 트럭**: 수락 `materialTruckDelayDays`일 뒤 시작 시각에 `materialIn` 앞에 도착한다. 직원이 하역(7.3 도크 일)을 끝내면 떠난다. 도크마다 트럭은 한 대씩이고, 먼저 예약된 트럭이 먼저 댄다.
+- **자재 트럭**: 수락 `materialTruckDelayDays`일 뒤 시작 시각에 (첫 제안은 `firstOffer.materialDelayDays`, 0이면 바로) `materialIn` 앞에 도착한다. 직원이 하역(7.3 도크 일)을 끝내면 떠난다. 도크마다 트럭은 한 대씩이고, 먼저 예약된 트럭이 먼저 댄다.
 - **픽업 트럭**: 픽업일 시작 시각에 `dockOut`에 도착한다. 창고에 그 주문의 완성품이 있으면 상차한다. `pickupWaitDays` 동안 기다리며 그동안 완성되는 것도 싣는다. 시간이 지나면 실은 만큼 가지고 떠난다.
 - **일찍 가져가기 (M1.7R)**: 진행 주문의 완성품이 남은 수량만큼 모두 출고 영역(바닥 더미, 출고 칸에 세운 대차)에 모이면 "납품 준비 완료"(`Order.ReadyDay`, 이벤트 `OrderReady`, 토스트·주문 패널 표시)가 되고, 픽업일 전이라도 **다음 날 시작에** 픽업 트럭이 온다 (예약된 픽업 트럭의 도착일을 당긴다). 상차가 끝나면 바로 입금하고 지연은 0이다. 다음 날이 이미 픽업일이면 그대로 픽업일에 온다.
 - 일찍 온 트럭이 기다림 안에 다 싣지 못하고 떠나도 픽업일 전이면 늦은 게 아니다 (`Late`가 되지 않고 `retryTruckEveryDays` 뒤 다시 온다). 픽업일까지 준비가 안 되면 지금처럼 픽업일에 오고 아래 지연 규칙을 적용한다.
@@ -594,10 +594,10 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 ### 7.7 고장
 
 - 매일 시작 시 `hasMachine` 스테이션마다 `dailyChancePerMachine` 확률로 고장.
-- 고장: 진행 멈춤, 연기 이펙트, 토스트. 플레이어가 `CallRepair` → 비용 지출 → `techArrivalDays` 뒤 수리 기사 도착(원으로 표시해도 됨) → `repairDays` 뒤 복구.
+- 고장: 진행 멈춤, 연기 이펙트, 토스트. **수리 기사는 자동으로 부른다** (M1 플레이테스트 피드백, `CallRepair` 커맨드·버튼 없음): 고장 순간 `repairCost` 자동 지출 → `techArrivalDays` 뒤 수리 기사 도착(원으로 표시) → `repairDays` 뒤 복구.
 - (M1.8 구현) `BreakdownSystem`(Money 다음): `StationState.Broken·RepairCalled·TechArriveDay·RepairDoneDay`. 고장 난 스테이션은 일감 0(`WorkCount`)이라 담당은 하던 아이템도 놓고 다른 일(규칙 b)을 한다. 처리 중 아이템은 그대로 멈췄다가 고치면 이어서 한다. 공급(당겨 오기·자재 싣기)은 계속된다. 고장 중에는 정체 경고를 세지 않는다.
-- 수리비는 부를 때 현금에서 빠지고 그 달 정산의 수리비(`MonthRepairs`)로 적힌다. 고장 안 난 곳·이미 부른 곳은 무시.
-- 화면: 기계 위 깜빡이는 회색 원(`fx_smoke`), 그 위 "고장!" + "수리 기사 부르기 ◎300" 버튼 → "기사 오는 중 · n일" → 기사(주황 원 `char_tech`)가 작업자 자리에 서고 "수리 중 n%". 토스트: 고장·호출·수리 완료.
+- 수리비는 고장 때 현금에서 바로 빠지고 그 달 정산의 수리비(`MonthRepairs`)로 적힌다 (`BreakdownSystem.Break`가 `RepairCalled` 이벤트도 보낸다).
+- 화면: 기계 위 깜빡이는 회색 원(`fx_smoke`), 그 위 "기사 오는 중 · n일" → 기사(주황 원 `char_tech`)가 작업자 자리에 서고 "수리 중 n%". 토스트: 고장(수리비 함께)·수리 완료.
 - 디버그·캡처용 `DebugBreakStationCommand`(개발 빌드만).
 
 ### 7.8 고용
@@ -605,11 +605,12 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - 매월 초 지원자 `candidatesPerMonth`명 생성 (능력치 `statMin`~`statMax`, 이름은 이름 풀에서).
 - 고용 시 즉시 합류. 직원 수가 `workerCap`이면 고용 불가.
 - 해고 시 퇴직금 = 월급 × `severanceMonths`.
+- **월급 일할 계산** (M1 플레이테스트 피드백): 월급 × (그 달 일한 날 / 28). 일한 날 = 정산일(또는 해고일) − max(그 달 첫날, `Worker.HiredDay`). 해고한 직원 몫은 해고할 때 바로 내고(`MonthSalaryPaid`) 정산 월급에 더한다 (`MoneySystem.ProratedSalary`).
 - 새 게임 시작 시 `startWorkers`명을 무작위로 만들어 `startAssignments` 순서(가공·엣지·조립·포장)로 배치한다 (M1.10R: 1~4명 자유. M1.7R: 새 게임 2명 가공·조립, 테스트 시나리오 4명).
 - 첫 달 지원자 중 1명은 stamina ≥ `firstMonthStaminaMin` (`WorkerOps.CreateCandidates`, 고용 화면은 M1.9).
 - (M1.9 구현) `GameState.Candidates`: 새 게임에서 첫 달 지원자를 만들고, `HiringSystem`(Money 다음)이 매월 1일에 새로 뽑는다 (지난달 지원자는 떠난다, 이벤트 `CandidatesArrived`).
-- `HireCandidateCommand(index, name)`: 이름이 맞을 때만 (늦게 온 클릭 거르기). 새 직원은 담당 없음으로 자재 하역 자리에 선다 → 플레이어가 클릭해서 담당을 정한다. 월급은 월말 정산 때 그때 있는 직원 전원에게 한 달 치 (일할 계산 없음, M1 단순화).
-- `FireWorkerCommand(workerId)`: 퇴직금(월급 × `severanceMonths`, 반올림)을 바로 내고 `MonthSeverance`에 적는다. 해고된 직원(`Worker.Fired`)은 새 일을 잡지 않고, 하던 운반을 끝까지 한 뒤(일이 없어지면) 공장에서 빠진다. 해고되지 않은 직원이 1명이면 해고할 수 없다.
+- `HireCandidateCommand(index, name)`: 이름이 맞을 때만 (늦게 온 클릭 거르기). 새 직원은 담당 없음으로 자재 하역 자리에 선다 → 플레이어가 클릭해서 담당을 정한다. 월급은 일할 계산 (위).
+- `FireWorkerCommand(workerId)`: 퇴직금(월급 × `severanceMonths`, 반올림)과 그 달 일한 날만큼의 월급을 바로 내고 `MonthSeverance`에 적는다. 해고된 직원(`Worker.Fired`)은 새 일을 잡지 않고, 하던 운반을 끝까지 한 뒤(일이 없어지면) 공장에서 빠진다. 해고되지 않은 직원이 1명이면 해고할 수 없다.
 - 화면: HUD "직원" 버튼 → 오른쪽 직원 패널 (주문 패널과 번갈아 열림). 위 "우리 직원 n/cap명"(이름·담당·월급, 능력치, 해고 버튼에 퇴직금), 아래 "이번 달 지원자"(이름·월급, 능력치, 고용 버튼. 가득 차면 끄고 이유 표시). 토스트: 입사·해고·새 지원자.
 
 ### 7.9 세이브

@@ -390,6 +390,7 @@ namespace SofaSoGood.Core.Data
                 if (d.Product(fo.Product) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, "firstOffer.product", fo.Product));
                 if (fo.Qty.Min < 1 || fo.Qty.Max < fo.Qty.Min) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "firstOffer.qty", $"{fo.Qty.Min}..{fo.Qty.Max}"));
                 if (fo.LeadDays.Min < 1 || fo.LeadDays.Max < fo.LeadDays.Min) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "firstOffer.leadDays", $"{fo.LeadDays.Min}..{fo.LeadDays.Max}"));
+                NonNegative(e, F, "firstOffer.materialDelayDays", fo.MaterialDelayDays);
             }
         }
 

@@ -41,7 +41,7 @@ namespace SofaSoGood.Core.Systems
             var offer = new Offer
             {
                 Id = s.NextOfferId++, ClientId = client.Id, ProductId = product, Qty = qty, UnitFee = fee, LeadDays = lead,
-                CreatedDay = s.TotalDays, ExpireDay = Math.Floor(s.TotalDays + 1e-9) + d.Offers.OfferExpireDays,
+                CreatedDay = s.TotalDays, ExpireDay = Math.Floor(s.TotalDays + 1e-9) + d.Offers.OfferExpireDays, First = fixedFirst != null,
             };
             s.Offers.Add(offer);
             ctx.Events.Emit(new OfferCreated(offer.Id));
@@ -221,11 +221,12 @@ namespace SofaSoGood.Core.Systems
             var cfg = d.Config;
             int today = (int)Math.Floor(s.TotalDays + 1e-9);
             var prev = Calendar.FromDayIndex(cfg, today - 1); // 정산하는 달 = 어제가 속한 달
-            long salaries = 0;
-            foreach (var w in s.Workers) salaries += WorkerOps.Salary(w, d.Workers);
+            // 월급 일할 계산: 이번 달에 일한 날 / 한 달 일수 (월중 고용), 해고한 직원 몫은 해고할 때 이미 냈다
+            long salaries = s.MonthSalaryPaid;
+            foreach (var w in s.Workers) if (!w.Fired) salaries += ProratedSalary(w, d, s.TotalDays);
             long rent = cfg.RentPerMonth != null && cfg.RentPerMonth.TryGetValue(s.FactoryId, out int r) ? r : 0;
             long cost = salaries + rent + s.MonthRepairs + s.MonthSeverance;
-            s.Cash -= salaries + rent; // 수리비·퇴직금은 낼 때 이미 뺐다 (M1.8·M1.9)
+            s.Cash -= salaries - s.MonthSalaryPaid + rent; // 수리비·퇴직금·해고 직원 월급은 낼 때 이미 뺐다 (M1.8·M1.9)
             var rep = new MonthReport
             {
                 Year = prev.Year, Month = prev.Month, Revenue = s.MonthRevenue, Salaries = salaries, Rent = rent,
@@ -236,9 +237,26 @@ namespace SofaSoGood.Core.Systems
             s.MonthRevenue = 0;
             s.MonthRepairs = 0;
             s.MonthSeverance = 0;
+            s.MonthSalaryPaid = 0;
             ctx.Events.Emit(new MonthSettled(rep));
             s.NegativeMonths = s.Cash < 0 ? s.NegativeMonths + 1 : 0;
             if (s.NegativeMonths >= cfg.BankruptcyMonths) ctx.Events.Emit(new GameOverWarning(s.NegativeMonths));
+        }
+
+        /// <summary>
+        /// 이번 달 월급 (일할 계산): 월급 × (이번 달 일한 날 / 한 달 일수). now는 정산 시점(다음 달 첫날) 또는 해고 시점 (누적 일수).
+        /// 일한 날 = 오늘 − max(이번 달 첫날, 고용한 날).
+        /// </summary>
+        public static long ProratedSalary(Worker w, DataSet d, double now)
+        {
+            var cfg = d.Config;
+            int perMonth = cfg.DaysPerWeek * cfg.WeeksPerMonth;
+            int today = (int)Math.Floor(now + 1e-9);
+            // 정산 시점(월 첫날)이면 지난달, 아니면 이번 달
+            int monthStart = today % perMonth == 0 ? today - perMonth : today - today % perMonth;
+            int from = Math.Max(monthStart, (int)Math.Floor(w.HiredDay + 1e-9));
+            int days = Math.Max(0, Math.Min(perMonth, today - from));
+            return (long)Math.Round((double)WorkerOps.Salary(w, d.Workers) * days / perMonth);
         }
 
         /// <summary>경리 실장 코멘트 키: 이익률 구간(loss·thin·ok·great) + 문구 번호 1~clerkVariants.</summary>

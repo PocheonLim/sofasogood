@@ -106,6 +106,9 @@ namespace SofaSoGood.Core.Model
         /// <summary>도우러 간 스테이션 index (M1.10R, 한 묶음을 끝낼 때까지 머문다). 없으면 -1.</summary>
         public int HelpIndex = -1;
 
+        /// <summary>고용한 날 (누적 일수, 시작 직원은 0). 월급 일할 계산에 쓴다.</summary>
+        public double HiredDay;
+
         /// <summary>해고됨 (M1.9): 새 일을 잡지 않고, 하던 운반이 끝나면(또는 놓을 수 있으면) 공장을 떠난다.</summary>
         public bool Fired;
 

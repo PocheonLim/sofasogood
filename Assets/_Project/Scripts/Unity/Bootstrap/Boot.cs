@@ -241,10 +241,8 @@ namespace SofaSoGood.Unity.Bootstrap
                     Hud.ShowText(Loc.Get("notice.candidates", ca.Count));
                     break;
                 case StationBroken sb:
-                    Hud.ShowText(Loc.Get("notice.station_broken", StationName(sb.StationId)));
-                    break;
-                case RepairCalled rc:
-                    Hud.ShowText(Loc.Get("notice.repair_called", MoneyFormat.Format(rc.Cost, Simulation.Data.Config.CurrencySymbolKey)));
+                    // 고장 나면 수리 기사를 자동으로 부른다: 토스트 하나로 고장과 수리비를 함께 알린다
+                    Hud.ShowText(Loc.Get("notice.station_broken", StationName(sb.StationId), MoneyFormat.Format(Simulation.Data.Events.Breakdown.RepairCost, Simulation.Data.Config.CurrencySymbolKey)));
                     break;
                 case StationRepaired sr:
                     Hud.ShowText(Loc.Get("notice.station_repaired", StationName(sr.StationId)));

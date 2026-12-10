@@ -11,8 +11,8 @@ using UnityEngine.UIElements;
 namespace SofaSoGood.Unity.View
 {
     /// <summary>
-    /// 고장 표시 (M1.8, SPEC 7.7·8장): 고장 난 기계 위에 깜빡이는 회색 연기 원(fx_smoke), 상태 글자와 "수리 기사 부르기" 버튼,
-    /// 수리 기사가 도착하면 스테이션 앞에 주황 원(char_tech). 버튼은 CallRepairCommand를 넣는다.
+    /// 고장 표시 (M1.8, SPEC 7.7·8장): 고장 난 기계 위에 깜빡이는 회색 연기 원(fx_smoke)과 상태 글자 (기사 오는 중·수리 중).
+    /// 수리 기사는 자동으로 오고(BreakdownSystem), 도착하면 스테이션 앞에 주황 원(char_tech).
     /// </summary>
     public sealed class BreakdownView : MonoBehaviour
     {
@@ -30,7 +30,6 @@ namespace SofaSoGood.Unity.View
             public Vector3 Top;
             public VisualElement Box;
             public Label Status;
-            public Button Call;
             public string Shown;
             public int Mode = -1;
         }
@@ -92,11 +91,6 @@ namespace SofaSoGood.Unity.View
             e.Status = new Label { pickingMode = PickingMode.Ignore };
             e.Status.AddToClassList("repair-status");
             e.Box.Add(e.Status);
-            string id = def.Id;
-            e.Call = new Button(() => _sim.Enqueue(new CallRepairCommand(id)));
-            e.Call.AddToClassList("hud-btn");
-            e.Call.AddToClassList("repair-btn");
-            e.Box.Add(e.Call);
             e.Box.style.display = DisplayStyle.None;
             _ui.WorldLayer.Add(e.Box);
             return e;
@@ -106,8 +100,6 @@ namespace SofaSoGood.Unity.View
         {
             if (_sim == null) return;
             var s = _sim.State;
-            string sym = _sim.Data.Config.CurrencySymbolKey;
-            int cost = _sim.Data.Events.Breakdown.RepairCost;
             foreach (var e in _entries)
             {
                 var st = s.Stations[e.Index];
@@ -118,8 +110,6 @@ namespace SofaSoGood.Unity.View
                     e.Smoke.gameObject.SetActive(mode != 0);
                     e.Tech.gameObject.SetActive(mode == 3);
                     e.Box.style.display = mode == 0 ? DisplayStyle.None : DisplayStyle.Flex;
-                    e.Call.style.display = mode == 1 ? DisplayStyle.Flex : DisplayStyle.None;
-                    e.Call.text = Loc.Get("ui.repair.call", MoneyFormat.Format(cost, sym));
                 }
                 if (mode == 0) continue;
                 // 연기: 0.5초마다 깜빡임 (수리 중에는 옅게)

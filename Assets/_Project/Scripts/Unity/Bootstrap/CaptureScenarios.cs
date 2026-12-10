@@ -159,15 +159,9 @@ namespace SofaSoGood.Unity.Bootstrap
             });
             Add(new CaptureScenario
             {
-                Id = "breakdown",
-                Setup = sim => DebugScenarios.Breakdown(sim, false),
-                ShotSeconds = new[] { 3f }, // 가공 기계 고장: 연기 + "고장!" + 수리 기사 부르기 버튼, 가공 담당은 다른 일
-            });
-            Add(new CaptureScenario
-            {
-                Id = "repair",
-                Setup = sim => DebugScenarios.Breakdown(sim, true),
-                ShotSeconds = new[] { 2f, 7f, 16.5f }, // 기사 오는 중 · 수리 중(주황 원) · 수리 완료 토스트
+                Id = "breakdown_auto",
+                Setup = DebugScenarios.Breakdown,
+                ShotSeconds = new[] { 2f, 7f }, // 고장 알림 토스트 + 연기 · 기사 오는 중 → 자동으로 온 기사가 수리 중(주황 원)
             });
             Add(new CaptureScenario
             {

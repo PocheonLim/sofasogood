@@ -69,6 +69,21 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
+        public void FirstOffer_Accepted_MaterialTruckComesSameDay()
+        {
+            var sim = NewGame();
+            sim.Step(Step(sim));
+            var o = sim.State.Offers.Single();
+            Assert.IsTrue(o.First);
+            sim.Enqueue(new AcceptOfferCommand(o.Id));
+            sim.Step(Step(sim));
+            Assert.AreEqual(0, _data.Offers.FirstOffer.MaterialDelayDays, 1e-9);
+            var t = sim.State.Trucks.First(x => x.Kind == TruckKind.Material);
+            Assert.IsTrue(t.Docked, "첫 주문은 자재 트럭이 첫날 바로 온다");
+            Assert.Less(sim.State.TotalDays, 0.05);
+        }
+
+        [Test]
         public void Offers_ExpireAfterOfferExpireDays_AndNeverExceedMaxOpen()
         {
             var sim = NewGame();

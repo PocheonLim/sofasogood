@@ -222,13 +222,12 @@ namespace SofaSoGood.Unity.Bootstrap
             s.Cash = 7240;
         }
 
-        /// <summary>breakdown / repair (M1.8): 협탁 자재를 넣고 가공 기계를 고장 낸다. callRepair면 바로 수리 기사를 부른다.</summary>
-        public static void Breakdown(Simulation sim, bool callRepair)
+        /// <summary>breakdown_auto: 자재를 넣고 가공 기계를 고장 낸다 (수리 기사는 자동으로 온다).</summary>
+        public static void Breakdown(Simulation sim)
         {
             sim.State.FirstOfferDone = true;
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, 20));
             sim.Enqueue(new DebugBreakStationCommand("st_cut"));
-            if (callRepair) sim.Enqueue(new CallRepairCommand("st_cut"));
             sim.ApplyCommands();
         }
 

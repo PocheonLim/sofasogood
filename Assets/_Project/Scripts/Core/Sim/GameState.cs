@@ -113,6 +113,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>이번 달 퇴직금 (M1.9).</summary>
         public long MonthSeverance;
 
+        /// <summary>이번 달 이미 낸 월급 (해고한 직원의 일할 월급). 정산 때 월급에 더하고 0으로.</summary>
+        public long MonthSalaryPaid;
+
         /// <summary>현금이 음수로 월말을 맞은 연속 달 수.</summary>
         public int NegativeMonths;
 

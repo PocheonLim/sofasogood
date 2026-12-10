@@ -327,10 +327,6 @@ MonoBehaviour:
     m_Key: notice.order_ready
     m_Metadata:
       m_Items: []
-  - m_Id: 683754074165248
-    m_Key: ui.repair.call
-    m_Metadata:
-      m_Items: []
   - m_Id: 683754124496896
     m_Key: ui.repair.broken
     m_Metadata:
@@ -345,10 +341,6 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 683754124496899
     m_Key: notice.station_broken
-    m_Metadata:
-      m_Items: []
-  - m_Id: 683754124496900
-    m_Key: notice.repair_called
     m_Metadata:
       m_Items: []
   - m_Id: 683754124496901

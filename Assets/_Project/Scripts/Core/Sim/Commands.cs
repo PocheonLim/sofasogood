@@ -142,12 +142,13 @@ namespace SofaSoGood.Core.Sim
             w.X = w.PrevX = pos.X;
             w.Y = w.PrevY = pos.Y;
             w.DecisionTimer = 0;
+            w.HiredDay = Math.Floor(s.TotalDays + 1e-9);
             s.Workers.Add(w);
             ctx.Events.Emit(new WorkerHired(w.Id));
         }
     }
 
-    /// <summary>직원 해고 (M1.9, SPEC 7.8): 퇴직금(월급 × severanceMonths)을 바로 내고, 하던 운반을 마치면 떠난다. 마지막 1명은 해고할 수 없다.</summary>
+    /// <summary>직원 해고 (M1.9, SPEC 7.8): 퇴직금(월급 × severanceMonths)과 이번 달 일한 날만큼의 월급을 바로 내고, 하던 운반을 마치면 떠난다. 마지막 1명은 해고할 수 없다.</summary>
     public sealed class FireWorkerCommand : ICommand
     {
         /// <summary>직원 ID.</summary>
@@ -173,10 +174,13 @@ namespace SofaSoGood.Core.Sim
             var w = s.Worker(WorkerId);
             if (w == null || w.Fired || Remaining(s) <= 1) return;
             long pay = Severance(w, ctx.Data.Workers);
+            // 이번 달 일한 날만큼 월급을 바로 준다 (일할 계산, M1 플레이테스트 피드백)
+            long salary = MoneySystem.ProratedSalary(w, ctx.Data, s.TotalDays);
             w.Fired = true;
             w.Assignment = null;
-            s.Cash -= pay;
+            s.Cash -= pay + salary;
             s.MonthSeverance += pay;
+            s.MonthSalaryPaid += salary;
             foreach (var c in s.Carts) if (c.FilledBy == w.Id) c.FilledBy = -1;
             w.DecisionTimer = 0;
             ctx.Events.Emit(new WorkerFired(w.Id, w.Name, pay));
@@ -204,30 +208,6 @@ namespace SofaSoGood.Core.Sim
         }
     }
 
-    /// <summary>수리 기사 호출 (M1.8, SPEC 7.7): 고장 난 스테이션이고 아직 안 불렀으면 repairCost를 내고 techArrivalDays 뒤 기사가 온다.</summary>
-    public sealed class CallRepairCommand : ICommand
-    {
-        /// <summary>스테이션 ID.</summary>
-        public readonly string StationId;
-
-        /// <summary>스테이션 ID로 만든다.</summary>
-        public CallRepairCommand(string stationId) { StationId = stationId; }
-
-        /// <inheritdoc />
-        public void Execute(GameState s, StepContext ctx)
-        {
-            var st = s.Station(StationId);
-            if (st == null || !st.Broken || st.RepairCalled) return;
-            var b = ctx.Data.Events.Breakdown;
-            st.RepairCalled = true;
-            st.TechArriveDay = s.TotalDays + b.TechArrivalDays;
-            st.RepairDoneDay = -1;
-            s.Cash -= b.RepairCost;
-            s.MonthRepairs += b.RepairCost;
-            ctx.Events.Emit(new RepairCalled(StationId, b.RepairCost));
-        }
-    }
-
     /// <summary>디버그: 기계 스테이션을 바로 고장 낸다 (개발 빌드·캡처·테스트).</summary>
     public sealed class DebugBreakStationCommand : ICommand
     {
@@ -246,7 +226,7 @@ namespace SofaSoGood.Core.Sim
         }
     }
 
-    /// <summary>하청 제안 수락 (M1.6): 주문을 만들고 자재 트럭(다음 날 시작)·픽업 트럭(픽업일 시작)을 예약한다. 진행 주문이 maxActiveOrders면 무시.</summary>
+    /// <summary>하청 제안 수락 (M1.6): 주문을 만들고 자재 트럭(다음 날 시작, 첫 제안은 바로)·픽업 트럭(픽업일 시작)을 예약한다. 진행 주문이 maxActiveOrders면 무시.</summary>
     public sealed class AcceptOfferCommand : ICommand
     {
         /// <summary>제안 ID.</summary>
@@ -272,7 +252,9 @@ namespace SofaSoGood.Core.Sim
                 AcceptedDay = s.TotalDays, PickupDay = today + offer.LeadDays, State = Model.OrderState.Active,
             };
             s.Orders.Add(order);
-            s.Trucks.Add(new Model.Truck { Id = s.NextTruckId++, Kind = Model.TruckKind.Material, OrderId = order.Id, ArriveDay = today + ctx.Data.Offers.MaterialTruckDelayDays, Remaining = order.Qty });
+            // 첫날 쉬운 주문은 자재 트럭이 바로 온다 (firstOffer.materialDelayDays, M1 플레이테스트 피드백)
+            double delay = offer.First && ctx.Data.Offers.FirstOffer != null ? ctx.Data.Offers.FirstOffer.MaterialDelayDays : ctx.Data.Offers.MaterialTruckDelayDays;
+            s.Trucks.Add(new Model.Truck { Id = s.NextTruckId++, Kind = Model.TruckKind.Material, OrderId = order.Id, ArriveDay = delay <= 0 ? s.TotalDays : today + delay, Remaining = order.Qty });
             s.Trucks.Add(new Model.Truck { Id = s.NextTruckId++, Kind = Model.TruckKind.Pickup, OrderId = order.Id, ArriveDay = order.PickupDay });
             ctx.Events.Emit(new OrderAccepted(order.Id));
         }

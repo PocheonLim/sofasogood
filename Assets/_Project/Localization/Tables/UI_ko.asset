@@ -422,8 +422,8 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 683754124496899
-    m_Localized: "{0} \uAE30\uACC4 \uACE0\uC7A5! \uC704\uC758 \uBC84\uD2BC\uC73C\uB85C
-      \uC218\uB9AC \uAE30\uC0AC\uB97C \uBD80\uB974\uC138\uC694"
+    m_Localized: "{0} \uAE30\uACC4 \uACE0\uC7A5! \uC218\uB9AC \uAE30\uC0AC\uB97C
+      \uBD88\uB800\uC2B5\uB2C8\uB2E4 (\uC218\uB9AC\uBE44 {1})"
     m_Metadata:
       m_Items: []
   - m_Id: 683754124496900

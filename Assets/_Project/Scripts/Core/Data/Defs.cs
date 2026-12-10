@@ -221,6 +221,9 @@ namespace SofaSoGood.Core.Data
         public string Product;
         public IntRange Qty;
         public IntRange LeadDays;
+
+        /// <summary>첫 제안을 수락하면 자재 트럭이 오는 데 걸리는 날 (0 = 바로).</summary>
+        public double MaterialDelayDays;
     }
 
     /// <summary>events.json의 고장 규칙.</summary>
