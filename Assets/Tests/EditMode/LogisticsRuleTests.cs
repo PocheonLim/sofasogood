@@ -174,5 +174,23 @@ namespace SofaSoGood.Tests
             }
             Assert.IsFalse(events.OfType<Notice>().Any());
         }
+    
+        [Test]
+        public void PackHaulAlert_NotWhenLogisticsWorkerExists()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            var packer = SimTestKit.PlaceWorker(sim, "st_pack");
+            SimTestKit.PlaceWorker(sim, "st_cut", 50, 0, Worker.LogisticsAssignment);
+            var L = _data.Balance.Logistics;
+            var events = new List<SimEvent>();
+            int steps = (int)System.Math.Round((L.PackHaulAlertDays + 3) * _data.Config.SecondsPerDay / Dt);
+            for (int i = 0; i < steps; i++)
+            {
+                packer.DayHaulSeconds = packer.DaySeconds;
+                sim.Step(Dt);
+                sim.DrainEvents(events);
+            }
+            Assert.IsFalse(events.OfType<Notice>().Any(), "물류 담당이 이미 있으면 권유 알림을 띄우지 않는다");
+        }
     }
 }

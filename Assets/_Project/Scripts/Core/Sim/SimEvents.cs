@@ -109,7 +109,7 @@ namespace SofaSoGood.Core.Sim
     /// <summary>알림 Loc 키.</summary>
     public static class NoticeKeys
     {
-        /// <summary>포장 담당이 운반에 시간을 많이 쓴다 (출하 담당 권유).</summary>
+        /// <summary>포장 담당이 운반에 시간을 많이 쓴다 (물류 담당 권유).</summary>
         public const string PackHaulHigh = "notice.pack_haul_high";
     }
 

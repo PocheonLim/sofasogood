@@ -113,6 +113,9 @@ namespace SofaSoGood.Core.Model
         /// <summary>바닥에 더 내릴 수 없어 대차째 목표 칸에 두러 가는 중인지.</summary>
         public bool PlaceOnly;
 
+        /// <summary>미리 세워 두기 (M1.7R): 투입 대차가 아직 비기 전에 찬 대차를 옆 칸에 세우고 빌 때까지 기다린 뒤 교체한다.</summary>
+        public bool Prestage;
+
         /// <summary>진행 단계.</summary>
         public HaulPhase Phase;
 

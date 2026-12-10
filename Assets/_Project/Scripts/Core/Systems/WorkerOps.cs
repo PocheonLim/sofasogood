@@ -34,7 +34,7 @@ namespace SofaSoGood.Core.Systems
 
         /// <summary>
         /// 이번 달 지원자 candidatesPerMonth명을 만든다 (ID는 고용할 때 매긴다: -1). 첫 달이면 그중 한 명은
-        /// 체력을 firstMonthStaminaMin 이상으로 보장한다 (출하 담당 후보, M1.6R). 고용 흐름은 M1.9.
+        /// 체력을 firstMonthStaminaMin 이상으로 보장한다 (물류 담당 후보, M1.6R). 고용 흐름은 M1.9.
         /// </summary>
         public static System.Collections.Generic.List<Worker> CreateCandidates(GameState s, DataSet data, Rng rng, bool firstMonth)
         {
@@ -71,10 +71,9 @@ namespace SofaSoGood.Core.Systems
             return pool[start];
         }
 
-        /// <summary>담당에 맞는 기본 자리: 스테이션 첫 작업자 자리, 출하 담당은 출고 영역 대기 자리, 없으면 자재 하역 자리.</summary>
+        /// <summary>담당에 맞는 기본 자리: 스테이션 첫 작업자 자리, 물류 담당·담당 없음은 자재 하역 자리 (물류 담당의 가장 잦은 일이 자재 싣기).</summary>
         public static GridPos HomeSpot(FactoryDef f, string assignment)
         {
-            if (assignment == Worker.ShippingAssignment && f.Outbound.WorkSpots != null && f.Outbound.WorkSpots.Length > 0) return f.Outbound.WorkSpots[0];
             var st = FindStation(f, assignment);
             if (st != null && st.Slots > 0) return st.OperatorSpots[0];
             return f.MaterialIn.WorkSpots.Length > 0 ? f.MaterialIn.WorkSpots[0] : new GridPos(0, 0);

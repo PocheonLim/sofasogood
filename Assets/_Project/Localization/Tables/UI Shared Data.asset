@@ -127,10 +127,6 @@ MonoBehaviour:
     m_Key: ui.factory.outbound
     m_Metadata:
       m_Items: []
-  - m_Id: 305285578379265
-    m_Key: ui.worker.shipping
-    m_Metadata:
-      m_Items: []
   - m_Id: 311154730881024
     m_Key: ui.debug.title
     m_Metadata:
@@ -187,24 +183,28 @@ MonoBehaviour:
     m_Key: ui.debug.block.pair_wait
     m_Metadata:
       m_Items: []
-  - m_Id: 385363192598528
-    m_Key: ui.shipping.title
-    m_Metadata:
-      m_Items: []
-  - m_Id: 385363255513088
-    m_Key: ui.shipping.empty
-    m_Metadata:
-      m_Items: []
-  - m_Id: 385363259707392
-    m_Key: ui.shipping.pick_title
-    m_Metadata:
-      m_Items: []
   - m_Id: 385363259707393
     m_Key: ui.common.close
     m_Metadata:
       m_Items: []
   - m_Id: 414496245174272
     m_Key: notice.pack_haul_high
+    m_Metadata:
+      m_Items: []
+  - m_Id: 589365310148608
+    m_Key: ui.worker.logistics
+    m_Metadata:
+      m_Items: []
+  - m_Id: 589367298248704
+    m_Key: ui.logistics.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 589367298248705
+    m_Key: ui.logistics.empty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 589367298248706
+    m_Key: ui.logistics.pick_title
     m_Metadata:
       m_Items: []
   m_Metadata:

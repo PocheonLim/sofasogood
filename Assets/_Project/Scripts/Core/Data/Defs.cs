@@ -86,7 +86,7 @@ namespace SofaSoGood.Core.Data
         public GridPos CartSpot;
     }
 
-    /// <summary>출고 대기 영역: 바닥 칸과 출하 담당 대기 자리.</summary>
+    /// <summary>출고 대기 영역: 바닥 칸과 물류 담당 대기 자리.</summary>
     [Serializable]
     public sealed class OutboundDef
     {
@@ -284,6 +284,8 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>이 시간(게임 초) 동안 진행이 없으면 정체 경고.</summary>
         public double StallWarnSeconds;
+        /// <summary>물류 담당이 찬 자재 대차를 투입 옆에 미리 세워 두는 기준: 투입 대차에 남은 아이템 수가 이 값 이하 (M1.7R).</summary>
+        public int PrestageMaxItems;
 
         /// <summary>포장 담당 운반 알림: 하루 운반 비율 기준 (0~1).</summary>
         public double PackHaulAlertRatio;

@@ -8,8 +8,8 @@ using UnityEngine.UIElements;
 namespace SofaSoGood.Unity.UI
 {
     /// <summary>
-    /// 재고·출하 담당 초상 (M1.5R.7): HUD 아래 왼쪽 48×48 칸에 직원 색 원 + 이름(없으면 "비어 있음").
-    /// 누르면 직원 목록 팝업(이름 · 현재 담당)이 뜨고, 고르면 AssignWorker(id, "shipping")을 넣는다.
+    /// 물류 담당 초상 (M1.5R.7): HUD 아래 왼쪽 48×48 칸에 직원 색 원 + 이름(없으면 "비어 있음").
+    /// 누르면 직원 목록 팝업(이름 · 현재 담당)이 뜨고, 고르면 AssignWorker(id, "logistics")을 넣는다.
     /// 글자는 담당자가 바뀔 때만 다시 쓴다.
     /// </summary>
     public sealed class ShippingPanel
@@ -36,7 +36,7 @@ namespace SofaSoGood.Unity.UI
             _sim = sim;
             _portrait = new VisualElement { name = "shipping-portrait" };
             _portrait.AddToClassList("shipping-portrait");
-            var title = new Label(Loc.Get("ui.shipping.title"));
+            var title = new Label(Loc.Get("ui.logistics.title"));
             title.AddToClassList("shipping-portrait__title");
             _dot = new VisualElement();
             _dot.AddToClassList("shipping-portrait__dot");
@@ -51,7 +51,7 @@ namespace SofaSoGood.Unity.UI
             _popup = new VisualElement { name = "shipping-popup" };
             _popup.AddToClassList("popup");
             _popup.AddToClassList("shipping-popup");
-            var head = new Label(Loc.Get("ui.shipping.pick_title"));
+            var head = new Label(Loc.Get("ui.logistics.pick_title"));
             head.AddToClassList("popup__title");
             _popup.Add(head);
             _list = new VisualElement();
@@ -99,14 +99,14 @@ namespace SofaSoGood.Unity.UI
                 if (!on) continue;
                 var w = workers[i];
                 _rows[i].text = Loc.Get("ui.worker.label", w.Name, WorkerView.AssignmentName(_sim, w.Assignment));
-                _rows[i].EnableInClassList("popup__row--current", w.Assignment == Worker.ShippingAssignment);
+                _rows[i].EnableInClassList("popup__row--current", w.Assignment == Worker.LogisticsAssignment);
             }
         }
 
         void Pick(int index)
         {
             var workers = _sim.State.Workers;
-            if (index < workers.Count) _sim.Enqueue(new AssignWorkerCommand(workers[index].Id, Worker.ShippingAssignment));
+            if (index < workers.Count) _sim.Enqueue(new AssignWorkerCommand(workers[index].Id, Worker.LogisticsAssignment));
             Close();
         }
 
@@ -115,13 +115,13 @@ namespace SofaSoGood.Unity.UI
         {
             Worker cur = null;
             foreach (var w in _sim.State.Workers)
-                if (w.Assignment == Worker.ShippingAssignment) { cur = w; break; }
+                if (w.Assignment == Worker.LogisticsAssignment) { cur = w; break; }
             int id = cur?.Id ?? -1;
             if (id != _shownId || (cur != null && cur.Name != _shownName))
             {
                 _shownId = id;
                 _shownName = cur?.Name;
-                _name.text = cur != null ? cur.Name : Loc.Get("ui.shipping.empty");
+                _name.text = cur != null ? cur.Name : Loc.Get("ui.logistics.empty");
                 _dot.EnableInClassList("shipping-portrait__dot--empty", cur == null);
                 if (IsOpen) RebuildList();
             }

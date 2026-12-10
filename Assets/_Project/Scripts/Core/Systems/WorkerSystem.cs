@@ -89,7 +89,8 @@ namespace SofaSoGood.Core.Systems
                 w.DayHaulSeconds = 0;
                 w.DaySeconds = 0;
             }
-            if (!notify || s.TotalDays - s.LastPackHaulNoticeDay < L.PackHaulAlertCooldownDays - 1e-9) return;
+            // 이미 물류 담당이 있으면 권유하지 않는다
+            if (!notify || Logistics.HasLogisticsWorker(s) || s.TotalDays - s.LastPackHaulNoticeDay < L.PackHaulAlertCooldownDays - 1e-9) return;
             s.LastPackHaulNoticeDay = Math.Floor(s.TotalDays + 1e-9);
             foreach (var w in s.Workers) w.HighHaulDays = 0;
             ctx.Events.Emit(new Notice(NoticeKeys.PackHaulHigh));
@@ -284,7 +285,7 @@ namespace SofaSoGood.Core.Systems
 
             // 3. 담당 공급
             var task = own >= 0 ? OwnSupply(s, ctx, w, own) : null;
-            if (task == null && w.Assignment == Worker.ShippingAssignment) task = ShippingWork(s, ctx, w);
+            if (task == null && w.Assignment == Worker.LogisticsAssignment) task = LogisticsWork(s, ctx, w);
             if (task != null)
             {
                 StartTask(s, ctx, w, task);
@@ -301,6 +302,8 @@ namespace SofaSoGood.Core.Systems
                     StartTask(s, ctx, w, task);
                     return;
                 }
+                // 물류 담당은 현장 작업(4b)을 돕지 않는다: 자리에 묶이면 물류 일이 밀린다
+                if (w.Assignment == Worker.LogisticsAssignment) { GoIdle(s, ctx, w); return; }
 
                 // 4b. 현장 돕기: 공정 순서(가공 → 엣지 → 조립 → 포장)가 앞선 곳 먼저, 같은 공정 안에서는 일감 점수로
                 int best = -1, bestScore = 0, bestRank = int.MaxValue;
@@ -367,7 +370,7 @@ namespace SofaSoGood.Core.Systems
         {
             var t = Logistics.FindPull(s, ctx, own, w);
             if (t != null) return t;
-            if (FeedsFromMaterial(s, ctx, own))
+            if (FeedsFromMaterial(s, ctx, own) && Logistics.MayDoMaterial(s, ctx, w))
             {
                 t = Logistics.FindLoadMaterial(s, ctx);
                 if (t != null) return t;
@@ -404,10 +407,43 @@ namespace SofaSoGood.Core.Systems
             return c != null && !c.IsEmpty && ProductionOps.NextProcess(ctx.Data, s.Item(c.Items[0])) == process;
         }
 
-        /// <summary>재고·출하 담당의 일: 출고 이동 → 빈 대차 반납 → 대차째 둔 것 정리.</summary>
-        static HaulTask ShippingWork(GameState s, StepContext ctx, Worker w)
+        /// <summary>
+        /// 물류 담당의 일 (M1.7R): 점수가 가장 높은 것 (같으면 가까운 것).
+        /// 출고 이동(포장 막힘 40 / 25), 자재 대차를 첫 공정 투입으로 배달(공정이 놀면 30 + 작업자 × 5, 미리 20),
+        /// 투입이 곧 빌 때 찬 자재 대차를 옆 칸에 미리 세워 두기(20), 빈 대차 반납(35), 자재 적재 자리에 빈 대차 놓기(18), 자재 싣기(15), 대차째 둔 것 정리(5).
+        /// </summary>
+        static HaulTask LogisticsWork(GameState s, StepContext ctx, Worker w)
         {
-            return Logistics.FindMoveToOutbound(s, ctx, out _, w) ?? Logistics.FindReturnEmpty(s, ctx, w) ?? Logistics.FindTidy(s, ctx);
+            HaulTask best = null;
+            int bestScore = 0, bestDist = 0;
+            void Offer(HaulTask t, int score)
+            {
+                if (t == null) return;
+                int d = Logistics.Distance(s, ctx, w, t);
+                if (best == null || score > bestScore || (score == bestScore && d < bestDist)) { best = t; bestScore = score; bestDist = d; }
+            }
+            var ob = Logistics.FindMoveToOutbound(s, ctx, out bool blocked, w);
+            Offer(ob, blocked ? Logistics.ScoreOutboundBlocked : Logistics.ScoreOutbound);
+            for (int i = 0; i < s.Stations.Count; i++)
+            {
+                if (!FeedsFromMaterial(s, ctx, i)) continue;
+                var t = Logistics.FindPull(s, ctx, i, w);
+                if (t != null && t.SourceSpot != ctx.Spots.MaterialCart?.Id) t = null;
+                var st = s.Stations[i];
+                if (t != null) Offer(t, st.Current >= 0 && st.Progress < 1 ? Logistics.ScorePullPrefetch : Logistics.ScorePullIdle + Logistics.ScorePullPerWorker * CountWorkingAt(s, st.Id));
+                // 미리 옆 칸에 세워 두기: 투입 대차가 곧 빈다
+                else Offer(Logistics.FindPrestage(s, ctx, i, w), Logistics.ScorePullPrefetch);
+            }
+            Offer(Logistics.FindReturnEmpty(s, ctx, w), Logistics.ScoreReturnEmpty);
+            var m = ctx.Spots.MaterialCart;
+            if (m != null && s.CartAt(m.Id) == null && s.Pallets.Count > 0)
+            {
+                var r = Logistics.FindReturnEmpty(s, ctx, w, m.Id);
+                Offer(r, Logistics.ScorePlaceMaterialCart);
+            }
+            Offer(Logistics.FindLoadMaterial(s, ctx), Logistics.ScoreLogisticsLoad);
+            Offer(Logistics.FindTidy(s, ctx), Logistics.ScoreTidy);
+            return best;
         }
 
         /// <summary>겸업 운반 돕기 (4a): 열린 운반 일 중 점수가 가장 높은 것. 같으면 가까운 것, 그다음 후보 순서.</summary>
@@ -428,7 +464,9 @@ namespace SofaSoGood.Core.Systems
             }
             var ob = Logistics.FindMoveToOutbound(s, ctx, out bool blocked, w);
             Offer(ob, blocked ? Logistics.ScoreOutboundBlocked : Logistics.ScoreOutbound);
-            Offer(Logistics.FindReturnEmpty(s, ctx, w), Logistics.ScoreReturnEmpty);
+            // 일 없는 물류 담당이 있으면 빈 대차 반납·정리는 물류 담당에게 맡긴다
+            bool logiFree = w.Assignment != Worker.LogisticsAssignment && Logistics.FreeLogisticsWorker(s);
+            if (!logiFree) Offer(Logistics.FindReturnEmpty(s, ctx, w), Logistics.ScoreReturnEmpty);
             for (int i = 0; i < s.Stations.Count; i++)
             {
                 var t = Logistics.FindPull(s, ctx, i, w);
@@ -439,8 +477,8 @@ namespace SofaSoGood.Core.Systems
                     : Logistics.ScorePullIdle + Logistics.ScorePullPerWorker * CountWorkingAt(s, st.Id);
                 Offer(t, score);
             }
-            Offer(Logistics.FindLoadMaterial(s, ctx), Logistics.ScoreLoadMaterial);
-            Offer(Logistics.FindTidy(s, ctx), Logistics.ScoreTidy);
+            if (Logistics.MayDoMaterial(s, ctx, w)) Offer(Logistics.FindLoadMaterial(s, ctx), Logistics.ScoreLoadMaterial);
+            if (!logiFree) Offer(Logistics.FindTidy(s, ctx), Logistics.ScoreTidy);
             for (int i = 0; i < s.Stations.Count; i++)
                 if (Logistics.IsCarryFed(ctx, i) && CountWorkingAt(s, s.Stations[i].Id) > 0)
                     Offer(Logistics.FindCarry(s, ctx, i), Logistics.ScoreCarry);
@@ -538,6 +576,12 @@ namespace SofaSoGood.Core.Systems
                 case HaulPhase.GoToEmpty:
                 {
                     var empty = s.Cart(t.SwapCartId);
+                    // 미리 세워 두기: 투입 대차에 아직 아이템이 있으면 그 옆에서 빌 때까지 기다린다
+                    if (t.Prestage && empty != null && empty.SpotId == t.TargetSpot && empty.HaulerId < 0 && !empty.IsEmpty)
+                    {
+                        if (Arrived(w)) { Face(w, ctx.Spots.Get(t.TargetSpot).Pos); w.State = WorkerState.Handling; }
+                        return;
+                    }
                     if (empty == null || empty.SpotId != t.TargetSpot || empty.HaulerId >= 0)
                     {
                         // 빈 대차가 없어졌다: 세운 찬 대차를 바로 가져온다
@@ -1026,9 +1070,9 @@ namespace SofaSoGood.Core.Systems
                 foreach (var p in ownDef.OperatorSpots)
                     if (Occupant(s, p, w) == null) { home = p; hasHome = true; break; }
             }
-            else if (w.Assignment == Worker.ShippingAssignment && f.Outbound.WorkSpots != null && f.Outbound.WorkSpots.Length > 0)
+            else if (w.Assignment == Worker.LogisticsAssignment)
             {
-                home = f.Outbound.WorkSpots[0];
+                home = WorkerOps.HomeSpot(f, w.Assignment);
                 hasHome = Occupant(s, home, w) == null;
             }
             w.Helping = false;

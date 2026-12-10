@@ -177,7 +177,7 @@ namespace SofaSoGood.Tests
         {
             var sim = NewSim(multitask: true);
             var w = SimTestKit.PlaceWorker(sim, "st_pack");
-            w.Assignment = Worker.ShippingAssignment;
+            w.Assignment = Worker.LogisticsAssignment;
             var full = SimTestKit.PutCart(sim, "st_pack.out", 6, null);
             SimTestKit.PutCart(sim, "st_cut.out", 12, "edge", closed: true); // 겸업 당겨 오기 후보도 있다
             SimTestKit.Run(sim, 1);

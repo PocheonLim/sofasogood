@@ -356,9 +356,9 @@ namespace SofaSoGood.Tests
             sim.Enqueue(new AssignWorkerCommand(w.Id, "no_such_station"));
             SimTestKit.Run(sim, 1);
             Assert.AreEqual("st_asm", w.Assignment);
-            sim.Enqueue(new AssignWorkerCommand(w.Id, Worker.ShippingAssignment));
+            sim.Enqueue(new AssignWorkerCommand(w.Id, Worker.LogisticsAssignment));
             SimTestKit.Run(sim, 1);
-            Assert.AreEqual(Worker.ShippingAssignment, w.Assignment);
+            Assert.AreEqual(Worker.LogisticsAssignment, w.Assignment);
             sim.Enqueue(new AssignWorkerCommand(w.Id, null));
             SimTestKit.Run(sim, 1);
             Assert.IsNull(w.Assignment);

@@ -38,7 +38,7 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>상단 HUD.</summary>
         public HudController Hud { get; private set; }
 
-        /// <summary>재고·출하 담당 초상과 직원 목록 팝업 (M1.5R.7).</summary>
+        /// <summary>물류 담당 초상과 직원 목록 팝업 (M1.5R.7).</summary>
         public ShippingPanel Shipping { get; private set; }
 
         /// <summary>월드 라벨 층.</summary>

@@ -118,7 +118,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void UnreachableSpot()
         {
-            // 출하 담당 자리 (2,7)의 이웃 (3,7)·(2,6)을 벽으로 막는다. 나머지 이웃 (1,7)은 출고 칸이라 걸을 수 있으므로 출고 칸에서 뺀다.
+            // 출고 작업 자리 (2,7)의 이웃 (3,7)·(2,6)을 벽으로 막는다. 나머지 이웃 (1,7)은 출고 칸이라 걸을 수 있으므로 출고 칸에서 뺀다.
             var f = _d.Factory("tier1");
             f.Outbound.Cells = new[] { new GridPos(0, 6), new GridPos(1, 6), new GridPos(0, 7) };
             f.Carts = new[] { new GridPos(0, 1), new GridPos(3, 2), new GridPos(5, 2), new GridPos(7, 2), new GridPos(11, 1), new GridPos(10, 5), new GridPos(2, 5) };

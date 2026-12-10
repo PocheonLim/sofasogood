@@ -177,7 +177,7 @@ namespace SofaSoGood.Unity.View
             b.Box.transform.localPosition = new Vector3(off.x, off.y + (float)(BodyDiameterPx + CarryBoxRaisePx - CarryBoxH) / PlaceholderSprites.PixelsPerUnit, 0);
         }
 
-        /// <summary>직원 상태 색 (출하 담당 초상도 같은 색을 쓴다).</summary>
+        /// <summary>직원 상태 색 (물류 담당 초상도 같은 색을 쓴다).</summary>
         public static Color ColorFor(Worker w)
         {
             switch (w.State)
@@ -223,7 +223,7 @@ namespace SofaSoGood.Unity.View
         public static string AssignmentName(Simulation sim, string assignment)
         {
             if (assignment == null) return Loc.Get("ui.worker.unassigned");
-            if (assignment == Worker.ShippingAssignment) return Loc.Get("ui.worker.shipping");
+            if (assignment == Worker.LogisticsAssignment) return Loc.Get("ui.worker.logistics");
             var st = WorkerOps.FindStation(sim.Factory, assignment);
             return st != null ? Loc.Get(sim.Data.Process(st.Process).NameKey) : assignment;
         }

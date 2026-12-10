@@ -31,8 +31,8 @@ namespace SofaSoGood.Core.Model
     [Serializable]
     public sealed class Worker
     {
-        /// <summary>재고·출하 담당을 뜻하는 Assignment 값.</summary>
-        public const string ShippingAssignment = "shipping";
+        /// <summary>물류 담당을 뜻하는 Assignment 값.</summary>
+        public const string LogisticsAssignment = "logistics";
 
         /// <summary>고유 ID.</summary>
         public int Id;
@@ -52,7 +52,7 @@ namespace SofaSoGood.Core.Model
         /// <summary>영업 0~100 (M5).</summary>
         public int Sales;
 
-        /// <summary>담당: 스테이션 ID, "shipping", 또는 null(담당 없음).</summary>
+        /// <summary>담당: 스테이션 ID, "logistics", 또는 null(담당 없음).</summary>
         public string Assignment;
 
         /// <summary>현재 상태.</summary>

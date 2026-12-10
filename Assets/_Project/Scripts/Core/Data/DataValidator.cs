@@ -63,7 +63,7 @@ namespace SofaSoGood.Core.Data
                 for (int i = 0; i < c.StartAssignments.Length; i++)
                 {
                     string a = c.StartAssignments[i];
-                    if (a == null || a == Model.Worker.ShippingAssignment) continue;
+                    if (a == null || a == Model.Worker.LogisticsAssignment) continue;
                     bool found = false;
                     foreach (var st in f.Stations) if (st.Id == a) found = true;
                     if (!found) e.Add(new DataError(DataErrorCodes.UnknownRef, C, $"startAssignments[{i}]", a));
@@ -424,6 +424,7 @@ namespace SofaSoGood.Core.Data
             Positive(e, F, "logistics.pairCarrySpeedMultiplier", l.PairCarrySpeedMultiplier);
             NonNegative(e, F, "logistics.pairWaitTimeout", l.PairWaitTimeout);
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
+            NonNegative(e, F, "logistics.prestageMaxItems", l.PrestageMaxItems);
             if (l.PackHaulAlertRatio <= 0 || l.PackHaulAlertRatio > 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "logistics.packHaulAlertRatio", l.PackHaulAlertRatio.ToString()));
             Positive(e, F, "logistics.packHaulAlertDays", l.PackHaulAlertDays);
             NonNegative(e, F, "logistics.packHaulAlertCooldownDays", l.PackHaulAlertCooldownDays);

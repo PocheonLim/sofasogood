@@ -28,6 +28,10 @@ namespace SofaSoGood.Core.Systems
         public const int ScoreTidy = 5;
         /// <summary>겸업 운반 점수: 자재 싣기.</summary>
         public const int ScoreLoadMaterial = 10;
+        /// <summary>물류 담당: 자재 적재 자리에 빈 대차 놓기.</summary>
+        public const int ScorePlaceMaterialCart = 18;
+        /// <summary>물류 담당: 자재 싣기 (물류 담당에게는 주된 일이라 생산 직원보다 높다).</summary>
+        public const int ScoreLogisticsLoad = 15;
 
         // ───────────── 자리·예약 ─────────────
 
@@ -164,13 +168,48 @@ namespace SofaSoGood.Core.Systems
             ctx.Events.Emit(new CartDetached(c.Id, null));
         }
 
-        /// <summary>일이 없는 재고·출하 담당이 있는지.</summary>
-        public static bool FreeShippingWorker(GameState s)
+        /// <summary>물류 담당이 한 명이라도 있는지.</summary>
+        public static bool HasLogisticsWorker(GameState s)
+        {
+            for (int i = 0; i < s.Workers.Count; i++) if (s.Workers[i].Assignment == Worker.LogisticsAssignment) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// w가 물류 일(자재 싣기, 자재 대차 배달)을 해도 되는지 (M1.7R 물류 담당):
+        /// 물류 담당 본인이거나, 물류 담당이 없거나, 물류 담당이 모두 바쁘고(운반 일을 잡고 있음) 자재를 받는 공정이 굶고 있을 때.
+        /// </summary>
+        public static bool MayDoMaterial(GameState s, StepContext ctx, Worker w)
+        {
+            if (w == null || w.Assignment == Worker.LogisticsAssignment || !HasLogisticsWorker(s)) return true;
+            if (FreeLogisticsWorker(s)) return false;
+            return MaterialStationStarved(s, ctx);
+        }
+
+        /// <summary>자재를 처음 받는 공정(경로 첫 공정)의 스테이션이 일감 없이 서 있고 투입으로 오는 운반도 없는지.</summary>
+        public static bool MaterialStationStarved(GameState s, StepContext ctx)
+        {
+            string first = ctx.Data.Processes.Count > 0 ? ctx.Data.Processes[0].Id : null;
+            for (int i = 0; i < s.Stations.Count; i++)
+            {
+                var st = s.Stations[i];
+                if (st.Process != first) continue;
+                var inSpot = ctx.Spots.StationIn[i];
+                if (inSpot == null) continue;
+                if (st.Current >= 0 || SpotTargeted(s, inSpot.Id)) continue;
+                var c = s.CartAt(inSpot.Id);
+                if (c == null || c.IsEmpty) return true;
+            }
+            return false;
+        }
+
+        /// <summary>일이 없는 물류 담당이 있는지.</summary>
+        public static bool FreeLogisticsWorker(GameState s)
         {
             for (int i = 0; i < s.Workers.Count; i++)
             {
                 var o = s.Workers[i];
-                if (o.Assignment == Worker.ShippingAssignment && o.Task == null) return true;
+                if (o.Assignment == Worker.LogisticsAssignment && o.Task == null) return true;
             }
             return false;
         }
@@ -480,6 +519,8 @@ namespace SofaSoGood.Core.Systems
             if (inCart != null && (!inCart.IsEmpty || inCart.ReservedBy >= 0)) return null;
             var src = FindPullSource(s, ctx, s.Stations[index].Process, out var srcSpot, w, mineOnly);
             if (src == null) return null;
+            // 자재 대차 배달은 물류 일: 남이 채운(또는 채운 사람 없는) 자재 대차는 물류 담당 우선 (자기가 채운 것은 자기가 배달)
+            if (ctx.Spots.MaterialCart != null && srcSpot.Id == ctx.Spots.MaterialCart.Id && w != null && src.FilledBy != w.Id && !MayDoMaterial(s, ctx, w)) return null;
             return new HaulTask
             {
                 Kind = HaulKind.Pull,
@@ -488,6 +529,32 @@ namespace SofaSoGood.Core.Systems
                 SwapCartId = inCart != null ? inCart.Id : -1,
                 SourceSpot = srcSpot.Id,
                 TargetSpot = inSpot.Id,
+            };
+        }
+
+        /// <summary>
+        /// 미리 세워 두기 (물류 담당, 자재 대차): 투입 대차에 남은 아이템이 prestageMaxItems 이하이고 그 공정으로 갈 찬 자재 대차가 있으면,
+        /// 찬 대차를 투입 옆 칸에 세우고 투입 대차가 비는 즉시 교체하는 일. 없으면 null.
+        /// </summary>
+        public static HaulTask FindPrestage(GameState s, StepContext ctx, int index, Worker w)
+        {
+            var inSpot = ctx.Spots.StationIn[index];
+            var m = ctx.Spots.MaterialCart;
+            if (inSpot == null || m == null || SpotTargeted(s, inSpot.Id)) return null;
+            var inCart = s.CartAt(inSpot.Id);
+            if (inCart == null || inCart.IsEmpty || inCart.ReservedBy >= 0) return null;
+            if (inCart.Items.Count > ctx.Data.Balance.Logistics.PrestageMaxItems) return null;
+            var src = FindPullSource(s, ctx, s.Stations[index].Process, out var srcSpot, w, false);
+            if (src == null || srcSpot.Id != m.Id) return null;
+            return new HaulTask
+            {
+                Kind = HaulKind.Pull,
+                StationIndex = index,
+                CartId = src.Id,
+                SwapCartId = inCart.Id,
+                SourceSpot = srcSpot.Id,
+                TargetSpot = inSpot.Id,
+                Prestage = true,
             };
         }
 
@@ -619,7 +686,7 @@ namespace SofaSoGood.Core.Systems
                 if (sp == null) continue;
                 var c = s.CartAt(sp.Id);
                 if (c == null || c.IsEmpty || c.ReservedBy >= 0) continue;
-                if (w != null && !CanMoveOut(s, w, c, mineOnly)) continue;
+                if (w != null && !CanMoveOut(s, w, c, mineOnly, s.Stations[i].Blocked)) continue;
                 if (!ProductionOps.IsFinished(ctx.Data, s.Item(c.Items[0]))) continue;
                 if (!IsPullable(s, ctx, sp, c)) continue;
                 var target = FreeOutbound(s, ctx);
@@ -638,13 +705,18 @@ namespace SofaSoGood.Core.Systems
         }
 
         /// <summary>
-        /// 완성품 대차를 출고로 옮길 수 있는 직원: 채운 직원(일 없는 출하 담당이 없을 때), 출하 담당, 채운 직원이 없으면 누구나.
-        /// 출하 담당은 포장 담당의 운반을 덜어 주는 역할이라 운반 연속성의 예외다.
+        /// 완성품 대차를 출고로 옮길 수 있는 직원: 채운 직원(일 없는 물류 담당이 없을 때), 물류 담당, 채운 직원이 없으면 누구나.
+        /// 물류 담당은 포장 담당의 운반을 덜어 주는 역할이라 운반 연속성의 예외다.
         /// </summary>
-        static bool CanMoveOut(GameState s, Worker w, Cart c, bool mineOnly)
+        static bool CanMoveOut(GameState s, Worker w, Cart c, bool mineOnly, string blocked)
         {
-            if (w.Assignment == Worker.ShippingAssignment) return !mineOnly;
-            if (FreeShippingWorker(s)) return false; // 일 없는 출하 담당이 있으면 그 사람이 한다
+            if (w.Assignment == Worker.LogisticsAssignment) return !mineOnly;
+            if (HasLogisticsWorker(s))
+            {
+                // 물류 담당이 있으면 출고 이동은 물류 담당 일. 생산 직원은 물류 담당이 모두 바쁘고 이 대차 때문에 공정이 막혔을 때만 대신한다.
+                if (FreeLogisticsWorker(s)) return false;
+                if (blocked != StationBlock.OutputFull && blocked != StationBlock.OutputClosed) return false;
+            }
             bool claimed = c.FilledBy >= 0 && s.Worker(c.FilledBy) != null;
             if (mineOnly) return claimed && c.FilledBy == w.Id;
             return !claimed || c.FilledBy == w.Id;
@@ -801,9 +873,9 @@ namespace SofaSoGood.Core.Systems
         /// 빈 대차 반납 일. 빈 대차 고르는 순서: 출고 영역 → 당분간 당길 게 없는 투입 자리 → 파렛트가 없을 때 자재 적재 자리.
         /// 같은 순서 안에서는 직원에게 가까운 것. 없으면 null.
         /// </summary>
-        public static HaulTask FindReturnEmpty(GameState s, StepContext ctx, Worker w)
+        public static HaulTask FindReturnEmpty(GameState s, StepContext ctx, Worker w, string forceTarget = null)
         {
-            var target = ReturnTarget(s, ctx);
+            var target = forceTarget != null ? (SpotFree(s, forceTarget) ? ctx.Spots.Get(forceTarget) : null) : ReturnTarget(s, ctx);
             if (target == null) return null;
             Cart pick = null;
             Spot pickSpot = null;

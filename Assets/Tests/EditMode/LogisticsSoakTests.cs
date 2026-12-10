@@ -9,7 +9,7 @@ using SofaSoGood.Core.Systems;
 namespace SofaSoGood.Tests
 {
     /// <summary>
-    /// 물류 장시간 테스트 (M1.5R.8, M1.6R): 시작 직원 4명(+ 선택: 출하 담당), 디버그 주문을 주마다 넣고 2개월.
+    /// 물류 장시간 테스트 (M1.5R.8, M1.6R): 시작 직원 4명(+ 선택: 물류 담당), 디버그 주문을 주마다 넣고 2개월.
     /// 트럭(M1.6) 대신 하루 한 번 출고 영역의 완성품을 실어 간 것으로 친다 (진짜 막힘은 이 테스트의 대상이 아니다).
     /// </summary>
     public class LogisticsSoakTests
@@ -33,7 +33,7 @@ namespace SofaSoGood.Tests
         }
 
         /// <summary>직원 한 명을 더한다 (시드 난수로 능력치).</summary>
-        static void AddWorker(Simulation sim, DataSet data, string assignment)
+        internal static void AddWorker(Simulation sim, DataSet data, string assignment)
         {
             var s = sim.State;
             var rng = new Rng(s.Rng);
@@ -45,7 +45,7 @@ namespace SofaSoGood.Tests
         {
             var s = Simulation.NewGame(_data, seed);
             var sim = new Simulation(_data, s) { AllowDebug = true };
-            if (shipper) AddWorker(sim, _data, Worker.ShippingAssignment);
+            if (shipper) AddWorker(sim, _data, Worker.LogisticsAssignment);
             var cfg = _data.Config;
             double dayLen = cfg.SecondsPerDay;
             int stepsPerDay = (int)System.Math.Round(dayLen / cfg.SimStep);
@@ -134,7 +134,7 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(r.Created, r.Shipped, "주문을 멈추면 남은 것이 모두 출하된다 (가짜 교착 없음)\n" + SimTestKit.Dump(r.Sim));
         }
 
-        /// <summary>운반 시간 비율 측정 (판단용 출력, 단언 없음): 시작 4명 / + 출하 담당, 2개월 주문 구간만. 결과는 PROGRESS 기록 참조.</summary>
+        /// <summary>운반 시간 비율 측정 (판단용 출력, 단언 없음): 시작 4명 / + 물류 담당, 2개월 주문 구간만. 결과는 PROGRESS 기록 참조.</summary>
         [Test]
         public void HaulRatio_Report()
         {
@@ -160,27 +160,34 @@ namespace SofaSoGood.Tests
                 {
                     var r = Saturated(seed, crew);
                     bool ship = crew == 5;
-                    TestContext.WriteLine($"[sat] {r.Workers}명 seed {seed}: 월 {r.PerMonth:F1}개 (협탁 {r.ByProduct["nightstand"] / 2.0:F1}, 책장 {r.ByProduct["bookshelf"] / 2.0:F1}, 침대 {r.ByProduct["bed_headboard"] / 2.0:F1}), 작업량 {r.WorkSecondsPerMonth:F0}초/월, 운반 {r.HaulRatio:P1}, 직원별 {r.PerWorker}");
+                    TestContext.WriteLine($"[sat] {r.Workers}명 seed {seed}: 월 {r.PerMonth:F1}개 (협탁 {r.ByProduct["nightstand"] / 2.0:F1}, 책장 {r.ByProduct["bookshelf"] / 2.0:F1}, 침대 {r.ByProduct["bed_headboard"] / 2.0:F1}), 작업량 {r.WorkSecondsPerMonth:F0}초/월, 운반 {r.HaulRatio:P1}, 생산 직원 운반 {r.ProdHaul:P1}, 직원별 {r.PerWorker}");
                 }
             Assert.Pass();
         }
 
-        sealed class SatResult
+        sealed internal class SatResult
         {
             public int Workers;
             public double PerMonth;
             public double WorkSecondsPerMonth;
+            public double ProdHaul;
             public double HaulRatio;
             public string PerWorker;
             public Dictionary<string, int> ByProduct = new Dictionary<string, int> { { "nightstand", 0 }, { "bookshelf", 0 }, { "bed_headboard", 0 } };
         }
 
-        SatResult Saturated(ulong seed, int crew)
+        /// <summary>진단용: 포화 측정의 매 스텝 뒤 호출 (2개월째부터).</summary>
+        internal static System.Action<Simulation> SatStepHook;
+        /// <summary>진단용: 포화 측정 시작 전 호출.</summary>
+        internal static System.Action<Simulation> SatSetupHook;
+
+        internal SatResult Saturated(ulong seed, int crew)
         {
             var s = Simulation.NewGame(_data, seed);
             var sim = new Simulation(_data, s) { AllowDebug = true };
             if (crew == 3) s.Workers.RemoveAll(w => w.Assignment == "st_asm");
-            if (crew == 5) AddWorker(sim, _data, Worker.ShippingAssignment);
+            if (crew == 5) AddWorker(sim, _data, Worker.LogisticsAssignment);
+            SatSetupHook?.Invoke(sim);
             var cfg = _data.Config;
             int stepsPerDay = (int)System.Math.Round(cfg.SecondsPerDay / cfg.SimStep);
             int monthDays = cfg.WeeksPerMonth * cfg.DaysPerWeek;
@@ -208,7 +215,7 @@ namespace SofaSoGood.Tests
                     sim.ApplyCommands();
                     order++;
                 }
-                for (int k = 0; k < stepsPerDay; k++) sim.Step(cfg.SimStep);
+                for (int k = 0; k < stepsPerDay; k++) { sim.Step(cfg.SimStep); if (day >= monthDays) SatStepHook?.Invoke(sim); }
                 var shipped = new List<Item>();
                 foreach (var f in s.FloorStacks) foreach (int id in f.Items) shipped.Add(s.Item(id));
                 foreach (var sp in sim.Spots.Outbound)
@@ -227,6 +234,10 @@ namespace SofaSoGood.Tests
             r.PerMonth = r.ByProduct.Values.Sum() / 2.0;
             r.WorkSecondsPerMonth /= 2.0;
             r.HaulRatio = (s.Workers.Sum(w => w.HaulSeconds) - haul0) / (s.Workers.Sum(w => w.TotalSeconds) - total0);
+            double ph = 0, pt = 0;
+            for (int i = 0; i < s.Workers.Count; i++)
+                if (s.Workers[i].Assignment != Worker.LogisticsAssignment) { ph += s.Workers[i].HaulSeconds - haulW0[i]; pt += s.Workers[i].TotalSeconds - totalW0[i]; }
+            r.ProdHaul = ph / pt;
             r.PerWorker = string.Join(", ", s.Workers.Select((w, i) => $"{w.Assignment} {(w.HaulSeconds - haulW0[i]) / (w.TotalSeconds - totalW0[i]):P0}"));
             if (r.PerMonth < 5) TestContext.WriteLine("[sat-dump]\n" + SimTestKit.Dump(sim) + string.Join(" ", s.Pallets.Select(p => p.SpotId + ":" + p.ProductId + "x" + p.Items.Count)) + $" stall={s.StallWarned} {s.StallReason} since={s.SinceProgress:F0}");
             return r;
@@ -246,7 +257,7 @@ namespace SofaSoGood.Tests
 
         /// <summary>
         /// 밸런스 확인(명세 13장, 출력만): 협탁 10개가 파렛트 → 출고 영역 바닥까지 걸리는 시간과 운반 비율.
-        /// 3명(가공·엣지·포장), 4명(시작 배치), 5명(+ 출하 담당).
+        /// 3명(가공·엣지·포장), 4명(시작 배치), 5명(+ 물류 담당).
         /// </summary>
         [Test]
         public void FlowTime_Report()
@@ -257,11 +268,14 @@ namespace SofaSoGood.Tests
                     var st = Simulation.NewGame(_data, seed);
                     var sim = new Simulation(_data, st) { AllowDebug = true };
                     if (crew == 3) st.Workers.RemoveAll(w => w.Assignment == "st_asm");
-                    if (crew == 5) AddWorker(sim, _data, Worker.ShippingAssignment);
+                    if (crew == 5) AddWorker(sim, _data, Worker.LogisticsAssignment);
                     sim.Enqueue(new DebugAddMaterialCommand("nightstand", 10, 10));
                     int steps = SimTestKit.RunUntil(sim, () => st.FloorStacks.Sum(f => f.Items.Count) == 10, (int)(900 / _data.Config.SimStep));
                     double haul = st.Workers.Sum(w => w.HaulSeconds) / st.Workers.Sum(w => w.TotalSeconds);
-                    TestContext.WriteLine($"[flow] {crew}명 seed {seed}: 협탁 10개 {steps * _data.Config.SimStep:F1}초, 운반 {haul:P1}");
+                    var prod = st.Workers.Where(w => w.Assignment != Worker.LogisticsAssignment).ToList();
+                    double prodHaul = prod.Sum(w => w.HaulSeconds) / prod.Sum(w => w.TotalSeconds);
+                    string label = crew == 5 ? "4명+물류" : crew + "명";
+                    TestContext.WriteLine($"[flow] {label} seed {seed}: 협탁 10개 {steps * _data.Config.SimStep:F1}초, 운반 {haul:P1}, 생산 직원 운반 {prodHaul:P1}");
                 }
             Assert.Pass();
         }
