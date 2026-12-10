@@ -134,7 +134,7 @@
     width: 312px;
     max-height: 480px;
     padding: 6px 8px;
-    background-color: rgba(30, 26, 23, 0.94);
+    background-color: rgb(30, 26, 23);
     border-width: 1px;
     border-color: rgb(110, 88, 68);
     overflow: hidden;

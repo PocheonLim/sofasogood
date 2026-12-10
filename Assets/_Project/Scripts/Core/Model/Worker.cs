@@ -106,6 +106,9 @@ namespace SofaSoGood.Core.Model
         /// <summary>도우러 간 스테이션 index (M1.10R, 한 묶음을 끝낼 때까지 머문다). 없으면 -1.</summary>
         public int HelpIndex = -1;
 
+        /// <summary>해고됨 (M1.9): 새 일을 잡지 않고, 하던 운반이 끝나면(또는 놓을 수 있으면) 공장을 떠난다.</summary>
+        public bool Fired;
+
         /// <summary>도우러 가서 맡은 투입 대차 (그 대차가 빌 때까지가 한 묶음). 없으면 -1.</summary>
         public int HelpCartId = -1;
 

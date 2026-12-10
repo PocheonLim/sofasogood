@@ -189,6 +189,42 @@ namespace SofaSoGood.Core.Sim
         public OrderCompleted(int orderId, long paid, int lateDays) { OrderId = orderId; Paid = paid; LateDays = lateDays; }
     }
 
+    /// <summary>직원 고용 (M1.9).</summary>
+    public sealed class WorkerHired : SimEvent
+    {
+        /// <summary>새 직원 ID.</summary>
+        public readonly int WorkerId;
+
+        /// <summary>직원 ID로 만든다.</summary>
+        public WorkerHired(int workerId) { WorkerId = workerId; }
+    }
+
+    /// <summary>직원 해고 (M1.9). 퇴직금은 이미 빠졌다.</summary>
+    public sealed class WorkerFired : SimEvent
+    {
+        /// <summary>직원 ID.</summary>
+        public readonly int WorkerId;
+
+        /// <summary>이름.</summary>
+        public readonly string Name;
+
+        /// <summary>퇴직금.</summary>
+        public readonly long Severance;
+
+        /// <summary>값으로 만든다.</summary>
+        public WorkerFired(int workerId, string name, long severance) { WorkerId = workerId; Name = name; Severance = severance; }
+    }
+
+    /// <summary>이번 달 지원자가 새로 왔다 (M1.9, 매월 1일).</summary>
+    public sealed class CandidatesArrived : SimEvent
+    {
+        /// <summary>지원자 수.</summary>
+        public readonly int Count;
+
+        /// <summary>수로 만든다.</summary>
+        public CandidatesArrived(int count) { Count = count; }
+    }
+
     /// <summary>기계 고장 (M1.8).</summary>
     public sealed class StationBroken : SimEvent
     {

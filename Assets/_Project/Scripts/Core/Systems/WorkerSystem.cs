@@ -19,6 +19,7 @@ namespace SofaSoGood.Core.Systems
         {
             double interval = ctx.Data.Workers.DecisionInterval;
             Logistics.RefreshCartBlocks(s, ctx);
+            RemoveFired(s);
             for (int i = 0; i < s.Workers.Count; i++)
             {
                 var w = s.Workers[i];
@@ -199,10 +200,36 @@ namespace SofaSoGood.Core.Systems
             return false;
         }
 
+        /// <summary>해고된 직원 중 하던 운반이 없는 사람을 공장에서 뺀다 (M1.9).</summary>
+        static void RemoveFired(GameState s)
+        {
+            for (int i = s.Workers.Count - 1; i >= 0; i--)
+            {
+                var w = s.Workers[i];
+                if (!w.Fired) continue;
+                // 하던 운반은 끝까지 한다 (자재 싣기는 실은 대차를 투입 자리에 돌려놓을 때까지 한 일이라 중간에 놓으면 대차가 남는다)
+                if (w.Task != null || IsPartnerOfSomeone(s, w.Id)) continue;
+                Logistics.Release(s, w);
+                foreach (var c in s.Carts)
+                {
+                    if (c.FilledBy == w.Id) c.FilledBy = -1;
+                    if (c.HaulerId == w.Id) c.HaulerId = -1;
+                }
+                s.Workers.RemoveAt(i);
+            }
+        }
+
+        static bool IsPartnerOfSomeone(GameState s, int id)
+        {
+            foreach (var o in s.Workers) if (o.Task != null && o.Task.PartnerId == id) return true;
+            return false;
+        }
+
         void Decide(GameState s, StepContext ctx, Worker w)
         {
             var f = ctx.Factory;
             var cfg = ctx.Data.Workers;
+            if (w.Fired) { GoIdle(s, ctx, w); return; } // 떠나기 전에는 새 일을 잡지 않는다 (M1.9)
             int own = WorkerOps.StationIndex(f, w.Assignment);
             int ownWork = own >= 0 && !MachineDown(s, ctx, own) ? WorkCount(s, ctx.Spots, own) : 0;
 

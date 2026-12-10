@@ -112,6 +112,9 @@ namespace SofaSoGood.Tests.EditMode
         /// 경제 판정 (M1.7R2): 골라 받기 봇으로 3개월, 시드 3개. 판정은 2~3월 매출/지출 (첫 달 제외).
         /// 목표: 2명 ≥ 0.9이고 현금 바닥 없음, 3명 ≥ 1.1, 4명 1.15~1.3. 출력만 한다 (정밀 밸런스는 M8).
         /// </summary>
+        /// <summary>골라 받기 판정 시드 (SPEC 5.1: 3개). 지출에는 수리비·퇴직금도 넣는다 (M1.8).</summary>
+        static readonly ulong[] SmartSeeds = { 1, 2, 3 };
+
         [Test]
         public void Smart_TwoToThreeMonths_Report()
         {
@@ -119,7 +122,7 @@ namespace SofaSoGood.Tests.EditMode
             {
                 long rev23 = 0, cost23 = 0, minCash = long.MaxValue;
                 var firsts = new List<string>();
-                foreach (ulong seed in new ulong[] { 1, 2, 3 })
+                foreach (ulong seed in SmartSeeds)
                 {
                     var reps = PlayAutoAccept(_data, seed, crew, 3, out int late, out int done, out double first, smart: true);
                     string months = string.Join(" / ", reps.Select(r => $"{r.Month}월 매출 {r.Revenue} 지출 {r.Salaries + r.Rent} 현금 {r.CashEnd}"));
@@ -127,11 +130,11 @@ namespace SofaSoGood.Tests.EditMode
                     firsts.Add(first.ToString("F1"));
                     for (int m = 0; m < reps.Count; m++)
                     {
-                        if (m > 0) { rev23 += reps[m].Revenue; cost23 += reps[m].Salaries + reps[m].Rent; }
+                        if (m > 0) { rev23 += reps[m].Revenue; cost23 += reps[m].Salaries + reps[m].Rent + reps[m].Repairs + reps[m].Severance; }
                         minCash = System.Math.Min(minCash, reps[m].CashEnd);
                     }
                 }
-                TestContext.WriteLine($"[econ-judge] {crew}명: 2~3월 매출/지출 {(double)rev23 / cost23:F2} (월 평균 매출 {rev23 / 6}, 지출 {cost23 / 6}) | 최저 현금 {minCash} | 첫 입금 {string.Join("/", firsts)}일");
+                TestContext.WriteLine($"[econ-judge] {crew}명: 2~3월 매출/지출 {(double)rev23 / cost23:F2} (월 평균 매출 {rev23 / (2 * SmartSeeds.Length)}, 지출 {cost23 / (2 * SmartSeeds.Length)}, 시드 {SmartSeeds.Length}개) | 최저 현금 {minCash} | 첫 입금 {string.Join("/", firsts)}일");
             }
             Assert.Pass();
         }

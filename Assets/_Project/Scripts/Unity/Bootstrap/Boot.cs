@@ -54,6 +54,9 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>주문 패널 (M1.6).</summary>
         public OrdersPanel Orders { get; private set; }
 
+        /// <summary>직원 패널 (M1.9).</summary>
+        public WorkersPanel Staff { get; private set; }
+
         /// <summary>월말 정산 팝업 (M1.7).</summary>
         public SettlementPopup Settlement { get; private set; }
 
@@ -130,6 +133,9 @@ namespace SofaSoGood.Unity.Bootstrap
             CameraController.PointerBlocked = UI.IsPointerOverUI;
             Hud = new HudController(UI, Simulation, CameraController);
             Orders = new OrdersPanel(UI, Simulation, Hud.Root);
+            Staff = new WorkersPanel(UI, Simulation, Hud.Root);
+            Orders.Opened += () => Staff.SetVisible(false);
+            Staff.Opened += () => Orders.SetVisible(false);
             Settlement = new SettlementPopup(UI, Simulation);
             if (Simulation.AllowDebug)
             {
@@ -164,6 +170,7 @@ namespace SofaSoGood.Unity.Bootstrap
             }
             Hud.Refresh(frameDelta);
             Orders.Refresh();
+            Staff.Refresh();
             Overlay?.Refresh(frameDelta);
         }
 
@@ -205,6 +212,15 @@ namespace SofaSoGood.Unity.Bootstrap
                 }
                 case MonthSettled ms:
                     Settlement.Show(ms.Report);
+                    break;
+                case WorkerHired wh:
+                    Hud.ShowText(Loc.Get("notice.worker_hired", Simulation.State.Worker(wh.WorkerId)?.Name));
+                    break;
+                case WorkerFired wf:
+                    Hud.ShowText(Loc.Get("notice.worker_fired", wf.Name, MoneyFormat.Format(wf.Severance, Simulation.Data.Config.CurrencySymbolKey)));
+                    break;
+                case CandidatesArrived ca:
+                    Hud.ShowText(Loc.Get("notice.candidates", ca.Count));
                     break;
                 case StationBroken sb:
                     Hud.ShowText(Loc.Get("notice.station_broken", StationName(sb.StationId)));

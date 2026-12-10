@@ -24,6 +24,9 @@ namespace SofaSoGood.Unity.UI
         /// <summary>패널이 열려 있는지.</summary>
         public bool Visible { get; private set; }
 
+        /// <summary>패널을 열 때 (다른 오른쪽 패널을 닫는 데 쓴다).</summary>
+        public event Action Opened;
+
         /// <summary>HUD에 버튼을 붙이고 오른쪽 패널을 만든다 (처음에는 닫힘).</summary>
         public OrdersPanel(UIRoot ui, Simulation sim, VisualElement hud)
         {
@@ -60,6 +63,7 @@ namespace SofaSoGood.Unity.UI
             _panel.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             _toggle.EnableInClassList("hud-btn--active", on);
             _sig = null;
+            if (on) Opened?.Invoke();
             Refresh();
         }
 

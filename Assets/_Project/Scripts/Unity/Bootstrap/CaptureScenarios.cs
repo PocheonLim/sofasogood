@@ -119,6 +119,29 @@ namespace SofaSoGood.Unity.Bootstrap
             });
             Add(new CaptureScenario
             {
+                Id = "ui_workers",
+                RealStart = true, // 새 게임 그대로: 직원 2명 + 첫 달 지원자 3명 (체력 60 이상 1명 보장)
+                Setup = sim => sim.State.FirstOfferDone = true,
+                ViewSetup = boot => boot.Staff.SetVisible(true),
+                ShotSeconds = new[] { 1f },
+            });
+            Add(new CaptureScenario
+            {
+                Id = "ui_hire",
+                RealStart = true, // 지원자 1명 고용 → 직원 3명, 입사 토스트
+                Setup = sim =>
+                {
+                    sim.State.FirstOfferDone = true;
+                    var c = sim.State.Candidates[0];
+                    sim.Enqueue(new SofaSoGood.Core.Sim.HireCandidateCommand(0, c.Name));
+                    sim.Enqueue(new SofaSoGood.Core.Sim.FireWorkerCommand(sim.State.Workers[1].Id));
+                    sim.ApplyCommands();
+                },
+                ViewSetup = boot => boot.Staff.SetVisible(true),
+                ShotSeconds = new[] { 1.5f },
+            });
+            Add(new CaptureScenario
+            {
                 Id = "breakdown",
                 Setup = sim => DebugScenarios.Breakdown(sim, false),
                 ShotSeconds = new[] { 3f }, // 가공 기계 고장: 연기 + "고장!" + 수리 기사 부르기 버튼, 가공 담당은 다른 일

@@ -359,6 +359,66 @@ MonoBehaviour:
     m_Key: notice.station_repaired
     m_Metadata:
       m_Items: []
+  - m_Id: 687954325688320
+    m_Key: ui.hud.workers
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408576
+    m_Key: ui.workers.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408577
+    m_Key: ui.workers.staff
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408578
+    m_Key: ui.workers.candidates
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408579
+    m_Key: ui.workers.line1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408580
+    m_Key: ui.workers.cand_line1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408581
+    m_Key: ui.workers.stats
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408582
+    m_Key: ui.workers.fire
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408583
+    m_Key: ui.workers.hire
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408584
+    m_Key: ui.workers.leaving
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408585
+    m_Key: ui.workers.full
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408586
+    m_Key: ui.workers.no_candidates
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408587
+    m_Key: notice.worker_hired
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408588
+    m_Key: notice.worker_fired
+    m_Metadata:
+      m_Items: []
+  - m_Id: 687954384408589
+    m_Key: notice.candidates
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

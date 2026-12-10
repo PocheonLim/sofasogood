@@ -55,6 +55,7 @@ namespace SofaSoGood.Core.Sim
             _systems.Add(new OfferSystem());
             _systems.Add(new TruckSystem());
             _systems.Add(new MoneySystem());
+            _systems.Add(new HiringSystem());
             _systems.Add(new BreakdownSystem());
             _systems.Add(new LogisticsSystem());
             _systems.Add(new WorkerSystem());
@@ -88,6 +89,7 @@ namespace SofaSoGood.Core.Sim
                 string a = assigns != null && i < assigns.Length ? assigns[i] : null;
                 s.Workers.Add(WorkerOps.CreateRandom(s, data, rng, a, WorkerOps.HomeSpot(f, a)));
             }
+            s.Candidates = WorkerOps.CreateCandidates(s, data, rng, true); // 첫 달 지원자 (체력 보장 1명, M1.9)
             s.Rng = rng.State;
             return s;
         }

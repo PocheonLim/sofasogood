@@ -85,7 +85,22 @@
     "ui.repair.working": "수리 중 {0}%",
     "notice.station_broken": "{0} 기계 고장! 위의 버튼으로 수리 기사를 부르세요",
     "notice.repair_called": "수리 기사를 불렀습니다 ({0})",
-    "notice.station_repaired": "{0} 기계 수리 완료"
+    "notice.station_repaired": "{0} 기계 수리 완료",
+    "ui.hud.workers": "직원",
+    "ui.workers.title": "직원",
+    "ui.workers.staff": "우리 직원 {0}/{1}명",
+    "ui.workers.candidates": "이번 달 지원자",
+    "ui.workers.line1": "{0} · {1} · 월급 {2}",
+    "ui.workers.cand_line1": "{0} · 월급 {1}",
+    "ui.workers.stats": "손재주 {0} · 체력 {1} · 감각 {2} · 영업 {3}",
+    "ui.workers.fire": "해고 (퇴직금 {0})",
+    "ui.workers.hire": "고용",
+    "ui.workers.leaving": "하던 일을 마치고 떠납니다",
+    "ui.workers.full": "직원이 가득 찼습니다 (최대 {0}명)",
+    "ui.workers.no_candidates": "이번 달 지원자가 없습니다. 다음 달 1일에 새로 옵니다",
+    "notice.worker_hired": "{0} 님이 입사했습니다. 클릭해서 담당을 정해 주세요",
+    "notice.worker_fired": "{0} 님을 내보냈습니다 (퇴직금 {1})",
+    "notice.candidates": "새 지원자 {0}명이 왔습니다 (직원 패널)"
   },
   "Game": {
     "process.cut.name": "가공",

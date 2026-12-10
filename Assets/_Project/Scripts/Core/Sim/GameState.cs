@@ -77,6 +77,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>다음 직원 ID.</summary>
         public int NextWorkerId = 1;
 
+        /// <summary>이번 달 지원자 (M1.9). ID는 -1, 고용할 때 매긴다. 매월 1일에 새로 뽑는다.</summary>
+        public List<Worker> Candidates = new List<Worker>();
+
         /// <summary>전체 겸업 허용 (SetMultitask).</summary>
         public bool Multitask = true;
 

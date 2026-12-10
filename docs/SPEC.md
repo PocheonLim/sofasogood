@@ -606,6 +606,10 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - 해고 시 퇴직금 = 월급 × `severanceMonths`.
 - 새 게임 시작 시 `startWorkers`명을 무작위로 만들어 `startAssignments` 순서(가공·엣지·조립·포장)로 배치한다 (M1.10R: 1~4명 자유. M1.7R: 새 게임 2명 가공·조립, 테스트 시나리오 4명).
 - 첫 달 지원자 중 1명은 stamina ≥ `firstMonthStaminaMin` (`WorkerOps.CreateCandidates`, 고용 화면은 M1.9).
+- (M1.9 구현) `GameState.Candidates`: 새 게임에서 첫 달 지원자를 만들고, `HiringSystem`(Money 다음)이 매월 1일에 새로 뽑는다 (지난달 지원자는 떠난다, 이벤트 `CandidatesArrived`).
+- `HireCandidateCommand(index, name)`: 이름이 맞을 때만 (늦게 온 클릭 거르기). 새 직원은 담당 없음으로 자재 하역 자리에 선다 → 플레이어가 클릭해서 담당을 정한다. 월급은 월말 정산 때 그때 있는 직원 전원에게 한 달 치 (일할 계산 없음, M1 단순화).
+- `FireWorkerCommand(workerId)`: 퇴직금(월급 × `severanceMonths`, 반올림)을 바로 내고 `MonthSeverance`에 적는다. 해고된 직원(`Worker.Fired`)은 새 일을 잡지 않고, 하던 운반을 끝까지 한 뒤(일이 없어지면) 공장에서 빠진다. 해고되지 않은 직원이 1명이면 해고할 수 없다.
+- 화면: HUD "직원" 버튼 → 오른쪽 직원 패널 (주문 패널과 번갈아 열림). 위 "우리 직원 n/cap명"(이름·담당·월급, 능력치, 해고 버튼에 퇴직금), 아래 "이번 달 지원자"(이름·월급, 능력치, 고용 버튼. 가득 차면 끄고 이유 표시). 토스트: 입사·해고·새 지원자.
 
 ### 7.9 세이브
 
