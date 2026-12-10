@@ -61,7 +61,7 @@ namespace SofaSoGood.Tests
         public void Stacks_NeverExceedCap_DifferentProductsNeverMix()
         {
             var sim = NewSim(out _);
-            PutStack(sim, "outbound.0", Cap("bed_headboard") - 1, "bed_headboard");
+            PutStack(sim, "outbound.0", Cap("bed") - 1, "bed");
             var full = SimTestKit.PutCart(sim, "st_pack.out", 12, null, closed: true);
             int n = SimTestKit.RunUntil(sim, () =>
             {
@@ -73,7 +73,7 @@ namespace SofaSoGood.Tests
                 return full.IsEmpty;
             }, 3000);
             Assert.Greater(n, 0, SimTestKit.Dump(sim));
-            Assert.AreEqual(Cap("bed_headboard") - 1, sim.State.FloorAt("outbound.0").Items.Count, "침대 더미에 협탁을 섞지 않는다");
+            Assert.AreEqual(Cap("bed") - 1, sim.State.FloorAt("outbound.0").Items.Count, "침대 더미에 협탁을 섞지 않는다");
         }
 
         [Test]
@@ -121,7 +121,7 @@ namespace SofaSoGood.Tests
             shipper.State = WorkerState.Idle;
             // 세 칸은 다른 품목 더미, 네 번째 칸(outbound.3)에는 처음부터 빈 대차가 서 있다
             PutStack(sim, "outbound.0", 4, "bookshelf");
-            PutStack(sim, "outbound.1", 4, "bed_headboard");
+            PutStack(sim, "outbound.1", 4, "bed");
             PutStack(sim, "outbound.2", Cap());
             var empty = sim.State.CartAt("outbound.3");
             Assert.IsTrue(empty.IsEmpty);

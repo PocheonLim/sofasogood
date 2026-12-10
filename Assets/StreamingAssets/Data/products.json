@@ -22,11 +22,11 @@
     "subcontractFee": [145, 175]
   },
   {
-    "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
+    "id": "bed", "nameKey": "product.bed.name", "size": "large",
     "palletCap": 10, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 4 }, "floorStackCap": 10,
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
-      { "process": "edge",     "baseTime": 6.0, "requiredWorkers": 2 },
+      { "process": "edge",     "baseTime": 6.0, "requiredWorkers": 1 },
       { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
       { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
     ],

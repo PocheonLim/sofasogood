@@ -143,7 +143,7 @@ namespace SofaSoGood.Tests
         {
             var sim = NewGame("st_asm");
             var s = sim.State;
-            var item = SimTestKit.PutOnInput(sim, "st_asm", 1, "bed_headboard")[0];
+            var item = SimTestKit.PutOnInput(sim, "st_asm", 1, "bed")[0];
             var a1 = Of(sim, "st_asm", 0);
             var a2 = Of(sim, "st_asm", 1);
             var asmDef = sim.Factory.Stations[2];

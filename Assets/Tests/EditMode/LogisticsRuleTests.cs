@@ -78,7 +78,7 @@ namespace SofaSoGood.Tests
             var st = Simulation.NewGame(_data, 3);
             var sim = new Simulation(_data, st) { AllowDebug = true };
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, 10));
-            sim.Enqueue(new DebugAddMaterialCommand("bed_headboard", 3, 12));
+            sim.Enqueue(new DebugAddMaterialCommand("bed", 3, 12));
             var hauler = new Dictionary<int, int>();
             var events = new List<SimEvent>();
             int checks = 0, detaches = 0;

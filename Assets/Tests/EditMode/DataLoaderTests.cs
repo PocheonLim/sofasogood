@@ -17,9 +17,10 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(12, d.Factory("tier1").GridW);
             Assert.AreEqual(8, d.Factory("tier1").GridH);
             Assert.AreEqual(new GridPos(-1, 0), d.Factory("tier1").MaterialIn.TruckPos);
-            Assert.AreEqual(new IntRange(225, 275).Max, d.Product("bed_headboard").SubcontractFee.Max);
-            Assert.AreEqual(2, d.Product("bed_headboard").Route[1].RequiredWorkers);
-            Assert.AreEqual(3, d.Client("client_a").Products["nightstand"]);
+            Assert.AreEqual(new IntRange(225, 275).Max, d.Product("bed").SubcontractFee.Max);
+            Assert.AreEqual(2, d.Product("bed").Route[2].RequiredWorkers, "침대 조립은 2인 작업");
+            Assert.AreEqual(1, d.Client("client_a").Products["bed"]);
+            Assert.AreEqual(0, d.Client("client_a").Products["nightstand"], "협탁 데이터는 남기고 주문하지 않음 (가중치 0)");
             Assert.AreEqual(0.05, d.Config.SimStep);
             Assert.AreEqual(600, d.Config.RentPerMonth["tier1"]);
             Assert.Greater(d.Names.Count, 0);

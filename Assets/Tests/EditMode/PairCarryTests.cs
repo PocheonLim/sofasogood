@@ -32,7 +32,7 @@ namespace SofaSoGood.Tests
             var b = SimTestKit.PlaceWorker(sim, "st_asm", 50, 1);
             a.Stamina = 90;
             b.Stamina = 10;
-            SimTestKit.PutOnInput(sim, "st_asm", 1, "bed_headboard");
+            SimTestKit.PutOnInput(sim, "st_asm", 1, "bed");
             Assert.Greater(SimTestKit.RunUntil(sim, () => a.State == WorkerState.PairCarrying, 600), 0, SimTestKit.Dump(sim));
             double x = a.X, y = a.Y;
             sim.Step(_data.Config.SimStep);
@@ -50,7 +50,7 @@ namespace SofaSoGood.Tests
             SimTestKit.PlaceWorker(sim, "st_asm", 50, 0);
             SimTestKit.PlaceWorker(sim, "st_asm", 50, 1);
             SimTestKit.PlaceWorker(sim, "st_pack");
-            var it = SimTestKit.PutOnInput(sim, "st_asm", 1, "bed_headboard")[0];
+            var it = SimTestKit.PutOnInput(sim, "st_asm", 1, "bed")[0];
             bool pair = false;
             Assert.Greater(SimTestKit.RunUntil(sim, () => { pair |= AnyPair(sim); return it.Location == "st_pack.out" || sim.State.CartAt("st_pack.out").Items.Contains(it.Id); }, 3000), 0, SimTestKit.Dump(sim));
             Assert.IsFalse(pair);
@@ -80,7 +80,7 @@ namespace SofaSoGood.Tests
             busy.State = ItemState.InProcess;
             busy.Location = "st_pack";
             sim.State.Station("st_pack").Current = busy.Id;
-            var it = SimTestKit.PutOnInput(sim, "st_asm", 1, "bed_headboard")[0];
+            var it = SimTestKit.PutOnInput(sim, "st_asm", 1, "bed")[0];
             bool pair = false;
             Assert.Greater(SimTestKit.RunUntil(sim, () => { pair |= AnyPair(sim); return it.State == ItemState.OnDropSpot; }, 600), 0, SimTestKit.Dump(sim));
             Assert.IsFalse(pair);

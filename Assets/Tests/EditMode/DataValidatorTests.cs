@@ -150,7 +150,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void RouteNeedsMoreWorkersThanAnyStationHas()
         {
-            _d.Product("bed_headboard").Route[1].RequiredWorkers = 3;
+            _d.Product("bed").Route[1].RequiredWorkers = 3;
             AssertHas(DataErrorCodes.MissingId, DataLoader.FactoriesFile, "stations");
         }
 

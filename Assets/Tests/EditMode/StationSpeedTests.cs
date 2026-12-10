@@ -47,10 +47,10 @@ namespace SofaSoGood.Tests
         {
             // 두 명 craft 30, 70 → 평균 50 → skill 1.0
             var sim = SimTestKit.NewSim(_data);
-            SimTestKit.PlaceWorker(sim, "st_edge", 30, 0);
-            SimTestKit.PlaceWorker(sim, "st_edge", 70, 1);
-            int steps = StepsToFinish(sim, "st_edge", "bed_headboard", 1);
-            Assert.AreEqual(Steps(6.0), steps, 1);
+            SimTestKit.PlaceWorker(sim, "st_asm", 30, 0);
+            SimTestKit.PlaceWorker(sim, "st_asm", 70, 1);
+            int steps = StepsToFinish(sim, "st_asm", "bed", 2);
+            Assert.AreEqual(Steps(7.0), steps, 1);
         }
 
         int Steps(double seconds) => (int)System.Math.Ceiling(seconds / _data.Config.SimStep - 1e-6);
@@ -83,17 +83,17 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void BedEdge_OneWorker_Takes18Seconds_TwoWorkers6()
+        public void BedAssemble_OneWorker_Takes21Seconds_TwoWorkers7()
         {
-            // SPEC 예시: 2인 작업(침대 헤드 엣지 6초)을 craft 50 1명이 하면 18초, 2명이면 6초
+            // SPEC 예시: 2인 작업(침대 조립 7초)을 craft 50 1명이 하면 21초, 2명이면 7초
             var one = SimTestKit.NewSim(_data);
-            SimTestKit.PlaceWorker(one, "st_edge");
-            Assert.AreEqual(Steps(18.0), StepsToFinish(one, "st_edge", "bed_headboard", 1), 1);
+            SimTestKit.PlaceWorker(one, "st_asm");
+            Assert.AreEqual(Steps(21.0), StepsToFinish(one, "st_asm", "bed", 2), 1);
 
             var two = SimTestKit.NewSim(_data);
-            SimTestKit.PlaceWorker(two, "st_edge", 50, 0);
-            SimTestKit.PlaceWorker(two, "st_edge", 50, 1);
-            Assert.AreEqual(Steps(6.0), StepsToFinish(two, "st_edge", "bed_headboard", 1), 1);
+            SimTestKit.PlaceWorker(two, "st_asm", 50, 0);
+            SimTestKit.PlaceWorker(two, "st_asm", 50, 1);
+            Assert.AreEqual(Steps(7.0), StepsToFinish(two, "st_asm", "bed", 2), 1);
         }
 
         [Test]

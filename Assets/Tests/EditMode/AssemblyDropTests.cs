@@ -87,7 +87,7 @@ namespace SofaSoGood.Tests
         {
             var sim = NewSim();
             var packer = SimTestKit.PlaceWorker(sim, "st_pack");
-            SimTestKit.PutOnInput(sim, "st_pack", 1, "bed_headboard");
+            SimTestKit.PutOnInput(sim, "st_pack", 1, "bed");
             Assert.Greater(SimTestKit.RunUntil(sim, () => packer.State == WorkerState.Carrying, 400), 0);
             double x = packer.X, y = packer.Y;
             sim.Step(_data.Config.SimStep);

@@ -14,7 +14,7 @@ namespace SofaSoGood.Tests
     /// </summary>
     public class LogisticsSoakTests
     {
-        static readonly string[] Products = { "nightstand", "bookshelf", "bed_headboard" };
+        static readonly string[] Products = { "nightstand", "bookshelf", "bed" };
         const int OrderQty = 5;
 
         internal DataSet _data;
@@ -165,7 +165,7 @@ namespace SofaSoGood.Tests
                 foreach (ulong seed in new ulong[] { 31, 32, 33, 34, 35 })
                 {
                     var r = Saturated(seed, crew);
-                    TestContext.WriteLine($"[sat] {r.Workers}명 seed {seed}: 월 {r.PerMonth:F1}개 (협탁 {r.ByProduct["nightstand"] / 2.0:F1}, 책장 {r.ByProduct["bookshelf"] / 2.0:F1}, 침대 {r.ByProduct["bed_headboard"] / 2.0:F1}), 작업량 {r.WorkSecondsPerMonth:F0}초/월, 운반 {r.HaulRatio:P1}, 생산 직원 운반 {r.ProdHaul:P1}, 완료 대차 없음(조립은 내려놓을 칸 없음) {r.NoOutput}, 직원별 {r.PerWorker}");
+                    TestContext.WriteLine($"[sat] {r.Workers}명 seed {seed}: 월 {r.PerMonth:F1}개 (협탁 {r.ByProduct["nightstand"] / 2.0:F1}, 책장 {r.ByProduct["bookshelf"] / 2.0:F1}, 침대 {r.ByProduct["bed"] / 2.0:F1}), 작업량 {r.WorkSecondsPerMonth:F0}초/월, 운반 {r.HaulRatio:P1}, 생산 직원 운반 {r.ProdHaul:P1}, 완료 대차 없음(조립은 내려놓을 칸 없음) {r.NoOutput}, 직원별 {r.PerWorker}");
                 }
             Assert.Pass();
         }
@@ -180,7 +180,7 @@ namespace SofaSoGood.Tests
             public double ProdHaul;
             public double HaulRatio;
             public string PerWorker;
-            public Dictionary<string, int> ByProduct = new Dictionary<string, int> { { "nightstand", 0 }, { "bookshelf", 0 }, { "bed_headboard", 0 } };
+            public Dictionary<string, int> ByProduct = new Dictionary<string, int> { { "nightstand", 0 }, { "bookshelf", 0 }, { "bed", 0 } };
         }
 
         /// <summary>진단용: 포화 측정의 매 스텝 뒤 호출 (2개월째부터).</summary>

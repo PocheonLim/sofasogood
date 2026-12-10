@@ -39,10 +39,6 @@ MonoBehaviour:
     m_Key: product.bookshelf.name
     m_Metadata:
       m_Items: []
-  - m_Id: 959729669
-    m_Key: product.bed_headboard.name
-    m_Metadata:
-      m_Items: []
   - m_Id: 959729670
     m_Key: factory.tier1.name
     m_Metadata:
@@ -85,6 +81,10 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 662112639930374
     m_Key: clerk.month.great.2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 733737909506048
+    m_Key: product.bed.name
     m_Metadata:
       m_Items: []
   m_Metadata:

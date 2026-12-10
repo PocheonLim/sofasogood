@@ -198,9 +198,9 @@ namespace SofaSoGood.Tests
         public void DebugMaterial_MakesPallets_UpToPalletSpots()
         {
             var sim = NewSim();
-            int cap = _data.Product("bed_headboard").PalletCap;
+            int cap = _data.Product("bed").PalletCap;
             int spots = sim.Spots.Pallets.Count;
-            sim.Enqueue(new DebugAddMaterialCommand("bed_headboard", cap * spots + 3, 10));
+            sim.Enqueue(new DebugAddMaterialCommand("bed", cap * spots + 3, 10));
             SimTestKit.Run(sim, 1);
             Assert.AreEqual(spots, sim.State.Pallets.Count);
             foreach (var p in sim.State.Pallets) Assert.AreEqual(cap, p.Items.Count);

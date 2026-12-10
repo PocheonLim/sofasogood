@@ -364,11 +364,17 @@ namespace SofaSoGood.Core.Data
                 Positive(e, F, w + ".feeMultiplier", c.FeeMultiplier);
                 if (c.Products == null || c.Products.Count == 0) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".products"));
                 else
+                {
+                    // 가중치 0은 "당분간 주문하지 않음" (M1 침대 공장: 협탁·책장 데이터는 남기고 0). 합은 1 이상이어야 한다
+                    int total = 0;
                     foreach (var kv in c.Products)
                     {
                         if (d.Product(kv.Key) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, w + ".products", kv.Key));
-                        Positive(e, F, $"{w}.products[{kv.Key}]", kv.Value);
+                        NonNegative(e, F, $"{w}.products[{kv.Key}]", kv.Value);
+                        total += System.Math.Max(0, kv.Value);
                     }
+                    if (total <= 0) e.Add(new DataError(DataErrorCodes.OutOfRange, F, w + ".products", "0"));
+                }
             }
         }
 

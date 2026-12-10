@@ -279,7 +279,7 @@ docs/
     "subcontractFee": [145, 175]
   },
   {
-    "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
+    "id": "bed", "nameKey": "product.bed.name", "size": "large",
     "palletCap": 10, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 4 }, "floorStackCap": 10,
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
@@ -373,16 +373,19 @@ docs/
 
 ```json
 [
-  { "id": "client_a", "nameKey": "client.a.name", "products": { "nightstand": 3, "bookshelf": 2 }, "qty": [4, 10], "leadDays": [18, 26], "feeMultiplier": 1.0 },
-  { "id": "client_b", "nameKey": "client.b.name", "products": { "bookshelf": 2, "bed_headboard": 1 }, "qty": [3, 8], "leadDays": [22, 32], "feeMultiplier": 1.1 }
+  { "id": "client_a", "nameKey": "client.a.name", "products": { "bed": 1, "nightstand": 0, "bookshelf": 0 }, "qty": [4, 10], "leadDays": [18, 26], "feeMultiplier": 1.0 },
+  { "id": "client_b", "nameKey": "client.b.name", "products": { "bed": 1, "bookshelf": 0 }, "qty": [3, 8], "leadDays": [22, 32], "feeMultiplier": 1.1 }
 ]
 ```
+
+- (M1 침대 공장) `products` 가중치 0 = 당분간 주문하지 않음. 1단계 거래처는 침대만 주문한다 (협탁·책장 데이터는 남겨 둔다). 거래처마다 가중치 합은 1 이상.
+- 침대는 자재 1묶음 = 침대 1개 (부품 흐름은 `docs/specs/parts-assembly.md`, M2~M3 후보). 침대 엣지는 1인(기계), 조립은 2인 작업.
 
 ### offers.json
 
 ```json
 { "meanDaysBetweenOffers": 4.0, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1, "firstOfferOnDay": 0,
-  "firstOffer": { "client": "client_a", "product": "nightstand", "qty": [4, 6], "leadDays": [18, 22], "materialDelayDays": 0 } }
+  "firstOffer": { "client": "client_a", "product": "bed", "qty": [2, 3], "leadDays": [20, 24], "materialDelayDays": 0 } }
 ```
 
 - `firstOffer` (M1.7R2, 선택): 새 게임 첫 제안을 "작고 쉬운 주문"으로 고정한다. 거래처·품목은 고정, 수량·납기는 범위 안 무작위, 단가는 일반 규칙. 없으면 첫 제안도 일반 규칙.

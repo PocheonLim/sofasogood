@@ -27,11 +27,11 @@ namespace SofaSoGood.Unity.Bootstrap
             double today = sim.State.TotalDays;
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 10, today + 12, -1));
             sim.Enqueue(new DebugAddMaterialCommand("bookshelf", 8, today + 14, -2));
-            sim.Enqueue(new DebugAddMaterialCommand("bed_headboard", 6, today + 16, -3));
+            sim.Enqueue(new DebugAddMaterialCommand("bed", 6, today + 16, -3));
         }
 
         /// <summary>
-        /// 엣지 병목: 가공·엣지·조립·포장에 1명씩, 겸업 끔, 2인 작업인 침대 헤드 자재 20개.
+        /// 엣지 병목: 가공·엣지·조립·포장에 1명씩, 겸업 끔, 2인 작업인 침대 자재 20개.
         /// 엣지는 1명이라 3배 느려져 엣지 투입 대차와 가공 완료 대차가 가득 찬다 (파렛트 2개).
         /// </summary>
         public static void BottleneckEdge(Simulation sim)
@@ -45,7 +45,7 @@ namespace SofaSoGood.Unity.Bootstrap
                 s.Rng = rng.State;
             }
             sim.Enqueue(new SetMultitaskCommand(false));
-            sim.Enqueue(new DebugAddMaterialCommand("bed_headboard", 20, s.TotalDays + 14, -1));
+            sim.Enqueue(new DebugAddMaterialCommand("bed", 20, s.TotalDays + 14, -1));
         }
 
         /// <summary>
@@ -63,7 +63,7 @@ namespace SofaSoGood.Unity.Bootstrap
 
         /// <summary>
         /// 2인 운반 (assembly_pair): 포장 담당을 조립으로 바꾸고 조립 담당 1명을 더해 조립 2명·포장 담당 없음.
-        /// 엣지까지 끝난 침대 헤드 4개를 조립 투입 대차에 싣고 시작한다.
+        /// 엣지까지 끝난 침대 4개를 조립 투입 대차에 싣고 시작한다.
         /// </summary>
         public static void AssemblyPair(Simulation sim)
         {
@@ -73,12 +73,12 @@ namespace SofaSoGood.Unity.Bootstrap
             s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
             s.Rng = rng.State;
             var cart = s.CartAt("st_asm.in");
-            var route = sim.Data.Product("bed_headboard").Route;
+            var route = sim.Data.Product("bed").Route;
             int step = 0;
             while (step < route.Length && route[step].Process != "assemble") step++;
             for (int i = 0; i < 4; i++)
             {
-                var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "bed_headboard", StepIndex = step, PickupDay = 10 + i };
+                var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "bed", StepIndex = step, PickupDay = 10 + i };
                 s.Items.Add(it);
                 ProductionOps.LoadOnto(s, sim.Data, cart, it);
             }
@@ -139,14 +139,14 @@ namespace SofaSoGood.Unity.Bootstrap
             LoadItems(sim, s.CartAt("st_edge.in"), "nightstand", "edge", 2);
         }
 
-        /// <summary>역할 고정 S3 (role_s3): 시작 4명 + 조립 1명. 조립 투입에 침대 헤드 1개. 조립 2명이 함께 들어 내려놓는 자리로, 포장이 가져간다.</summary>
+        /// <summary>역할 고정 S3 (role_s3): 시작 4명 + 조립 1명. 조립 투입에 침대 1개. 조립 2명이 함께 들어 내려놓는 자리로, 포장이 가져간다.</summary>
         public static void RoleS3(Simulation sim)
         {
             var s = sim.State;
             var rng = new Rng(s.Rng);
             s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
             s.Rng = rng.State;
-            LoadItems(sim, s.CartAt("st_asm.in"), "bed_headboard", "assemble", 1);
+            LoadItems(sim, s.CartAt("st_asm.in"), "bed", "assemble", 1);
         }
 
         /// <summary>정해 둔 제안을 바로 넣는다 (캡처용).</summary>
@@ -238,7 +238,7 @@ namespace SofaSoGood.Unity.Bootstrap
             s.FirstOfferDone = true;
             s.TotalDays = 6.2;
             AddOffer(sim, "client_a", "nightstand", 8, 100, 22);
-            AddOffer(sim, "client_b", "bed_headboard", 4, 210, 28);
+            AddOffer(sim, "client_b", "bed", 4, 210, 28);
             AddOffer(sim, "client_a", "bookshelf", 6, 120, 20);
             var a = Accept(sim, AddOffer(sim, "client_b", "bookshelf", 6, 130, 25));
             a.Delivered = 0;

@@ -98,6 +98,10 @@ MonoBehaviour:
       \uC124\uBE44 \uD22C\uC790\uB3C4 \uC0DD\uAC01\uD574 \uBCFC \uB9CC\uD574\uC694."
     m_Metadata:
       m_Items: []
+  - m_Id: 733737909506048
+    m_Localized: "\uCE68\uB300"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

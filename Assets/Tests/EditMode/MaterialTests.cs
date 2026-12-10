@@ -41,9 +41,9 @@ namespace SofaSoGood.Tests
         public void Material_Overflow_EmitsEvent()
         {
             var sim = NewSim();
-            int cap = _data.Product("bed_headboard").PalletCap;
+            int cap = _data.Product("bed").PalletCap;
             int spots = sim.Spots.Pallets.Count;
-            sim.Enqueue(new DebugAddMaterialCommand("bed_headboard", cap * spots + 4, 10));
+            sim.Enqueue(new DebugAddMaterialCommand("bed", cap * spots + 4, 10));
             SimTestKit.Run(sim, 1);
             var events = new List<SimEvent>();
             sim.DrainEvents(events);
