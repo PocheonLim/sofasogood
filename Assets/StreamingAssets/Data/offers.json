@@ -1,1 +1,2 @@
-{ "meanDaysBetweenOffers": 5.5, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1, "firstOfferOnDay": 0 }
+{ "meanDaysBetweenOffers": 4.0, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1, "firstOfferOnDay": 0,
+  "firstOffer": { "client": "client_a", "product": "nightstand", "qty": [4, 6], "leadDays": [18, 22] } }

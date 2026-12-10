@@ -207,6 +207,19 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>새 게임의 첫 제안을 만드는 날 (누적 일수, 0 = 첫날 바로, M1.6).</summary>
         public double FirstOfferOnDay;
+
+        /// <summary>새 게임 첫 제안을 "작고 쉬운 주문"으로 고정 (M1.7R2). null이면 일반 제안.</summary>
+        public FirstOfferDef FirstOffer;
+    }
+
+    /// <summary>offers.json의 첫 제안 고정값: 거래처·품목, 수량·납기 범위 (단가는 일반 규칙).</summary>
+    [Serializable]
+    public sealed class FirstOfferDef
+    {
+        public string Client;
+        public string Product;
+        public IntRange Qty;
+        public IntRange LeadDays;
     }
 
     /// <summary>events.json의 고장 규칙.</summary>
@@ -315,5 +328,6 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>역할 고정 당겨 오기: 앞 공정 완료 대차에 이만큼 쌓이면 맞바꿔 가져간다 (앞 공정이 더 만들 게 없으면 1개부터).</summary>
         public int PullMinItems;
+
     }
 }

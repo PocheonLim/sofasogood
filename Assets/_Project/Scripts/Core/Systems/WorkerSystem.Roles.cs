@@ -124,7 +124,7 @@ namespace SofaSoGood.Core.Systems
             return false;
         }
 
-        /// <summary>스테이션 i의 담당 중 지금 쉬고 있어 곧 직접 할 직원이 있는지 (돕는 사람이 양보한다).</summary>
+        /// <summary>스테이션 i의 담당 중 지금 쉬고 있거나 도크 일 중이라 곧 직접 할 직원이 있는지 (돕는 사람이 양보한다).</summary>
         static bool OwnerFree(GameState s, int i, Worker except)
         {
             string id = s.Stations[i].Id;
@@ -133,6 +133,8 @@ namespace SofaSoGood.Core.Systems
                 var o = s.Workers[k];
                 if (o == except || o.Assignment != id) continue;
                 if (o.Task == null && o.HelpIndex < 0 && o.State != WorkerState.Working && o.TargetStation == null) return true;
+                // 도크 일(하역·상차) 중인 담당은 곧 돌아온다: 멀리서 와서 대신하지 않는다 (M1.7R2, 하역 직후 가공 담당이 노는 문제)
+                if (o.Task != null && (o.Task.Kind == HaulKind.Unload || o.Task.Kind == HaulKind.TruckLoad)) return true;
             }
             return false;
         }

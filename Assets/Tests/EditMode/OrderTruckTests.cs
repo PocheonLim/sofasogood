@@ -60,6 +60,12 @@ namespace SofaSoGood.Tests
             Assert.IsTrue(c.Products.ContainsKey(o.ProductId));
             Assert.That(o.Qty, Is.InRange(c.Qty.Min, c.Qty.Max));
             Assert.AreEqual(0, o.UnitFee % 10, "단가는 10 단위");
+            var fo = _data.Offers.FirstOffer;
+            Assert.IsNotNull(fo, "첫 제안 고정값 (M1.7R2)");
+            Assert.AreEqual(fo.Client, o.ClientId);
+            Assert.AreEqual(fo.Product, o.ProductId, "첫날 제안은 작고 쉬운 주문 (협탁)");
+            Assert.That(o.Qty, Is.InRange(fo.Qty.Min, fo.Qty.Max));
+            Assert.That(o.LeadDays, Is.InRange(fo.LeadDays.Min, fo.LeadDays.Max));
         }
 
         [Test]

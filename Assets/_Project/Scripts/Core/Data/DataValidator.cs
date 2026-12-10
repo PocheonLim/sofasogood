@@ -381,6 +381,15 @@ namespace SofaSoGood.Core.Data
             Positive(e, F, "maxOpenOffers", o.MaxOpenOffers);
             NonNegative(e, F, "materialTruckDelayDays", o.MaterialTruckDelayDays);
             NonNegative(e, F, "firstOfferOnDay", o.FirstOfferOnDay);
+            var fo = o.FirstOffer;
+            if (fo != null)
+            {
+                var c = d.Client(fo.Client);
+                if (c == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, "firstOffer.client", fo.Client));
+                if (d.Product(fo.Product) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, "firstOffer.product", fo.Product));
+                if (fo.Qty.Min < 1 || fo.Qty.Max < fo.Qty.Min) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "firstOffer.qty", $"{fo.Qty.Min}..{fo.Qty.Max}"));
+                if (fo.LeadDays.Min < 1 || fo.LeadDays.Max < fo.LeadDays.Min) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "firstOffer.leadDays", $"{fo.LeadDays.Min}..{fo.LeadDays.Max}"));
+            }
         }
 
         static void ValidateEvents(DataSet d, List<DataError> e)

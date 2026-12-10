@@ -198,6 +198,10 @@ docs/
   | 3명 (+조립) | 18.5 | 2,377 | 1,588 | 600 | +189 | 1.09 |
   | 4명 (+포장) | 25.8 | 3,241 | 2,085 | 600 | +555 | 1.21 |
 
+- **M1.7R2 판정 기준 "골라 받기"** (`EconomyReportTests.Smart_TwoToThreeMonths_Report`, 출력만): 단가를 M1.7 값의 1.25배로 — 협탁 **[115,135]** · 책장 **[145,175]** · 침대 헤드 **[225,275]**. 제안 간격 4일, 첫 제안 고정(`firstOffer`).
+  - **측정 봇의 고르기 규칙**: 매 스텝 열린 제안을 앞에서부터 본다. 진행 주문이 `maxActiveOrders`면 멈춘다. 첫날 쉬운 제안(진행 주문이 없고 첫날)은 받는다. 그 밖에는 `(진행 중 주문의 남은 수량 합 + 이 제안 수량) / 인원별 하루 처리량 + 3일 ≤ 납기`이면 받고 아니면 넘긴다. 인원별 하루 처리량 가정은 1명 0.12 · 2명 0.3 · 3명 0.45 · 4명 0.92개 (0.3~1.1을 훑어 2~3월 매출/지출이 가장 좋은 값, 시드 5개 — "잘 돌리는 플레이어").
+  - 인원별 담당: 1명 가공 · 2명 가공·조립(새 게임) · 3명 가공·엣지·조립 · 4명 +포장.
+  - 판정: 첫 달을 빼고 2~3월 매출/지출, 시드 3개. 목표 2명 ≥ 0.9(현금 바닥 없음) · 3명 ≥ 1.1 · 4명 1.15~1.3. 결과는 PROGRESS "M1.7R2 경제 표". 정밀 밸런스는 M8.
 - **실제 제안으로 플레이** (`AutoAccept_ThreeMonths_Report`, 한도 안에서 바로 수락): 4명이어도 월 매출 약 1,100~2,700으로 지출보다 적다. 첫 달은 납기(18일~)가 돌아오기 전이라 매출이 적고, 그 뒤에도 진행 주문 3건 × 납기 약 24일이 묶여 월 약 3.5건(≈22개)이 상한이다. 대금은 픽업일에 들어오므로 일찍 만들어도 빨리 받지 못한다. 3개월 뒤 현금은 4명 2,900~5,000, 1~2명은 1건씩만 받으면 4,200~6,000으로 3개월 안에 바닥나지 않는다. → PROGRESS 질문.
 - M1.5R.8의 "+60"은 이 계산으로 대체했다.
 
@@ -261,7 +265,7 @@ docs/
       { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "pack",     "baseTime": 2.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [90, 110]
+    "subcontractFee": [115, 135]
   },
   {
     "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
@@ -272,7 +276,7 @@ docs/
       { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "pack",     "baseTime": 2.5, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [115, 140]
+    "subcontractFee": [145, 175]
   },
   {
     "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
@@ -283,7 +287,7 @@ docs/
       { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
       { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [180, 220]
+    "subcontractFee": [225, 275]
   }
 ]
 ```
@@ -377,8 +381,12 @@ docs/
 ### offers.json
 
 ```json
-{ "meanDaysBetweenOffers": 5.5, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1, "firstOfferOnDay": 0 }
+{ "meanDaysBetweenOffers": 4.0, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1, "firstOfferOnDay": 0,
+  "firstOffer": { "client": "client_a", "product": "nightstand", "qty": [4, 6], "leadDays": [18, 22] } }
 ```
+
+- `firstOffer` (M1.7R2, 선택): 새 게임 첫 제안을 "작고 쉬운 주문"으로 고정한다. 거래처·품목은 고정, 수량·납기는 범위 안 무작위, 단가는 일반 규칙. 없으면 첫 제안도 일반 규칙.
+- `meanDaysBetweenOffers` 5.5 → **4.0** (M1.7R2, 제안 공급 부족 해소).
 
 - `firstOfferOnDay` (M1.6, ≥ 0): 새 게임에서 첫 제안을 바로 만드는 날. 0 = 첫 스텝. 그 뒤는 매일 확률로.
 
@@ -514,6 +522,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 
 **도크 일 (M1.6, 하역·상차를 공정 순서 우선순위에 끼운 방법)**
 - 하역은 **첫 공정(가공) 담당**, 상차는 **마지막 공정(포장) 담당**의 1순위 일이다. 이 담당은 판단할 때 돕던 묶음을 마친 바로 뒤, 자기 공정 일(위 a)보다 **먼저** 도크 일을 확인한다 (`TryDockDuty(1순위)`). 하던 아이템(`CommitItem`)과 끄는 중인 대차는 먼저 끝낸다.
+- (M1.7R2) 담당이 도크 일 중이면 그 스테이션의 일은 "곧 돌아올 담당"이 있는 것으로 보고 b에서 다른 직원이 멀리서 와서 대신하지 않는다 (하역 직후 가공 담당이 노는 문제).
 - 그 밖의 직원은 b(공정 순서로 일 찾기)까지 했는데 할 일이 없을 때만 도크 일을 맡는다 (`TryDockDuty(보조)`). 이때도 공정 순서(가공 → 엣지 → 조립 → 포장 담당 순, 담당 없는 직원은 마지막)로 먼저 판단한 직원이 맡는다. 1순위 담당이 있고 그 사람이 지금 운반 일을 잡고 있지 않으면 보조는 맡지 않는다 (1순위가 곧 온다).
 - 트럭 하나에 직원 한 명. 도크 일은 운반 일(`HaulTask` `Unload`·`TruckLoad`)이라 우선순위 0(하던 운반 끝내기)이 적용된다. 걸어가는 중에는 놓을 수 있다.
 - **하역**: `materialIn.workSpots[0]`에 서서(상태 `Unloading`) `unloadSecondsPerUnit`마다 1개를 파렛트로 옮긴다. 같은 주문의 덜 찬 파렛트 → 빈 파렛트 자리에 새 파렛트. 자리가 없으면 멈추고 트럭은 기다린다.

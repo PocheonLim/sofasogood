@@ -16,7 +16,7 @@ namespace SofaSoGood.Core.Systems
             if (!s.FirstOfferDone && s.TotalDays + 1e-9 >= o.FirstOfferOnDay)
             {
                 s.FirstOfferDone = true;
-                Create(s, ctx);
+                Create(s, ctx, o.FirstOffer);
             }
             if (!ctx.Boundary.DayStarted) return;
             for (int i = s.Offers.Count - 1; i >= 0; i--)
@@ -24,17 +24,19 @@ namespace SofaSoGood.Core.Systems
             if (ctx.Rng.Chance(1.0 / o.MeanDaysBetweenOffers)) Create(s, ctx);
         }
 
-        /// <summary>제안 하나를 만든다. 열린 제안이 maxOpenOffers면 만들지 않는다.</summary>
-        public static Offer Create(GameState s, StepContext ctx)
+        /// <summary>제안 하나를 만든다. 열린 제안이 maxOpenOffers면 만들지 않는다. fixedFirst가 있으면 그 거래처·품목·범위로 (첫날 쉬운 주문).</summary>
+        public static Offer Create(GameState s, StepContext ctx, FirstOfferDef fixedFirst = null)
         {
             var d = ctx.Data;
             if (s.Offers.Count >= d.Offers.MaxOpenOffers || d.Clients.Count == 0) return null;
             var rng = ctx.Rng;
-            var client = d.Clients[rng.Range(0, d.Clients.Count - 1)];
-            string product = PickWeighted(client.Products, rng);
+            var client = fixedFirst != null ? d.Client(fixedFirst.Client) : d.Clients[rng.Range(0, d.Clients.Count - 1)];
+            string product = fixedFirst != null ? fixedFirst.Product : PickWeighted(client.Products, rng);
             var p = d.Product(product);
-            int qty = rng.Range(client.Qty.Min, client.Qty.Max);
-            int lead = rng.Range(client.LeadDays.Min, client.LeadDays.Max);
+            var qr = fixedFirst != null ? fixedFirst.Qty : client.Qty;
+            var lr = fixedFirst != null ? fixedFirst.LeadDays : client.LeadDays;
+            int qty = rng.Range(qr.Min, qr.Max);
+            int lead = rng.Range(lr.Min, lr.Max);
             int fee = (int)(Math.Round(rng.Range(p.SubcontractFee.Min, p.SubcontractFee.Max) * client.FeeMultiplier / 10.0) * 10);
             var offer = new Offer
             {
