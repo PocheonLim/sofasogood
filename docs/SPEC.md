@@ -77,7 +77,7 @@ Game.Unity (MonoBehaviour)
 6. `WorkerSystem` — 직원 판단, 운반 일 실행, 경로 이동
 7. `ProductionSystem` — 스테이션 작업 진행, 완료품을 완료 대차·내려놓는 자리에 놓기
 
-> M1.5R 구현 순서: Clock → Logistics → Worker → Production (Offer·Truck 등은 해당 마일스톤에서 끼워 넣는다). 직원이 먼저 움직여야 같은 스텝에 자리에 도착한 작업자로 생산이 진행된다.
+> 현재 구현 순서 (M1.6·M1.7): Clock → Offer → Truck → **Money**(월말 정산, 위 9번 EconomySystem의 M1.7 부분) → Logistics → Worker → Production. Breakdown·Hiring은 M1.8·M1.9에서 끼워 넣는다. 직원이 먼저 움직여야 같은 스텝에 자리에 도착한 작업자로 생산이 진행된다.
 
 8. `BreakdownSystem` — 고장 판정(하루 1회), 수리 진행
 9. `EconomySystem` — 일·월 경계 정산
@@ -91,7 +91,7 @@ Game.Unity (MonoBehaviour)
 | --- | --- | --- |
 | `SetSpeed` | speedIndex | 0, 1, 2, 4배 |
 | `AcceptOffer` | offerId | 제안 → 진행 주문, 자재 트럭 예약 |
-| `DeclineOffer` | offerId | 제안 삭제 |
+| `DeclineOffer` | offerId | 제안 삭제 (코드 이름 `RejectOfferCommand`) |
 | `AssignWorker` | workerId, stationId / null | 담당 지정. null = 담당 없음. M1.10R: 물류 담당(`"logistics"`)을 없앴다 (그 값은 무시) |
 | `SetMultitask` | bool | 전체 겸업 허용 토글 (기본 true) |
 | `HireCandidate` | candidateId | 고용 (한도 확인) |
@@ -101,7 +101,7 @@ Game.Unity (MonoBehaviour)
 
 ### SimEvent (View·UI 알림용, M1)
 
-`DayStarted`, `MonthEnded(MonthReport)`, `OfferArrived`, `OfferExpired`, `TruckArrived(kind)`, `TruckDeparted`, `OrderCompleted(orderId, paid, lateDays)`, `OrderLate(orderId)`, `ItemProcessed(stationId)`, (M1.5R) `CartAttached(cartId, workerId)`, `CartDetached(cartId, spotId)`, `ItemPlaced(itemId, location)`, `StallWarning(reason, seconds)`, `StationBroken(stationId)`, `StationRepaired(stationId)`, `WorkerHired`, `WorkerFired`, `CashChanged(delta, reason)`, `GameOverWarning`.
+(M1.6·M1.7 구현 이름: `OfferCreated(offerId)`, `OrderAccepted(orderId)`, `TruckArrived(truckId, kind, orderId)`, `TruckLeft(...)`, `OrderCompleted(orderId, paid, lateDays)`, `OrderLate(orderId)`, `MonthSettled(report)`, `GameOverWarning(months)`. 제안 만료는 이벤트 없이 목록에서 지운다.) `DayStarted`, `MonthEnded(MonthReport)`, `OfferArrived`, `OfferExpired`, `TruckArrived(kind)`, `TruckDeparted`, `OrderCompleted(orderId, paid, lateDays)`, `OrderLate(orderId)`, `ItemProcessed(stationId)`, (M1.5R) `CartAttached(cartId, workerId)`, `CartDetached(cartId, spotId)`, `ItemPlaced(itemId, location)`, `StallWarning(reason, seconds)`, `StationBroken(stationId)`, `StationRepaired(stationId)`, `WorkerHired`, `WorkerFired`, `CashChanged(delta, reason)`, `GameOverWarning`.
 
 ## 4. 폴더 구조
 
@@ -189,6 +189,16 @@ docs/
 - 평균 단가 = 3,220 / (25.3 × 1.05) ≈ **121**. 1.05는 client_b(×1.1)의 비중을 반영한 평균 배율이다.
 - 품목 사이의 비율(이전 단가의 비율, 작업 시간에 비례)을 유지해 범위를 정했다: 협탁 [85,105] · 책장 [110,130] · 침대 헤드 [170,210].
 - 검산: 0.23×95 + 0.66×120 + 0.12×190 ≈ 123 → 123 × 1.05 × 25.3 ≈ **3,260 = 지출의 1.22배**.
+- **M1.7 재측정** (`EconomyReportTests.Saturated_Economy_Report`, 시드 3개, 품목별 평균 단가 × 생산 수): 위 단가로 4명이 월 25.8개 → 매출 3,063 / 지출 2,685 = **1.14배**로 목표 아래였다. 단가를 약 6% 올려 협탁 **[90,110]** · 책장 **[115,140]** · 침대 헤드 **[180,220]** → 매출 3,241 = **1.21배**.
+
+  | 직원 (일감 포화) | 월 생산 | 월 매출 | 월급 | 임대료 | 이익 | 매출/지출 |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 1명 (가공) | 4.2 | 518 | 527 | 600 | -608 | 0.46 |
+  | 2명 (가공·엣지) | 12.5 | 1,698 | 1,084 | 600 | +14 | 1.01 |
+  | 3명 (+조립) | 18.5 | 2,377 | 1,588 | 600 | +189 | 1.09 |
+  | 4명 (+포장) | 25.8 | 3,241 | 2,085 | 600 | +555 | 1.21 |
+
+- **실제 제안으로 플레이** (`AutoAccept_ThreeMonths_Report`, 한도 안에서 바로 수락): 4명이어도 월 매출 약 1,100~2,700으로 지출보다 적다. 첫 달은 납기(18일~)가 돌아오기 전이라 매출이 적고, 그 뒤에도 진행 주문 3건 × 납기 약 24일이 묶여 월 약 3.5건(≈22개)이 상한이다. 대금은 픽업일에 들어오므로 일찍 만들어도 빨리 받지 못한다. 3개월 뒤 현금은 4명 2,900~5,000, 1~2명은 1건씩만 받으면 4,200~6,000으로 3개월 안에 바닥나지 않는다. → PROGRESS 질문.
 - M1.5R.8의 "+60"은 이 계산으로 대체했다.
 
 **고장·트럭** (한 달 = 28일은 그대로이므로 일 단위 확률은 월 빈도로 본다)
@@ -251,7 +261,7 @@ docs/
       { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "pack",     "baseTime": 2.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [85, 105]
+    "subcontractFee": [90, 110]
   },
   {
     "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
@@ -262,7 +272,7 @@ docs/
       { "process": "assemble", "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "pack",     "baseTime": 2.5, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [110, 130]
+    "subcontractFee": [115, 140]
   },
   {
     "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
@@ -273,7 +283,7 @@ docs/
       { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
       { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
     ],
-    "subcontractFee": [170, 210]
+    "subcontractFee": [180, 220]
   }
 ]
 ```
@@ -298,7 +308,7 @@ docs/
       "cells": [[0, 6], [1, 6], [0, 7], [1, 7]],
       "workSpots": [[2, 7]]
     },
-    "dockOut": { "truckPos": [-1, 7], "workSpots": [[0, 5]] },
+    "dockOut": { "truckPos": [-1, 5], "workSpots": [[0, 5]] },
     "stations": [
       { "id": "st_cut",  "process": "cut",      "pos": [4, 1], "footprint": [1, 1],
         "operatorSpots": [[4, 2]], "inputCart": [3, 2], "outputCart": [5, 2] },
@@ -367,8 +377,10 @@ docs/
 ### offers.json
 
 ```json
-{ "meanDaysBetweenOffers": 5.5, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1 }
+{ "meanDaysBetweenOffers": 5.5, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1, "firstOfferOnDay": 0 }
 ```
+
+- `firstOfferOnDay` (M1.6, ≥ 0): 새 게임에서 첫 제안을 바로 만드는 날. 0 = 첫 스텝. 그 뒤는 매일 확률로.
 
 ### events.json
 
@@ -376,9 +388,13 @@ docs/
 {
   "breakdown": { "dailyChancePerMachine": 0.01, "repairCost": 300, "techArrivalDays": 0.5, "repairDays": 1.0 },
   "late": { "penaltyPerDay": 0.05, "maxPenalty": 0.5, "retryTruckEveryDays": 1 },
-  "truck": { "pickupWaitDays": 1.0, "loadSecondsPerUnit": 0.6, "unloadSecondsPerUnit": 0.4 }
+  "truck": { "pickupWaitDays": 1.0, "loadSecondsPerUnit": 0.6, "unloadSecondsPerUnit": 0.4, "loadCarryMax": 4 }
 }
 ```
+
+- `truck.unloadSecondsPerUnit` (M1.6): 하역 직원이 트럭에서 파렛트로 1개 옮기는 시간.
+- `truck.loadSecondsPerUnit` (M1.6): 상차 1개 시간. 집기·싣기가 각각 절반씩이다.
+- `truck.loadCarryMax` (M1.6, ≥ 1): 상차 때 한 번에 손으로 드는 최대 개수.
 
 ### balance.json (모든 비율·공식 계수)
 
@@ -400,9 +416,13 @@ docs/
     "pairWaitTimeout": 5.0,
     "stallWarnSeconds": 30.0,
     "prestageMaxItems": 1
-  }
+  },
+  "money": { "clerkMarginBands": [0.0, 0.1, 0.25], "clerkVariants": 2 }
 }
 ```
+
+- `money.clerkMarginBands` (M1.7, 오름차순 3개): 이익률(이익 / 매출, 매출 0이면 이익 부호) 경계. 첫 값 미만 `loss`, 둘째 미만 `thin`, 셋째 미만 `ok`, 이상 `great`.
+- `money.clerkVariants` (M1.7, ≥ 1): 구간마다 문구 수. 키 `clerk.month.{구간}.{1..n}`을 시뮬레이션 난수로 고른다.
 
 - `logistics.soloLargeCarrySpeedMultiplier` (M1.10R 후속): 큰 가구를 짝 없이 혼자 들고 걷는 속도 배율 (`pairWaitTimeout` 뒤 혼자 들 때). 2인 운반(`pairCarrySpeedMultiplier`)보다 확실히 느리게 둔다.
 - `logistics.pullMinItems` (M1.9R, ≥ 1): 담당 우선순위에서 다음 공정 작업자가 앞 완료 대차를 맞바꿔 가는 최소 개수. 이보다 적어도 앞 공정이 더 만들 것이 없으면(1개 이상) 가져간다. `pullMinLoad`·`prestageMaxItems`는 역할 고정에서 쓰지 않는다 (M1 비활성).
@@ -492,6 +512,13 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - **겸업 우선순위**: 도울 곳은 공정 순서(가공 → 엣지 → 조립 → 포장)가 앞선 곳이 먼저, 같은 순위면 일감 수가 많은 곳.
 - 물류 담당(M1.7R)과 물류 담당 권유 알림(M1.6R)은 M1.10R에서 없앴다.
 
+**도크 일 (M1.6, 하역·상차를 공정 순서 우선순위에 끼운 방법)**
+- 하역은 **첫 공정(가공) 담당**, 상차는 **마지막 공정(포장) 담당**의 1순위 일이다. 이 담당은 판단할 때 돕던 묶음을 마친 바로 뒤, 자기 공정 일(위 a)보다 **먼저** 도크 일을 확인한다 (`TryDockDuty(1순위)`). 하던 아이템(`CommitItem`)과 끄는 중인 대차는 먼저 끝낸다.
+- 그 밖의 직원은 b(공정 순서로 일 찾기)까지 했는데 할 일이 없을 때만 도크 일을 맡는다 (`TryDockDuty(보조)`). 이때도 공정 순서(가공 → 엣지 → 조립 → 포장 담당 순, 담당 없는 직원은 마지막)로 먼저 판단한 직원이 맡는다. 1순위 담당이 있고 그 사람이 지금 운반 일을 잡고 있지 않으면 보조는 맡지 않는다 (1순위가 곧 온다).
+- 트럭 하나에 직원 한 명. 도크 일은 운반 일(`HaulTask` `Unload`·`TruckLoad`)이라 우선순위 0(하던 운반 끝내기)이 적용된다. 걸어가는 중에는 놓을 수 있다.
+- **하역**: `materialIn.workSpots[0]`에 서서(상태 `Unloading`) `unloadSecondsPerUnit`마다 1개를 파렛트로 옮긴다. 같은 주문의 덜 찬 파렛트 → 빈 파렛트 자리에 새 파렛트. 자리가 없으면 멈추고 트럭은 기다린다.
+- **상차**: 손으로 최대 `loadCarryMax`개를 든다. 그 주문의 완성품을 출고 바닥 더미 → 출고 칸에 세운 포장품 대차(예약 안 된 것) → 포장 완료 대차 중 가장 가까운 곳에서 집고(1개 `loadSecondsPerUnit`×0.5), 들고 `dockOut.workSpots[0]`로 걸어가(걷기 × `carrySpeedMultiplier.small`, 상태 `Loading`) 1개씩 싣는다(×0.5). 더 실을 것이 있으면 반복한다. 순간 이동은 없다.
+
 우선순위:
 0. **하던 운반 끝내기**: 운반 일(`Worker.Task`)을 잡고 있으면 끝날 때까지 다시 판단하지 않는다. 담당이 바뀌면 대차를 끌기 전인 일만 놓는다 (끄는 중이면 끝까지 옮긴다).
 1. **도크 일** (M1.6).
@@ -534,16 +561,21 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 
 ### 7.5 트럭
 
-- **자재 트럭**: 수락 다음 날 시작 시각에 `materialIn` 앞에 도착한다. 하역(`unloadSecondsPerUnit` × 수량, 직원 수로 나눔)이 끝나면 떠난다.
+- **자재 트럭**: 수락 `materialTruckDelayDays`일 뒤 시작 시각에 `materialIn` 앞에 도착한다. 직원이 하역(7.3 도크 일)을 끝내면 떠난다. 도크마다 트럭은 한 대씩이고, 먼저 예약된 트럭이 먼저 댄다.
 - **픽업 트럭**: 픽업일 시작 시각에 `dockOut`에 도착한다. 창고에 그 주문의 완성품이 있으면 상차한다. `pickupWaitDays` 동안 기다리며 그동안 완성되는 것도 싣는다. 시간이 지나면 실은 만큼 가지고 떠난다.
-- 다 싣지 못하면 주문은 `Late`가 된다. `retryTruckEveryDays`마다 다시 와서 남은 수량을 싣는다.
+- 픽업 트럭은 기다림이 끝나고 상차 중인 직원이 없을 때 떠난다 (들고 오는 중이면 다 싣고 떠난다).
+- 다 싣지 못하면 주문은 `Late`가 된다. `retryTruckEveryDays`마다 다시 와서 남은 수량을 싣는다 (다음 날 시작 시각).
+- 지연 일수 = 첫 트럭이 기다리는 동안 다 실으면 0, `Late`였으면 max(1, 다 실은 날 − 픽업일).
+- 실린 아이템은 주문이 끝날 때 공장에서 지운다.
 - 주문이 끝나면 대금 = `unitFee * qty * (1 - min(maxPenalty, penaltyPerDay * lateDays))`. 입금은 마지막 상차 때 한다.
 
 ### 7.6 돈
 
 - 시작 자금 `startCash`.
 - 월말 정산: 월급 합계 + 임대료(`rentPerMonth[factory]`) 지출. `MonthReport { revenue, salaries, rent, repairs, severance, profit, cashEnd }`를 이벤트로 보낸다.
-- 정산 팝업에는 경리 실장의 한 줄 코멘트를 띄운다. 이익률 구간별 문구 키 3~5개 중 하나 (`clerk.month.loss.1` 등).
+  - (M1.7) 매출은 그 달 입금 합계. 수리비·퇴직금은 낼 때 현금에서 빠지고 정산 표에는 합계만 적는다 (M1.8·M1.9). 이익 = 매출 − 월급 − 임대료 − 수리비 − 퇴직금. 월 경계(다음 달 첫 스텝)에서 처리하고 보고서의 달은 지난달이다. 보고서는 `GameState.Reports`에 쌓인다.
+- 정산 팝업에는 경리 실장의 한 줄 코멘트를 띄운다. 이익률 구간(`money.clerkMarginBands`)별 `loss`·`thin`·`ok`·`great` × `clerkVariants`개 (`clerk.month.loss.1` 등).
+- (M1.7) 팝업이 떠 있는 동안 일시정지(배속 0)하고, 확인하면 원래 배속으로 돌아간다.
 - 현금이 음수로 월말을 맞은 달이 `bankruptcyMonths` 연속이면 `GameOverWarning`. M1에서는 경고만 하고 게임은 계속된다.
 
 ### 7.7 고장
@@ -597,6 +629,8 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | 상단 HUD | 회사명, 날짜, 현금, 배속 버튼(일시정지/1/2/4), 줌 버튼 |
 | 시작 카메라 | 맵 중심에서 `StartHudOffsetPx`(16 월드 픽셀)만큼 맵을 아래로 내려 맨 위 파렛트 개수 라벨이 HUD에 가리지 않게 한다 |
 | 오른쪽 패널 탭 | 주문(제안 목록 + 진행 주문, 수락·거절), 직원(목록·지원자·고용·해고), 공장(스테이션 상태, 수리 호출, 겸업 토글) |
+| 주문 패널 (M1.6 구현) | HUD 현금 옆 "주문" 버튼으로 연다. 제안: 거래처·품목·수량, 단가·합계·납기·마감까지 남은 일, 수락·거절. 한도가 차면 수락을 끄고 "진행 주문이 가득 찼습니다 (최대 n건)". 진행 주문: 납품 수/수량, 픽업까지 남은 일·대금, 늦음은 빨간 글자, 끝난 주문은 7일 동안 입금액과 지연 일수를 보여 준다. 겸업 토글은 UI에 두지 않는다 (테스트용) |
+| 트럭 (M1.6 구현) | 도크 바깥 칸에 1×2 상자(자재 흰색, 픽업 남색)로 0.6초 동안 들어오고, 라벨 "자재 n"(남은 수) · "상차 a/b" |
 | 직원 카드 | 이름, 능력치 4개 막대, 월급, 담당, 상태 |
 | 토스트 | 화면 왼쪽 아래, 최대 4개, 4초 |
 | 월말 정산 팝업 | 수입·지출 표, 경리 실장 한 줄, 확인 버튼 (팝업 동안 일시정지) |

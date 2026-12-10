@@ -51,6 +51,12 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>대차·파렛트·내려놓는 자리 뷰.</summary>
         public CargoView Cargo { get; private set; }
 
+        /// <summary>주문 패널 (M1.6).</summary>
+        public OrdersPanel Orders { get; private set; }
+
+        /// <summary>월말 정산 팝업 (M1.7).</summary>
+        public SettlementPopup Settlement { get; private set; }
+
         /// <summary>바닥 뷰.</summary>
         public FactoryView FactoryView { get; private set; }
 
@@ -117,9 +123,12 @@ namespace SofaSoGood.Unity.Bootstrap
             Cargo = CargoView.Create(transform, Simulation, Labels, () => InterpolationAlpha);
             StationBarsView.Create(transform, Simulation, FactoryView);
             Workers = WorkerView.Create(transform, Simulation, Labels, () => InterpolationAlpha, () => _events);
+            TruckView.Create(transform, Simulation, Labels);
             if (Scenario != null) CameraController.SetZoom(Scenario.ZoomIndex);
             CameraController.PointerBlocked = UI.IsPointerOverUI;
             Hud = new HudController(UI, Simulation, CameraController);
+            Orders = new OrdersPanel(UI, Simulation, Hud.Root);
+            Settlement = new SettlementPopup(UI, Simulation);
             if (Simulation.AllowDebug)
             {
                 Overlay = new DebugOverlay(UI, Simulation);
@@ -149,9 +158,62 @@ namespace SofaSoGood.Unity.Bootstrap
                 if (_events[i] is StallWarning sw) Debug.LogWarning($"[Stall] {sw.Reason} ({sw.Seconds:F0}s) ui.debug.stall.{sw.Reason}");
                 else if (_events[i] is Notice nt) Hud.ShowNotice(nt.Key);
                 else if (_events[i] is MaterialOverflow mo) Debug.LogWarning($"[Material] 파렛트 자리가 모자라 {mo.ProductId} {mo.Dropped}개를 버림");
+                else HandleOrderEvent(_events[i]);
             }
             Hud.Refresh(frameDelta);
+            Orders.Refresh();
             Overlay?.Refresh(frameDelta);
+        }
+
+        /// <summary>주문·트럭·정산 이벤트 → 토스트·팝업 (M1.6·M1.7).</summary>
+        void HandleOrderEvent(SimEvent e)
+        {
+            var s = Simulation.State;
+            switch (e)
+            {
+                case OfferCreated oc:
+                {
+                    var o = s.Offers.Find(x => x.Id == oc.OfferId);
+                    if (o != null) Hud.ShowText(Loc.Get("notice.offer_new", ClientName(o.ClientId), ProductName(o.ProductId), o.Qty));
+                    break;
+                }
+                case TruckArrived ta:
+                {
+                    var o = s.Order(ta.OrderId);
+                    if (o != null) Hud.ShowText(Loc.Get(ta.Kind == Core.Model.TruckKind.Material ? "notice.truck_material" : "notice.truck_pickup", ProductName(o.ProductId), o.Qty));
+                    break;
+                }
+                case OrderCompleted done:
+                {
+                    var o = s.Order(done.OrderId);
+                    if (o != null) Hud.ShowText(Loc.Get(done.LateDays > 0 ? "notice.order_paid_late" : "notice.order_paid", ProductName(o.ProductId), MoneyFormat.Format(done.Paid, Simulation.Data.Config.CurrencySymbolKey), done.LateDays));
+                    break;
+                }
+                case OrderLate late:
+                {
+                    var o = s.Order(late.OrderId);
+                    if (o != null) Hud.ShowText(Loc.Get("notice.order_late", ProductName(o.ProductId), o.Delivered, o.Qty));
+                    break;
+                }
+                case MonthSettled ms:
+                    Settlement.Show(ms.Report);
+                    break;
+                case GameOverWarning gw:
+                    Hud.ShowText(Loc.Get("notice.bankruptcy_warning", gw.Months));
+                    break;
+            }
+        }
+
+        string ClientName(string id)
+        {
+            foreach (var c in Simulation.Data.Clients) if (c.Id == id) return Loc.Get(c.NameKey);
+            return id;
+        }
+
+        string ProductName(string id)
+        {
+            var p = Simulation.Data.Product(id);
+            return p != null ? Loc.Get(p.NameKey) : id;
         }
 
         void HandleInput()

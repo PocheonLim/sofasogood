@@ -121,6 +121,104 @@ namespace SofaSoGood.Core.Sim
         public Notice(string key) { Key = key; }
     }
 
+    /// <summary>새 하청 제안이 생겼음 (M1.6).</summary>
+    public sealed class OfferCreated : SimEvent
+    {
+        /// <summary>제안 ID.</summary>
+        public readonly int OfferId;
+
+        /// <summary>제안 ID로 만든다.</summary>
+        public OfferCreated(int offerId) { OfferId = offerId; }
+    }
+
+    /// <summary>제안을 수락해 주문이 되었음 (M1.6).</summary>
+    public sealed class OrderAccepted : SimEvent
+    {
+        /// <summary>주문 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>주문 ID로 만든다.</summary>
+        public OrderAccepted(int orderId) { OrderId = orderId; }
+    }
+
+    /// <summary>트럭이 도크에 섰음 (M1.6).</summary>
+    public sealed class TruckArrived : SimEvent
+    {
+        /// <summary>트럭 ID.</summary>
+        public readonly int TruckId;
+
+        /// <summary>종류.</summary>
+        public readonly TruckKind Kind;
+
+        /// <summary>주문 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>값으로 만든다.</summary>
+        public TruckArrived(int truckId, TruckKind kind, int orderId) { TruckId = truckId; Kind = kind; OrderId = orderId; }
+    }
+
+    /// <summary>트럭이 떠났음 (M1.6).</summary>
+    public sealed class TruckLeft : SimEvent
+    {
+        /// <summary>트럭 ID.</summary>
+        public readonly int TruckId;
+
+        /// <summary>종류.</summary>
+        public readonly TruckKind Kind;
+
+        /// <summary>주문 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>값으로 만든다.</summary>
+        public TruckLeft(int truckId, TruckKind kind, int orderId) { TruckId = truckId; Kind = kind; OrderId = orderId; }
+    }
+
+    /// <summary>주문이 끝나 대금이 들어왔음 (M1.6).</summary>
+    public sealed class OrderCompleted : SimEvent
+    {
+        /// <summary>주문 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>받은 대금.</summary>
+        public readonly long Paid;
+
+        /// <summary>늦은 일수.</summary>
+        public readonly int LateDays;
+
+        /// <summary>값으로 만든다.</summary>
+        public OrderCompleted(int orderId, long paid, int lateDays) { OrderId = orderId; Paid = paid; LateDays = lateDays; }
+    }
+
+    /// <summary>픽업 트럭이 다 싣지 못하고 떠나 주문이 늦어졌음 (M1.6).</summary>
+    public sealed class OrderLate : SimEvent
+    {
+        /// <summary>주문 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>주문 ID로 만든다.</summary>
+        public OrderLate(int orderId) { OrderId = orderId; }
+    }
+
+    /// <summary>월말 정산 (M1.7).</summary>
+    public sealed class MonthSettled : SimEvent
+    {
+        /// <summary>정산 결과.</summary>
+        public readonly MonthReport Report;
+
+        /// <summary>정산 결과로 만든다.</summary>
+        public MonthSettled(MonthReport report) { Report = report; }
+    }
+
+    /// <summary>현금이 음수로 월말을 맞은 달이 bankruptcyMonths 연속 (M1에서는 경고만).</summary>
+    public sealed class GameOverWarning : SimEvent
+    {
+        /// <summary>연속 달 수.</summary>
+        public readonly int Months;
+
+        /// <summary>달 수로 만든다.</summary>
+        public GameOverWarning(int months) { Months = months; }
+    }
+
     /// <summary>정체 경고 사유 (Loc 키 ui.debug.stall.{reason}).</summary>
     public static class StallReasons
     {

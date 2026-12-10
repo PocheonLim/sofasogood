@@ -187,6 +187,142 @@ MonoBehaviour:
     m_Key: ui.debug.block.await_carry
     m_Metadata:
       m_Items: []
+  - m_Id: 662115815018496
+    m_Key: ui.hud.orders
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115873738752
+    m_Key: ui.orders.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115873738753
+    m_Key: ui.orders.offers
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115873738754
+    m_Key: ui.orders.active
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933056
+    m_Key: ui.orders.no_offers
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933057
+    m_Key: ui.orders.no_orders
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933058
+    m_Key: ui.orders.offer.line1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933059
+    m_Key: ui.orders.offer.line2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933060
+    m_Key: ui.orders.accept
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933061
+    m_Key: ui.orders.reject
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933062
+    m_Key: ui.orders.full
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933063
+    m_Key: ui.orders.order.line1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933064
+    m_Key: ui.orders.order.active
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933065
+    m_Key: ui.orders.order.late
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933066
+    m_Key: ui.orders.order.done
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933067
+    m_Key: ui.truck.material
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933068
+    m_Key: ui.truck.pickup
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933069
+    m_Key: ui.settlement.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933070
+    m_Key: ui.settlement.revenue
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933071
+    m_Key: ui.settlement.salaries
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933072
+    m_Key: ui.settlement.rent
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933073
+    m_Key: ui.settlement.repairs
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933074
+    m_Key: ui.settlement.severance
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933075
+    m_Key: ui.settlement.profit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933076
+    m_Key: ui.settlement.cash
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933077
+    m_Key: ui.settlement.clerk
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933078
+    m_Key: ui.settlement.ok
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933079
+    m_Key: notice.offer_new
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933080
+    m_Key: notice.truck_material
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933081
+    m_Key: notice.truck_pickup
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933082
+    m_Key: notice.order_paid
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933083
+    m_Key: notice.order_paid_late
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933084
+    m_Key: notice.order_late
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662115877933085
+    m_Key: notice.bankruptcy_warning
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

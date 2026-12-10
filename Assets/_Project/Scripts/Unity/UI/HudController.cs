@@ -91,9 +91,12 @@ namespace SofaSoGood.Unity.UI
         }
 
         /// <summary>알림 토스트를 띄운다 (Loc 키).</summary>
-        public void ShowNotice(string key)
+        public void ShowNotice(string key) => ShowText(Loc.Get(key));
+
+        /// <summary>이미 만든 문구를 알림 토스트로 띄운다 (M1.6: 주문·트럭·입금 알림).</summary>
+        public void ShowText(string text)
         {
-            _notice.text = Loc.Get(key);
+            _notice.text = text;
             _notice.style.display = DisplayStyle.Flex;
             _noticeLeft = (float)_sim.Data.Config.NoticeSeconds;
         }

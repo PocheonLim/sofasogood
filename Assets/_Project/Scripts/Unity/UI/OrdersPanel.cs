@@ -1,0 +1,160 @@
+using System;
+using System.Text;
+using SofaSoGood.Core.Model;
+using SofaSoGood.Core.Sim;
+using SofaSoGood.Unity.Localization;
+using UnityEngine.UIElements;
+
+namespace SofaSoGood.Unity.UI
+{
+    /// <summary>
+    /// 주문 패널 (M1.6, SPEC 9장): HUD의 "주문" 버튼으로 연다. 위는 제안 목록(수락·거절), 아래는 진행 주문.
+    /// 진행 주문이 maxActiveOrders면 수락 버튼을 끄고 이유를 보여 준다. 상태가 바뀔 때만 다시 그린다.
+    /// </summary>
+    public sealed class OrdersPanel
+    {
+        readonly Simulation _sim;
+        readonly VisualElement _panel;
+        readonly VisualElement _offers;
+        readonly VisualElement _orders;
+        readonly Button _toggle;
+        readonly StringBuilder _sb = new StringBuilder(128);
+        string _sig;
+
+        /// <summary>패널이 열려 있는지.</summary>
+        public bool Visible { get; private set; }
+
+        /// <summary>HUD에 버튼을 붙이고 오른쪽 패널을 만든다 (처음에는 닫힘).</summary>
+        public OrdersPanel(UIRoot ui, Simulation sim, VisualElement hud)
+        {
+            _sim = sim;
+            _toggle = new Button { name = "orders-btn", text = Loc.Get("ui.hud.orders") };
+            _toggle.AddToClassList("hud-btn");
+            _toggle.clicked += () => SetVisible(!Visible);
+            var cash = hud.Q("cash-box");
+            hud.Insert(cash != null ? hud.IndexOf(cash) + 1 : hud.childCount, _toggle);
+
+            _panel = new VisualElement { name = "orders-panel" };
+            _panel.AddToClassList("side-panel");
+            var title = new Label(Loc.Get("ui.orders.title"));
+            title.AddToClassList("panel-title");
+            _panel.Add(title);
+            var offersHead = new Label(Loc.Get("ui.orders.offers"));
+            offersHead.AddToClassList("panel-section");
+            _panel.Add(offersHead);
+            _offers = new VisualElement();
+            _panel.Add(_offers);
+            var ordersHead = new Label(Loc.Get("ui.orders.active"));
+            ordersHead.AddToClassList("panel-section");
+            _panel.Add(ordersHead);
+            _orders = new VisualElement();
+            _panel.Add(_orders);
+            _panel.style.display = DisplayStyle.None;
+            ui.Root.Add(_panel);
+        }
+
+        /// <summary>패널을 열거나 닫는다.</summary>
+        public void SetVisible(bool on)
+        {
+            Visible = on;
+            _panel.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            _toggle.EnableInClassList("hud-btn--active", on);
+            _sig = null;
+            Refresh();
+        }
+
+        /// <summary>제안·주문 목록이 바뀌었으면 다시 그린다.</summary>
+        public void Refresh()
+        {
+            if (!Visible) return;
+            var s = _sim.State;
+            int today = (int)Math.Floor(s.TotalDays + 1e-9);
+            _sb.Clear();
+            _sb.Append(today).Append('|');
+            foreach (var o in s.Offers) _sb.Append(o.Id).Append(',');
+            _sb.Append('|');
+            foreach (var o in s.Orders) _sb.Append(o.Id).Append(':').Append((int)o.State).Append(':').Append(o.Delivered).Append(',');
+            string sig = _sb.ToString();
+            if (sig == _sig) return;
+            _sig = sig;
+            Rebuild(today);
+        }
+
+        void Rebuild(int today)
+        {
+            var s = _sim.State;
+            var d = _sim.Data;
+            string sym = d.Config.CurrencySymbolKey;
+            _offers.Clear();
+            bool canAccept = AcceptOfferCommand.CanAccept(s, _sim.Factory);
+            if (s.Offers.Count == 0) _offers.Add(Muted(Loc.Get("ui.orders.no_offers")));
+            foreach (var o in s.Offers)
+            {
+                var row = Row();
+                row.Add(Text(Loc.Get("ui.orders.offer.line1", ClientName(o.ClientId), ProductName(o.ProductId), o.Qty)));
+                row.Add(Sub(Loc.Get("ui.orders.offer.line2", MoneyFormat.Format(o.UnitFee, sym), MoneyFormat.Format((long)o.UnitFee * o.Qty, sym), o.LeadDays,
+                    Math.Max(0, (int)Math.Ceiling(o.ExpireDay - s.TotalDays - 1e-9)))));
+                var buttons = new VisualElement();
+                buttons.AddToClassList("row-buttons");
+                int id = o.Id;
+                var accept = new Button(() => _sim.Enqueue(new AcceptOfferCommand(id))) { text = Loc.Get("ui.orders.accept") };
+                accept.AddToClassList("hud-btn");
+                accept.SetEnabled(canAccept);
+                var reject = new Button(() => _sim.Enqueue(new RejectOfferCommand(id))) { text = Loc.Get("ui.orders.reject") };
+                reject.AddToClassList("hud-btn");
+                buttons.Add(accept);
+                buttons.Add(reject);
+                row.Add(buttons);
+                if (!canAccept) row.Add(Warn(Loc.Get("ui.orders.full", _sim.Factory.MaxActiveOrders)));
+                _offers.Add(row);
+            }
+
+            _orders.Clear();
+            int shown = 0;
+            foreach (var o in s.Orders)
+            {
+                // 끝난 주문은 7일 동안만 보여 준다
+                if (o.State == OrderState.Done && today - o.PickupDay - o.LateDays > 7) continue;
+                shown++;
+                var row = Row();
+                row.Add(Text(Loc.Get("ui.orders.order.line1", ClientName(o.ClientId), ProductName(o.ProductId), o.Delivered, o.Qty)));
+                string sub;
+                switch (o.State)
+                {
+                    case OrderState.Done: sub = Loc.Get("ui.orders.order.done", MoneyFormat.Format(o.Paid, sym), o.LateDays); break;
+                    case OrderState.Late: sub = Loc.Get("ui.orders.order.late", Math.Max(1, today - o.PickupDay)); break;
+                    default: sub = Loc.Get("ui.orders.order.active", Math.Max(0, o.PickupDay - today), MoneyFormat.Format((long)o.UnitFee * o.Qty, sym)); break;
+                }
+                var l = Sub(sub);
+                if (o.State == OrderState.Late) l.AddToClassList("row-warn");
+                row.Add(l);
+                _orders.Add(row);
+            }
+            if (shown == 0) _orders.Add(Muted(Loc.Get("ui.orders.no_orders")));
+        }
+
+        string ClientName(string id)
+        {
+            foreach (var c in _sim.Data.Clients) if (c.Id == id) return Loc.Get(c.NameKey);
+            return id;
+        }
+
+        string ProductName(string id)
+        {
+            var p = _sim.Data.Product(id);
+            return p != null ? Loc.Get(p.NameKey) : id;
+        }
+
+        static VisualElement Row()
+        {
+            var v = new VisualElement();
+            v.AddToClassList("panel-row");
+            return v;
+        }
+
+        static Label Text(string t) { var l = new Label(t); l.AddToClassList("row-text"); return l; }
+        static Label Sub(string t) { var l = new Label(t); l.AddToClassList("row-sub"); return l; }
+        static Label Muted(string t) { var l = new Label(t); l.AddToClassList("row-sub"); return l; }
+        static Label Warn(string t) { var l = new Label(t); l.AddToClassList("row-sub"); l.AddToClassList("row-warn"); return l; }
+    }
+}

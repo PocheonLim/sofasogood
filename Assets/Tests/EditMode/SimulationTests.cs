@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using NUnit.Framework;
 using SofaSoGood.Core.Data;
@@ -49,8 +50,9 @@ namespace SofaSoGood.Tests
             sim.Step(_data.Config.SimStep);
             var events = new List<SimEvent>();
             sim.DrainEvents(events);
-            Assert.AreEqual(1, events.Count);
-            Assert.AreEqual(2, ((SpeedChanged)events[0]).SpeedIndex);
+            var speed = events.OfType<SpeedChanged>().ToList(); // M1.6: 첫 스텝에는 첫 제안 이벤트(OfferCreated)도 나온다
+            Assert.AreEqual(1, speed.Count);
+            Assert.AreEqual(2, speed[0].SpeedIndex);
             events.Clear();
             sim.DrainEvents(events);
             Assert.AreEqual(0, events.Count);

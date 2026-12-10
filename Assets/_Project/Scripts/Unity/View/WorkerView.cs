@@ -176,9 +176,11 @@ namespace SofaSoGood.Unity.View
         {
             var t = w.Task;
             bool on = t != null && (t.Phase == HaulPhase.CarryToTable || t.Phase == HaulPhase.CarryOutWalk) && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
+            int itemId = on ? t.ItemId : -1;
+            if (!on && t != null && t.Kind == HaulKind.TruckLoad && t.Load.Count > 0) { on = true; itemId = t.Load[0]; } // 상차: 손에 든 포장품 (M1.6)
             if (b.Box.enabled != on) b.Box.enabled = on;
             if (!on) return;
-            var it = _sim.State.Item(t.ItemId);
+            var it = _sim.State.Item(itemId);
             string key = it.ProductId + "#" + it.StepIndex;
             if (!_colorIds.TryGetValue(key, out var id)) { id = "item_" + ProductionOps.Stage(_sim.Data, it); _colorIds[key] = id; }
             b.Box.color = PlaceholderSprites.ColorOf(id);
@@ -198,7 +200,9 @@ namespace SofaSoGood.Unity.View
                 case WorkerState.Hauling:
                 case WorkerState.Handling:
                 case WorkerState.Carrying:
-                case WorkerState.PairCarrying: return HaulingColor;
+                case WorkerState.PairCarrying:
+                case WorkerState.Unloading:
+                case WorkerState.Loading: return HaulingColor;
                 default: return IdleColor;
             }
         }

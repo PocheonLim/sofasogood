@@ -10,7 +10,7 @@
       "cells": [[0, 6], [1, 6], [0, 7], [1, 7]],
       "workSpots": [[2, 7]]
     },
-    "dockOut": { "truckPos": [-1, 7], "workSpots": [[0, 5]] },
+    "dockOut": { "truckPos": [-1, 5], "workSpots": [[0, 5]] },
     "stations": [
       { "id": "st_cut",  "process": "cut",      "pos": [4, 1], "footprint": [1, 1],
         "operatorSpots": [[4, 2]], "inputCart": [3, 2], "outputCart": [5, 2] },

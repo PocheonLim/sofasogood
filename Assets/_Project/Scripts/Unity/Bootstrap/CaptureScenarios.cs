@@ -87,6 +87,38 @@ namespace SofaSoGood.Unity.Bootstrap
                 Setup = DebugScenarios.RoleS3,
                 ShotSeconds = new[] { 5f, 10.5f, 11.8f, 12.62f }, // 조립대 양쪽에서 2명이 작업 · 둘이 물건 양옆에서 함께 들고 이동(2장) · 같은 모양으로 내려놓음
             });
+            // 제안·주문·트럭·정산 (M1.6·M1.7), 1배속
+            Add(new CaptureScenario
+            {
+                Id = "first_offer",
+                ViewSetup = boot => boot.Orders.SetVisible(true),
+                ShotSeconds = new[] { 0.5f, 2f }, // 첫날 제안이 뜬 화면 (토스트 + 주문 패널)
+            });
+            Add(new CaptureScenario
+            {
+                Id = "truck_unload",
+                Setup = DebugScenarios.TruckUnload,
+                ShotSeconds = new[] { 10.4f, 13.5f, 16.5f }, // 자재 트럭 도착 · 가공 담당이 하역 중(파렛트가 찬다) · 다 내리고 떠나기 직전
+            });
+            Add(new CaptureScenario
+            {
+                Id = "truck_load",
+                Setup = DebugScenarios.TruckLoad,
+                ShotSeconds = new[] { 10.6f, 12.0f, 13.6f, 16.0f }, // 픽업 트럭 도착 · 포장 담당이 바닥 더미에서 손으로 집음 · 들고 도크로 · 두 번째 왕복
+            });
+            Add(new CaptureScenario
+            {
+                Id = "ui_orders",
+                Setup = DebugScenarios.UiOrders,
+                ViewSetup = boot => boot.Orders.SetVisible(true),
+                ShotSeconds = new[] { 0.5f },
+            });
+            Add(new CaptureScenario
+            {
+                Id = "settlement",
+                Setup = DebugScenarios.Settlement,
+                ShotSeconds = new[] { 1.5f }, // 월말 정산 팝업 (일시정지)
+            });
             // 담당 우선순위 장면 (M1.10R)
             Add(new CaptureScenario
             {

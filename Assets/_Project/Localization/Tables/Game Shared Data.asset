@@ -55,6 +55,38 @@ MonoBehaviour:
     m_Key: client.b.name
     m_Metadata:
       m_Items: []
+  - m_Id: 662112610570240
+    m_Key: clerk.month.loss.1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662112639930368
+    m_Key: clerk.month.loss.2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662112639930369
+    m_Key: clerk.month.thin.1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662112639930370
+    m_Key: clerk.month.thin.2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662112639930371
+    m_Key: clerk.month.ok.1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662112639930372
+    m_Key: clerk.month.ok.2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662112639930373
+    m_Key: clerk.month.great.1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 662112639930374
+    m_Key: clerk.month.great.2
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

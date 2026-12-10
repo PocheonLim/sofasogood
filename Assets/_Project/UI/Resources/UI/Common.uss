@@ -125,3 +125,102 @@
     -unity-text-align: upper-left;
     white-space: normal;
 }
+
+/* 주문 패널 (M1.6) */
+.side-panel {
+    position: absolute;
+    right: 4px;
+    top: 24px;
+    width: 312px;
+    max-height: 480px;
+    padding: 6px 8px;
+    background-color: rgba(30, 26, 23, 0.94);
+    border-width: 1px;
+    border-color: rgb(110, 88, 68);
+    overflow: hidden;
+}
+.panel-title {
+    font-size: 12px;
+    color: rgb(242, 196, 120);
+    padding: 0;
+    margin-bottom: 4px;
+}
+.panel-section {
+    font-size: 12px;
+    color: rgb(200, 184, 160);
+    padding: 0;
+    margin-top: 4px;
+    margin-bottom: 2px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgb(90, 74, 60);
+}
+.panel-row {
+    padding: 3px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: rgb(60, 50, 42);
+}
+.row-text {
+    font-size: 12px;
+    color: rgb(232, 224, 214);
+    padding: 0;
+    white-space: normal;
+}
+.row-sub {
+    font-size: 12px;
+    color: rgb(176, 164, 148);
+    padding: 0;
+    white-space: normal;
+}
+.row-warn {
+    color: rgb(240, 130, 100);
+}
+.row-buttons {
+    flex-direction: row;
+    margin-top: 2px;
+}
+
+/* 정산 팝업 (M1.7) */
+.popup-backdrop {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(10, 8, 6, 0.55);
+}
+.popup {
+    width: 288px;
+    padding: 8px 12px;
+    background-color: rgb(36, 31, 27);
+    border-width: 1px;
+    border-color: rgb(150, 120, 90);
+}
+.popup-row {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 1px 0;
+}
+.popup-row--total {
+    border-top-width: 1px;
+    border-top-color: rgb(90, 74, 60);
+    margin-top: 2px;
+    padding-top: 3px;
+}
+.popup-value {
+    -unity-text-align: middle-right;
+}
+.popup-clerk {
+    font-size: 12px;
+    color: rgb(255, 228, 170);
+    white-space: normal;
+    margin-top: 8px;
+    padding: 4px 6px;
+    background-color: rgb(52, 44, 37);
+}
+.popup-ok {
+    align-self: center;
+    margin-top: 8px;
+    min-width: 64px;
+}

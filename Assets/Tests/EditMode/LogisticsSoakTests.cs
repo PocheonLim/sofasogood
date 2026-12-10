@@ -173,6 +173,7 @@ namespace SofaSoGood.Tests
         sealed internal class SatResult
         {
             public int Workers;
+            public long Salaries;
             public double PerMonth;
             public double WorkSecondsPerMonth;
             public string NoOutput;
@@ -199,7 +200,7 @@ namespace SofaSoGood.Tests
             // 거래처가 번갈아 주문한다고 보고 품목 비율 = 거래처별 비율의 평균, 수량 = 거래처 qty 중간값
             var rng = new Rng(Rng.CreateState(seed * 7919 + 1));
             int order = 0;
-            var r = new SatResult { Workers = s.Workers.Count };
+            var r = new SatResult { Workers = s.Workers.Count, Salaries = s.Workers.Sum(w => (long)WorkerOps.Salary(w, _data.Workers)) };
             var noOut = new int[s.Stations.Count];
             int satSteps = 0;
             double haul0 = 0, total0 = 0;

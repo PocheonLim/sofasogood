@@ -17,7 +17,7 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(12, d.Factory("tier1").GridW);
             Assert.AreEqual(8, d.Factory("tier1").GridH);
             Assert.AreEqual(new GridPos(-1, 0), d.Factory("tier1").MaterialIn.TruckPos);
-            Assert.AreEqual(new IntRange(170, 210).Max, d.Product("bed_headboard").SubcontractFee.Max);
+            Assert.AreEqual(new IntRange(180, 220).Max, d.Product("bed_headboard").SubcontractFee.Max);
             Assert.AreEqual(2, d.Product("bed_headboard").Route[1].RequiredWorkers);
             Assert.AreEqual(3, d.Client("client_a").Products["nightstand"]);
             Assert.AreEqual(0.05, d.Config.SimStep);

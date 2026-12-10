@@ -15,5 +15,6 @@
     "stallWarnSeconds": 30.0,
     "prestageMaxItems": 1,
     "pullMinItems": 2
-  }
+  },
+  "money": { "clerkMarginBands": [0.0, 0.1, 0.25], "clerkVariants": 2 }
 }

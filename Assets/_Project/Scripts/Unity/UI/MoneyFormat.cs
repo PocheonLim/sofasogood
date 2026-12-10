@@ -19,9 +19,10 @@ namespace SofaSoGood.Unity.UI
         /// <summary>금액 문자열. 아이콘이 있으면 숫자만, 없으면 임시 기호 + 숫자.</summary>
         public static string Format(long amount, string symbolKey)
         {
-            string number = amount.ToString("N0", CultureInfo.InvariantCulture);
+            string number = System.Math.Abs(amount).ToString("N0", CultureInfo.InvariantCulture);
             string symbol = HasCoinIcon ? string.Empty : Loc.Get(symbolKey);
-            return Loc.Get("ui.currency.amount", symbol, number);
+            string text = Loc.Get("ui.currency.amount", symbol, number);
+            return amount < 0 ? "-" + text : text; // 음수는 기호 앞에 부호 (M1.7 정산)
         }
     }
 }

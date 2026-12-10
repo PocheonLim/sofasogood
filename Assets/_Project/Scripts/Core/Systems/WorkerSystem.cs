@@ -534,6 +534,16 @@ namespace SofaSoGood.Core.Systems
                 case HaulPhase.CarryOutWalk:
                     RunCarryOut(s, ctx, w, t);
                     return;
+                case HaulPhase.UnloadWalk:
+                case HaulPhase.Unload:
+                    RunUnload(s, ctx, w, t);
+                    return;
+                case HaulPhase.LoadPickWalk:
+                case HaulPhase.LoadPick:
+                case HaulPhase.LoadCarry:
+                case HaulPhase.LoadPut:
+                    RunTruckLoad(s, ctx, w, t);
+                    return;
                 case HaulPhase.WaitPlace:
                 {
                     t.Remaining -= ctx.Dt;
@@ -1294,6 +1304,10 @@ namespace SofaSoGood.Core.Systems
             var t = w.Task;
             var L = ctx.Data.Balance.Logistics;
             if (t != null && t.Attached >= 0) speed *= L.HaulSpeedMultiplier;
+            else if (t != null && t.Phase == HaulPhase.LoadCarry)
+            {
+                if (L.CarrySpeedMultiplier != null && L.CarrySpeedMultiplier.TryGetValue("small", out double lm)) speed *= lm; // 포장품을 손에 들고 도크로
+            }
             else if (t != null && (t.Phase == HaulPhase.CarryToTable || t.Phase == HaulPhase.CarryOutWalk))
             {
                 if (t.Kind == HaulKind.PairCarry || (t.Kind == HaulKind.CarryOut && t.PartnerId >= 0))

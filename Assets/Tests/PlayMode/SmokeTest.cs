@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 
 namespace SofaSoGood.Tests
 {
-    /// <summary>Boot 씬 로드 → 디버그 16배속으로 2개월 → 예외·에러 로그 없음 (SPEC 11장).</summary>
+    /// <summary>Boot 씬 로드 → 디버그 16배속으로 2개월 (정산 팝업은 확인) → 예외·에러 로그 없음 (SPEC 11장).</summary>
     public class SmokeTest
     {
         const float RealTimeoutSeconds = 120f;
@@ -30,13 +30,16 @@ namespace SofaSoGood.Tests
             boot.RequestSpeed(SpeedTable.DebugIndex(cfg));
             double target = Months * cfg.WeeksPerMonth * cfg.DaysPerWeek * cfg.SecondsPerDay;
             float start = Time.realtimeSinceStartup;
+            int settled = 0;
             while (boot.Simulation.State.SimTime < target)
             {
                 Assert.Less(Time.realtimeSinceStartup - start, RealTimeoutSeconds, "시간 초과");
+                if (boot.Settlement.Visible) { settled++; boot.Settlement.Close(); } // 월말 정산 팝업은 일시정지한다: 플레이어처럼 확인을 누른다 (M1.7)
                 yield return null;
             }
             Assert.AreEqual(cfg.DebugSpeed, boot.Simulation.SpeedMultiplier);
             Assert.GreaterOrEqual(boot.Simulation.State.SimTime, target);
+            Assert.GreaterOrEqual(settled, Months - 1, "월말 정산 팝업이 뜨지 않음");
         }
     }
 }

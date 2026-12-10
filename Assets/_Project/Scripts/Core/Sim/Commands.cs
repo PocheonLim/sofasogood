@@ -110,4 +110,49 @@ namespace SofaSoGood.Core.Sim
             if (placed < Qty) ctx.Events.Emit(new MaterialOverflow(ProductId, Qty - placed));
         }
     }
+
+    /// <summary>하청 제안 수락 (M1.6): 주문을 만들고 자재 트럭(다음 날 시작)·픽업 트럭(픽업일 시작)을 예약한다. 진행 주문이 maxActiveOrders면 무시.</summary>
+    public sealed class AcceptOfferCommand : ICommand
+    {
+        /// <summary>제안 ID.</summary>
+        public readonly int OfferId;
+
+        /// <summary>제안 ID로 만든다.</summary>
+        public AcceptOfferCommand(int offerId) { OfferId = offerId; }
+
+        /// <summary>지금 수락할 수 있는지 (UI 버튼 비활성 판단용).</summary>
+        public static bool CanAccept(GameState s, Data.FactoryDef f) => s.OpenOrderCount() < f.MaxActiveOrders;
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            int i = s.Offers.FindIndex(o => o.Id == OfferId);
+            if (i < 0 || !CanAccept(s, ctx.Factory)) return;
+            var offer = s.Offers[i];
+            s.Offers.RemoveAt(i);
+            int today = (int)System.Math.Floor(s.TotalDays + 1e-9);
+            var order = new Model.Order
+            {
+                Id = s.NextOrderId++, ClientId = offer.ClientId, ProductId = offer.ProductId, Qty = offer.Qty, UnitFee = offer.UnitFee,
+                AcceptedDay = s.TotalDays, PickupDay = today + offer.LeadDays, State = Model.OrderState.Active,
+            };
+            s.Orders.Add(order);
+            s.Trucks.Add(new Model.Truck { Id = s.NextTruckId++, Kind = Model.TruckKind.Material, OrderId = order.Id, ArriveDay = today + ctx.Data.Offers.MaterialTruckDelayDays, Remaining = order.Qty });
+            s.Trucks.Add(new Model.Truck { Id = s.NextTruckId++, Kind = Model.TruckKind.Pickup, OrderId = order.Id, ArriveDay = order.PickupDay });
+            ctx.Events.Emit(new OrderAccepted(order.Id));
+        }
+    }
+
+    /// <summary>하청 제안 거절 (M1.6).</summary>
+    public sealed class RejectOfferCommand : ICommand
+    {
+        /// <summary>제안 ID.</summary>
+        public readonly int OfferId;
+
+        /// <summary>제안 ID로 만든다.</summary>
+        public RejectOfferCommand(int offerId) { OfferId = offerId; }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx) => s.Offers.RemoveAll(o => o.Id == OfferId);
+    }
 }

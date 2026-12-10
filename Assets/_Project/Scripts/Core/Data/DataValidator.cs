@@ -380,6 +380,7 @@ namespace SofaSoGood.Core.Data
             Positive(e, F, "offerExpireDays", o.OfferExpireDays);
             Positive(e, F, "maxOpenOffers", o.MaxOpenOffers);
             NonNegative(e, F, "materialTruckDelayDays", o.MaterialTruckDelayDays);
+            NonNegative(e, F, "firstOfferOnDay", o.FirstOfferOnDay);
         }
 
         static void ValidateEvents(DataSet d, List<DataError> e)
@@ -408,6 +409,7 @@ namespace SofaSoGood.Core.Data
                 Positive(e, F, "truck.pickupWaitDays", v.Truck.PickupWaitDays);
                 NonNegative(e, F, "truck.loadSecondsPerUnit", v.Truck.LoadSecondsPerUnit);
                 NonNegative(e, F, "truck.unloadSecondsPerUnit", v.Truck.UnloadSecondsPerUnit);
+                Positive(e, F, "truck.loadCarryMax", v.Truck.LoadCarryMax);
             }
         }
 
@@ -427,6 +429,7 @@ namespace SofaSoGood.Core.Data
             NonNegative(e, F, "logistics.palletUnloadSeconds", l.PalletUnloadSeconds);
             Positive(e, F, "logistics.haulSpeedMultiplier", l.HaulSpeedMultiplier);
             Positive(e, F, "logistics.pairCarrySpeedMultiplier", l.PairCarrySpeedMultiplier);
+            Positive(e, F, "logistics.soloLargeCarrySpeedMultiplier", l.SoloLargeCarrySpeedMultiplier);
             NonNegative(e, F, "logistics.pairWaitTimeout", l.PairWaitTimeout);
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
             NonNegative(e, F, "logistics.prestageMaxItems", l.PrestageMaxItems);
@@ -437,6 +440,12 @@ namespace SofaSoGood.Core.Data
                     e.Add(new DataError(DataErrorCodes.MissingId, F, "logistics.carrySpeedMultiplier", size));
                 else Positive(e, F, $"logistics.carrySpeedMultiplier[{size}]", m);
             }
+            var money = b.Money;
+            if (money == null) { e.Add(new DataError(DataErrorCodes.Empty, F, "money")); return; }
+            var bands = money.ClerkMarginBands;
+            if (bands == null || bands.Length != 3 || bands[0] > bands[1] || bands[1] > bands[2])
+                e.Add(new DataError(DataErrorCodes.OutOfRange, F, "money.clerkMarginBands", bands == null ? "null" : string.Join(",", bands)));
+            Positive(e, F, "money.clerkVariants", money.ClerkVariants);
         }
 
         // ---- 공통 검사 ----

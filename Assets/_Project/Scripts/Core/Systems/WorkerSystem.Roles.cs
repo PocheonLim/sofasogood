@@ -24,6 +24,8 @@ namespace SofaSoGood.Core.Systems
                 EndHelp(w);
             }
             int own = WorkerOps.StationIndex(ctx.Factory, w.Assignment);
+            // 도크 일 1순위 담당 (하역 = 첫 공정 담당, 상차 = 마지막 공정 담당): 자기 공정 일보다 먼저 (M1.6)
+            if (TryDockDuty(s, ctx, w, true)) return;
             // a. 자기 담당
             if (own >= 0 && Serve(s, ctx, w, own, false)) return;
             // b. 공정 순서로 일이 있는 곳
@@ -33,6 +35,8 @@ namespace SofaSoGood.Core.Systems
                 for (int k = 0; k < order.Length; k++)
                     if (order[k] != own && Serve(s, ctx, w, order[k], true)) return;
             }
+            // 도크 일 (1순위 담당이 없거나 다른 운반 중): 돕기까지 찾아도 할 일이 없는 직원이 한다 (M1.6)
+            if (TryDockDuty(s, ctx, w, false)) return;
             // 담당 공정 미리 준비: 앞 공정이 일하는 중이면 빈 투입 대차를 앞 공정 완료 자리 옆에 세우고 기다린다
             if (own >= 0)
             {

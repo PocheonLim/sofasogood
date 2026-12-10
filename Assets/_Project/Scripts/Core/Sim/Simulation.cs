@@ -52,7 +52,9 @@ namespace SofaSoGood.Core.Sim
             _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events, Factory = factory, Map = map, PathFinder = new Path.AStar(map), Spots = new SpotTable(factory) };
             // Step 순서는 SPEC 3장
             _systems.Add(new ClockSystem());
-            // OfferSystem, TruckSystem (M1.6)
+            _systems.Add(new OfferSystem());
+            _systems.Add(new TruckSystem());
+            _systems.Add(new MoneySystem());
             _systems.Add(new LogisticsSystem());
             _systems.Add(new WorkerSystem());
             _systems.Add(new ProductionSystem());

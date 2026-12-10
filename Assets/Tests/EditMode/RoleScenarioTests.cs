@@ -360,6 +360,7 @@ namespace SofaSoGood.Tests
         {
             (K.Pallet, K.Cart), (K.Cart, K.Station), (K.Station, K.Cart), (K.Station, K.Worker), (K.Worker, K.Drop),
             (K.Drop, K.Worker), (K.Worker, K.Station), (K.Cart, K.Floor), (K.Floor, K.None), (K.Cart, K.None),
+            (K.Floor, K.Worker), (K.Cart, K.Worker), (K.Worker, K.None), // M1.6 상차: 바닥 더미·대차에서 손으로 → 트럭
         };
 
         /// <summary>직원이 지금 붙어 있는 스테이션 index (운반 일의 스테이션, 또는 가거나 일하는 스테이션). 없으면 -1.</summary>

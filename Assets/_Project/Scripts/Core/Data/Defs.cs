@@ -204,6 +204,9 @@ namespace SofaSoGood.Core.Data
         public double OfferExpireDays;
         public int MaxOpenOffers;
         public double MaterialTruckDelayDays;
+
+        /// <summary>새 게임의 첫 제안을 만드는 날 (누적 일수, 0 = 첫날 바로, M1.6).</summary>
+        public double FirstOfferOnDay;
     }
 
     /// <summary>events.json의 고장 규칙.</summary>
@@ -232,6 +235,9 @@ namespace SofaSoGood.Core.Data
         public double PickupWaitDays;
         public double LoadSecondsPerUnit;
         public double UnloadSecondsPerUnit;
+
+        /// <summary>상차할 때 한 번에 손으로 드는 최대 수 (M1.6).</summary>
+        public int LoadCarryMax;
     }
 
     /// <summary>events.json.</summary>
@@ -252,6 +258,20 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>물류(대차 운반) 계수.</summary>
         public LogisticsDef Logistics;
+
+        /// <summary>정산 (M1.7).</summary>
+        public MoneyDef Money;
+    }
+
+    /// <summary>balance.json money (M1.7): 경리 실장 코멘트 구간.</summary>
+    [Serializable]
+    public sealed class MoneyDef
+    {
+        /// <summary>이익률(이익 / 매출) 구간 경계 3개, 오름차순: 그 아래 loss, 그다음 thin, ok, 마지막 이상 great.</summary>
+        public double[] ClerkMarginBands;
+
+        /// <summary>구간마다 문구 수 (clerk.month.{band}.1 ~ n).</summary>
+        public int ClerkVariants;
     }
 
     /// <summary>balance.json logistics — 대차·운반 계수 (M1.5R).</summary>

@@ -1,0 +1,237 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using SofaSoGood.Core.Data;
+using SofaSoGood.Core.Model;
+using SofaSoGood.Core.Sim;
+using SofaSoGood.Core.Systems;
+
+namespace SofaSoGood.Tests
+{
+    /// <summary>제안·주문·트럭·정산 (M1.6·M1.7, SPEC 7.4~7.6).</summary>
+    public class OrderTruckTests
+    {
+        DataSet _data;
+
+        [SetUp]
+        public void SetUp() => _data = TestData.Load();
+
+        Simulation NewGame(params string[] keep)
+        {
+            var s = Simulation.NewGame(_data, 1);
+            var sim = new Simulation(_data, s) { AllowDebug = true };
+            if (keep.Length > 0) s.Workers.RemoveAll(w => !keep.Contains(w.Assignment));
+            return sim;
+        }
+
+        static double Step(Simulation sim) => sim.Data.Config.SimStep;
+
+        /// <summary>정해 둔 제안을 넣고 수락한다.</summary>
+        static Order Accept(Simulation sim, string product, int qty, int leadDays, int fee = 100)
+        {
+            var s = sim.State;
+            var offer = new Offer { Id = s.NextOfferId++, ClientId = "client_a", ProductId = product, Qty = qty, UnitFee = fee, LeadDays = leadDays, ExpireDay = s.TotalDays + 10 };
+            s.Offers.Add(offer);
+            sim.Enqueue(new AcceptOfferCommand(offer.Id));
+            sim.ApplyCommands();
+            return s.Orders.Last();
+        }
+
+        static bool RunUntil(Simulation sim, System.Func<bool> cond, double seconds, RoleInvariants inv = null)
+        {
+            int n = (int)(seconds / sim.Data.Config.SimStep);
+            for (int i = 0; i < n; i++)
+            {
+                if (cond()) return true;
+                sim.Step(sim.Data.Config.SimStep);
+                inv?.Check();
+            }
+            return cond();
+        }
+
+        [Test]
+        public void FirstOffer_AppearsOnFirstDay()
+        {
+            var sim = NewGame();
+            sim.Step(Step(sim));
+            Assert.AreEqual(1, sim.State.Offers.Count, "새 게임 첫날 제안 1개 (firstOfferOnDay 0)");
+            var o = sim.State.Offers[0];
+            var c = _data.Clients.First(x => x.Id == o.ClientId);
+            Assert.IsTrue(c.Products.ContainsKey(o.ProductId));
+            Assert.That(o.Qty, Is.InRange(c.Qty.Min, c.Qty.Max));
+            Assert.AreEqual(0, o.UnitFee % 10, "단가는 10 단위");
+        }
+
+        [Test]
+        public void Offers_ExpireAfterOfferExpireDays_AndNeverExceedMaxOpen()
+        {
+            var sim = NewGame();
+            sim.Step(Step(sim));
+            int first = sim.State.Offers[0].Id;
+            int max = 0;
+            RunUntil(sim, () => { max = System.Math.Max(max, sim.State.Offers.Count); return false; }, _data.Config.SecondsPerDay * 40);
+            Assert.IsFalse(sim.State.Offers.Any(o => o.Id == first), "만료된 제안은 사라진다");
+            Assert.LessOrEqual(max, _data.Offers.MaxOpenOffers);
+            Assert.Greater(sim.State.NextOfferId, 3, "40일 동안 제안이 여러 개 생긴다");
+        }
+
+        [Test]
+        public void Accept_CreatesOrderAndTrucks_RespectsMaxActiveOrders()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            int max = sim.Factory.MaxActiveOrders;
+            for (int i = 0; i < max; i++) Accept(sim, "nightstand", 4, 20);
+            Assert.AreEqual(max, s.Orders.Count);
+            Assert.AreEqual(max * 2, s.Trucks.Count, "주문마다 자재 트럭·픽업 트럭");
+            var extra = new Offer { Id = s.NextOfferId++, ClientId = "client_a", ProductId = "nightstand", Qty = 4, UnitFee = 90, LeadDays = 20, ExpireDay = 9 };
+            s.Offers.Add(extra);
+            sim.Enqueue(new AcceptOfferCommand(extra.Id));
+            sim.ApplyCommands();
+            Assert.AreEqual(max, s.Orders.Count, "진행 주문이 maxActiveOrders면 수락하지 않는다");
+            Assert.IsTrue(s.Offers.Contains(extra));
+            sim.Enqueue(new RejectOfferCommand(extra.Id));
+            sim.ApplyCommands();
+            Assert.IsFalse(s.Offers.Contains(extra));
+        }
+
+        [Test]
+        public void MaterialTruck_ArrivesNextDay_CutOwnerUnloadsToPallets()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            var order = Accept(sim, "bookshelf", 10, 20);
+            var cut = s.Workers.First(w => w.Assignment == "st_cut");
+            Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Material) != null, _data.Config.SecondsPerDay * 1.5));
+            Assert.GreaterOrEqual(s.TotalDays, 1.0 - 1e-6, "수락 다음 날 시작에 도착");
+            Assert.IsTrue(RunUntil(sim, () => cut.Task != null && cut.Task.Kind == HaulKind.Unload, 5), "가공 담당이 하역 (1순위)\n" + SimTestKit.Dump(sim));
+            Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Material) == null, 20), "다 내리면 떠난다");
+            var mats = s.Items.Where(i => i.OrderId == order.Id).ToList();
+            Assert.AreEqual(10, mats.Count);
+            Assert.IsTrue(mats.All(i => i.PickupDay == order.PickupDay));
+            Assert.IsTrue(mats.All(i => i.State == ItemState.OnPallet || i.State == ItemState.OnCart || i.State == ItemState.InProcess));
+        }
+
+        [Test]
+        public void NoCutOwner_IdleWorkerUnloads()
+        {
+            var sim = NewGame("st_edge", "st_asm", "st_pack");
+            var s = sim.State;
+            Accept(sim, "nightstand", 6, 20);
+            Assert.IsTrue(RunUntil(sim, () => s.Workers.Any(w => w.Task != null && w.Task.Kind == HaulKind.Unload), _data.Config.SecondsPerDay * 2), SimTestKit.Dump(sim));
+            Assert.IsTrue(RunUntil(sim, () => s.Items.Count(i => i.OrderId > 0) == 6, 20));
+        }
+
+        [Test]
+        public void FullOrder_PackOwnerLoadsByHand_PaidOnLastLoad()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            var order = Accept(sim, "nightstand", 8, 30, fee: 100);
+            var pack = s.Workers.First(w => w.Assignment == "st_pack");
+            var inv = new RoleInvariants(sim);
+            long cash0 = s.Cash;
+            bool packLoaded = false, carried = false;
+            Assert.IsTrue(RunUntil(sim, () =>
+            {
+                var t = pack.Task;
+                if (t != null && t.Kind == HaulKind.TruckLoad) packLoaded = true;
+                foreach (var w in s.Workers)
+                    if (w.Task != null && w.Task.Kind == HaulKind.TruckLoad && w.Task.Phase == HaulPhase.LoadCarry && w.Task.Load.Count > 0) carried = true;
+                return order.State == OrderState.Done;
+            }, _data.Config.SecondsPerDay * 34, inv), SimTestKit.Dump(sim));
+            Assert.IsTrue(packLoaded, "포장 담당이 상차 (1순위)");
+            Assert.IsTrue(carried, "손에 들고 도크까지 걸어간다 (순간 이동 없음)");
+            Assert.AreEqual(8, order.Delivered);
+            Assert.AreEqual(0, order.LateDays);
+            Assert.AreEqual(800, order.Paid);
+            Assert.AreEqual(cash0 + 800 - s.Reports.Sum(r => r.Salaries + r.Rent), s.Cash, "마지막 상차 때 입금 (그 사이 월말 정산 지출은 뺀다)");
+            Assert.IsFalse(s.Items.Any(i => i.OrderId == order.Id), "실려 나간 아이템은 지운다");
+            Assert.IsFalse(s.Trucks.Any(t => t.OrderId == order.Id), "트럭은 떠났다");
+        }
+
+        [Test]
+        public void ShortLead_TruckLeavesPartial_OrderLate_RetryTruckFinishes_WithPenalty()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            var order = Accept(sim, "nightstand", 8, 3, fee: 100);
+            var events = new List<SimEvent>();
+            bool late = false;
+            Assert.IsTrue(RunUntil(sim, () =>
+            {
+                sim.DrainEvents(events);
+                if (events.OfType<OrderLate>().Any()) late = true;
+                events.Clear();
+                return order.State == OrderState.Done;
+            }, _data.Config.SecondsPerDay * 40), SimTestKit.Dump(sim));
+            Assert.IsTrue(late, "픽업 트럭이 다 싣지 못하고 떠나면 Late");
+            Assert.Greater(order.LateDays, 0);
+            var L = _data.Events.Late;
+            double pen = System.Math.Min(L.MaxPenalty, L.PenaltyPerDay * order.LateDays);
+            Assert.AreEqual((long)System.Math.Round(800 * (1 - pen)), order.Paid);
+        }
+
+        [Test]
+        public void PickupTruck_WaitsWhileNothingReady_ThenLeavesAfterPickupWaitDays()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            var order = Accept(sim, "nightstand", 4, 1);
+            Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, _data.Config.SecondsPerDay * 1.5));
+            double arrived = s.TotalDays;
+            Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) == null, _data.Config.SecondsPerDay * 3));
+            Assert.AreEqual(_data.Events.Truck.PickupWaitDays, s.TotalDays - arrived, 0.01);
+            Assert.AreEqual(OrderState.Late, order.State);
+            var retry = s.Trucks.Single(t => t.Kind == TruckKind.Pickup && t.OrderId == order.Id);
+            Assert.AreEqual(System.Math.Floor(s.TotalDays + 1e-9) + _data.Events.Late.RetryTruckEveryDays, retry.ArriveDay, 1e-9);
+        }
+
+        [Test]
+        public void MonthEnd_PaysSalariesAndRent_EmitsReportWithClerkComment()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            s.Cash = 5000;
+            s.MonthRevenue = 1000;
+            long salaries = s.Workers.Sum(w => (long)WorkerOps.Salary(w, _data.Workers));
+            long rent = _data.Config.RentPerMonth["tier1"];
+            var events = new List<SimEvent>();
+            int monthDays = _data.Config.DaysPerWeek * _data.Config.WeeksPerMonth;
+            Assert.IsTrue(RunUntil(sim, () => { sim.DrainEvents(events); return events.OfType<MonthSettled>().Any(); }, _data.Config.SecondsPerDay * (monthDays + 1)));
+            var rep = events.OfType<MonthSettled>().First().Report;
+            Assert.AreEqual(monthDays, System.Math.Floor(s.TotalDays + 1e-9), "28일째 끝 = 다음 달 1일 시작에 정산");
+            Assert.AreEqual(1, rep.Month);
+            Assert.AreEqual(salaries, rep.Salaries);
+            Assert.AreEqual(rent, rep.Rent);
+            Assert.AreEqual(rep.Revenue - salaries - rent, rep.Profit);
+            Assert.AreEqual(rep.CashEnd, s.Cash);
+            StringAssert.StartsWith("clerk.month.", rep.ClerkKey);
+            Assert.AreEqual(0, s.MonthRevenue, "이번 달 매출은 0으로");
+        }
+
+        [Test]
+        public void ClerkKey_FollowsMarginBands()
+        {
+            var m = _data.Balance.Money;
+            var rng = new Rng(Rng.CreateState(1));
+            StringAssert.StartsWith("clerk.month.loss.", MoneySystem.ClerkKey(m, new MonthReport { Revenue = 1000, Profit = -1 }, rng));
+            StringAssert.StartsWith("clerk.month.thin.", MoneySystem.ClerkKey(m, new MonthReport { Revenue = 1000, Profit = 50 }, rng));
+            StringAssert.StartsWith("clerk.month.ok.", MoneySystem.ClerkKey(m, new MonthReport { Revenue = 1000, Profit = 150 }, rng));
+            StringAssert.StartsWith("clerk.month.great.", MoneySystem.ClerkKey(m, new MonthReport { Revenue = 1000, Profit = 400 }, rng));
+        }
+
+        [Test]
+        public void NegativeCash_ThreeMonths_GameOverWarning()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            s.Cash = -1;
+            var events = new List<SimEvent>();
+            int monthDays = _data.Config.DaysPerWeek * _data.Config.WeeksPerMonth;
+            RunUntil(sim, () => { sim.DrainEvents(events); return events.OfType<GameOverWarning>().Any(); }, _data.Config.SecondsPerDay * (monthDays * _data.Config.BankruptcyMonths + 1));
+            Assert.IsTrue(events.OfType<GameOverWarning>().Any());
+            Assert.AreEqual(_data.Config.BankruptcyMonths, s.NegativeMonths);
+        }
+    }
+}

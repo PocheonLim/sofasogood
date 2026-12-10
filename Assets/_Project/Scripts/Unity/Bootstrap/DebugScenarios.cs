@@ -139,6 +139,77 @@ namespace SofaSoGood.Unity.Bootstrap
             LoadItems(sim, s.CartAt("st_asm.in"), "bed_headboard", "assemble", 1);
         }
 
+        /// <summary>정해 둔 제안을 바로 넣는다 (캡처용).</summary>
+        static Offer AddOffer(Simulation sim, string client, string product, int qty, int fee, int lead)
+        {
+            var s = sim.State;
+            var o = new Offer { Id = s.NextOfferId++, ClientId = client, ProductId = product, Qty = qty, UnitFee = fee, LeadDays = lead, CreatedDay = s.TotalDays, ExpireDay = s.TotalDays + sim.Data.Offers.OfferExpireDays };
+            s.Offers.Add(o);
+            return o;
+        }
+
+        /// <summary>수락한 것처럼 주문과 트럭을 만든다 (캡처용).</summary>
+        static Order Accept(Simulation sim, Offer o)
+        {
+            sim.Enqueue(new AcceptOfferCommand(o.Id));
+            sim.ApplyCommands();
+            return sim.State.Orders[sim.State.Orders.Count - 1];
+        }
+
+        /// <summary>truck_unload: 첫 제안 대신 협탁 10개 주문을 수락. 다음 날 자재 트럭이 와서 가공 담당이 하역한다.</summary>
+        public static void TruckUnload(Simulation sim)
+        {
+            sim.State.FirstOfferDone = true;
+            Accept(sim, AddOffer(sim, "client_a", "nightstand", 10, 100, 24));
+        }
+
+        /// <summary>truck_load: 픽업일이 내일인 협탁 8개 주문, 완성품 8개가 출고 바닥 더미에 있다. 다음 날 픽업 트럭이 오고 포장 담당이 손으로 싣는다.</summary>
+        public static void TruckLoad(Simulation sim)
+        {
+            var s = sim.State;
+            s.FirstOfferDone = true;
+            var order = Accept(sim, AddOffer(sim, "client_a", "nightstand", 8, 100, 1));
+            s.Trucks.RemoveAll(t => t.OrderId == order.Id && t.Kind == TruckKind.Material);
+            int last = sim.Data.Product("nightstand").Route.Length;
+            var spot = sim.Spots.Outbound[0];
+            var f = new FloorStack { SpotId = spot.Id, ProductId = "nightstand" };
+            for (int i = 0; i < 8; i++)
+            {
+                var it = new Item { Id = s.NextItemId++, OrderId = order.Id, ProductId = "nightstand", StepIndex = last, PickupDay = order.PickupDay, State = ItemState.OnFloor, Location = spot.Id };
+                s.Items.Add(it);
+                f.Items.Add(it.Id);
+            }
+            s.FloorStacks.Add(f);
+        }
+
+        /// <summary>ui_orders: 제안 3개(수락 가능), 진행 주문 2개(하나는 늦음).</summary>
+        public static void UiOrders(Simulation sim)
+        {
+            var s = sim.State;
+            s.FirstOfferDone = true;
+            s.TotalDays = 6.2;
+            AddOffer(sim, "client_a", "nightstand", 8, 100, 22);
+            AddOffer(sim, "client_b", "bed_headboard", 4, 210, 28);
+            AddOffer(sim, "client_a", "bookshelf", 6, 120, 20);
+            var a = Accept(sim, AddOffer(sim, "client_b", "bookshelf", 6, 130, 25));
+            a.Delivered = 0;
+            var late = Accept(sim, AddOffer(sim, "client_a", "nightstand", 10, 90, 4));
+            late.PickupDay = 4;
+            late.Delivered = 6;
+            late.State = OrderState.Late;
+            s.Trucks.Clear();
+        }
+
+        /// <summary>settlement: 1월 마지막 날 끝 무렵, 이번 달 매출 3,200.</summary>
+        public static void Settlement(Simulation sim)
+        {
+            var s = sim.State;
+            s.FirstOfferDone = true;
+            s.TotalDays = sim.Data.Config.DaysPerWeek * sim.Data.Config.WeeksPerMonth - 0.08;
+            s.MonthRevenue = 3200;
+            s.Cash += 3200;
+        }
+
         /// <summary>S4 (role_s4): 가공 담당 1명만, 협탁 자재 8개. 혼자 가공 → 엣지 → 조립 → 포장 → 출고까지.</summary>
         public static void RoleS4(Simulation sim)
         {

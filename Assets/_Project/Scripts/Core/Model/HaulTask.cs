@@ -32,6 +32,12 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>역할 고정 (M1.9R): 조립 완료품을 손으로 들고(큰 가구는 2명) 내려놓는 자리까지 옮긴다.</summary>
         CarryOut,
+
+        /// <summary>도크 일 (M1.6): 자재 트럭에서 파렛트 자리로 하역.</summary>
+        Unload,
+
+        /// <summary>도크 일 (M1.6): 출고 영역의 완성품을 손으로 들어 픽업 트럭에 상차.</summary>
+        TruckLoad,
     }
 
     /// <summary>운반 일의 진행 단계.</summary>
@@ -102,6 +108,19 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>당겨 오기 (역할 고정): 빈 대차를 앞 공정 완료 자리 옆 대기 칸에 세우고, 완료 대차에 충분히 쌓일 때까지 기다린다.</summary>
         FetchWait,
+
+        /// <summary>도크 일 (M1.6): 하역 자리로 걸어감.</summary>
+        UnloadWalk,
+        /// <summary>도크 일: 트럭에서 파렛트로 하나씩 내림.</summary>
+        Unload,
+        /// <summary>도크 일: 실을 물건(바닥 더미·대차) 옆으로 걸어감.</summary>
+        LoadPickWalk,
+        /// <summary>도크 일: 물건을 손에 듦 (하나씩).</summary>
+        LoadPick,
+        /// <summary>도크 일: 들고 도크 자리로 걸어감.</summary>
+        LoadCarry,
+        /// <summary>도크 일: 트럭에 하나씩 실음.</summary>
+        LoadPut,
 
         /// <summary>조립 완료품을 들고 내려놓는 자리 옆으로 걷는다.</summary>
         CarryOutWalk,
@@ -174,11 +193,17 @@ namespace SofaSoGood.Core.Model
         /// <summary>2인 운반의 짝 직원 ID.</summary>
         public int PartnerId = -1;
 
+        /// <summary>도크 일 (M1.6): 트럭 ID.</summary>
+        public int TruckId = -1;
+
+        /// <summary>상차 (M1.6): 손에 든 아이템들.</summary>
+        public System.Collections.Generic.List<int> Load = new System.Collections.Generic.List<int>();
+
         /// <summary>들고 다니는 일인지 (Carry, PairCarry).</summary>
         public bool IsCarry => Kind == HaulKind.Carry || Kind == HaulKind.PairCarry;
 
         /// <summary>아직 아무것도 옮기지 않아 놓아도 되는 단계인지 (담당 변경 시).</summary>
         public bool CanAbandon => Phase == HaulPhase.GoToFirst || Phase == HaulPhase.AttachFirst || Phase == HaulPhase.GoToLoad || Phase == HaulPhase.Loading || Phase == HaulPhase.GoToPick
-            || Phase == HaulPhase.FetchGoToEmpty || Phase == HaulPhase.FetchAttachEmpty;
+            || Phase == HaulPhase.FetchGoToEmpty || Phase == HaulPhase.FetchAttachEmpty || Phase == HaulPhase.UnloadWalk || Phase == HaulPhase.LoadPickWalk;
     }
 }

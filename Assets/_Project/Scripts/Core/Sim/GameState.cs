@@ -80,6 +80,57 @@ namespace SofaSoGood.Core.Sim
         /// <summary>전체 겸업 허용 (SetMultitask).</summary>
         public bool Multitask = true;
 
+        /// <summary>열린 하청 제안 (M1.6).</summary>
+        public List<Offer> Offers = new List<Offer>();
+
+        /// <summary>주문 (끝난 것도 남긴다, M1.6).</summary>
+        public List<Order> Orders = new List<Order>();
+
+        /// <summary>오는 중이거나 서 있는 트럭 (떠나면 지운다, M1.6).</summary>
+        public List<Truck> Trucks = new List<Truck>();
+
+        /// <summary>다음 제안 ID.</summary>
+        public int NextOfferId = 1;
+
+        /// <summary>다음 주문 ID.</summary>
+        public int NextOrderId = 1;
+
+        /// <summary>다음 트럭 ID.</summary>
+        public int NextTruckId = 1;
+
+        /// <summary>첫 제안(offers.json firstOfferOnDay)을 이미 만들었는지.</summary>
+        public bool FirstOfferDone;
+
+        /// <summary>이번 달 입금 합계 (월말 정산에서 0으로, M1.7).</summary>
+        public long MonthRevenue;
+
+        /// <summary>이번 달 수리비 (M1.8).</summary>
+        public long MonthRepairs;
+
+        /// <summary>이번 달 퇴직금 (M1.9).</summary>
+        public long MonthSeverance;
+
+        /// <summary>현금이 음수로 월말을 맞은 연속 달 수.</summary>
+        public int NegativeMonths;
+
+        /// <summary>정산 기록 (오래된 것부터).</summary>
+        public List<MonthReport> Reports = new List<MonthReport>();
+
+        /// <summary>ID로 주문을 찾는다. 없으면 null.</summary>
+        public Order Order(int id)
+        {
+            for (int i = 0; i < Orders.Count; i++) if (Orders[i].Id == id) return Orders[i];
+            return null;
+        }
+
+        /// <summary>끝나지 않은 주문 수.</summary>
+        public int OpenOrderCount()
+        {
+            int n = 0;
+            for (int i = 0; i < Orders.Count; i++) if (Orders[i].State != OrderState.Done) n++;
+            return n;
+        }
+
         /// <summary>ID로 직원을 찾는다. 없으면 null.</summary>
         public Worker Worker(int id)
         {
