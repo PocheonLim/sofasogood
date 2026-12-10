@@ -171,13 +171,16 @@ namespace SofaSoGood.Unity.View
 
         static bool IsPair(HaulTask t) => t != null && (t.Kind == HaulKind.PairCarry || (t.Kind == HaulKind.CarryOut && t.PartnerId >= 0)) && (t.Phase == HaulPhase.CarryOutWalk || t.Phase == HaulPhase.PairFollow);
 
-        /// <summary>들고 걷는 동안 머리 위에 조립품 상자. 2인 운반은 리더 쪽에 두 사람 사이로 그린다.</summary>
+        /// <summary>들고 걷는 동안 머리 위에 조립품 상자. 2인 운반·2인 들기는 앞사람 쪽에 두 사람 사이로 그린다.</summary>
         void UpdateCarryBox(Body b, Worker w)
         {
             var t = w.Task;
             bool on = t != null && (t.Phase == HaulPhase.CarryToTable || t.Phase == HaulPhase.CarryOutWalk) && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
             int itemId = on ? t.ItemId : -1;
             if (!on && t != null && t.Kind == HaulKind.TruckLoad && t.Load.Count > 0) { on = true; itemId = t.Load[0]; } // 상차: 손에 든 포장품 (M1.6)
+            // 2인 들기 (M1 침대 공장): 앞사람(위 칸) 쪽에서 두 사람 사이 칸(아래로 한 칸)에 물건을 그린다. 짝은 그리지 않는다
+            bool lift = t != null && t.Kind == HaulKind.Lift && t.Leader && t.Phase == HaulPhase.LiftCarry && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
+            if (lift) { on = true; itemId = t.ItemId; }
             if (b.Box.enabled != on) b.Box.enabled = on;
             if (!on) return;
             var it = _sim.State.Item(itemId);
@@ -185,7 +188,7 @@ namespace SofaSoGood.Unity.View
             if (!_colorIds.TryGetValue(key, out var id)) { id = "item_" + ProductionOps.Stage(_sim.Data, it); _colorIds[key] = id; }
             b.Box.color = PlaceholderSprites.ColorOf(id);
             // 2인 운반이면 상자는 리더 몸에서 반 칸 되돌아간 가운데(물건 칸)에 그린다
-            var side = IsPair(t) ? -b.PairPerp * PairSideTiles : Vector2.zero;
+            var side = IsPair(t) ? -b.PairPerp * PairSideTiles : lift ? new Vector2(0, 1) : Vector2.zero;
             var off = IsoMapper.GridToWorld(side.x, side.y) - IsoMapper.GridToWorld(0, 0);
             b.Box.transform.localPosition = new Vector3(off.x, off.y + (float)(BodyDiameterPx + CarryBoxRaisePx - CarryBoxH) / PlaceholderSprites.PixelsPerUnit, 0);
         }

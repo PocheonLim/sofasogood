@@ -143,6 +143,8 @@ namespace SofaSoGood.Core.Systems
                     int a = _distA[i], b = _distB[i];
                     if (a == int.MaxValue || b == int.MaxValue) continue;
                     long cost = (long)(a + b) * 1000 + a * 10 + (IsOperatorTile(ctx, p) ? 5 : 0) + (ctx.Spots.At(p) != null ? 3 : 0);
+                    // 다른 직원이 이미 가서 싣고 있는 칸은 피한다 (두 사람과 두 대차가 한 칸에 겹치지 않게). 다른 칸이 없으면 쓴다
+                    if (ClaimedByOther(s, p, from) || OtherWorkerNear(s, p, from)) cost += 1L << 40;
                     if (cost < bestCost) { bestCost = cost; best = p; }
                 }
             return best;
@@ -297,6 +299,18 @@ namespace SofaSoGood.Core.Systems
                 n += System.Math.Max(0, cap - c.Items.Count);
             }
             return n;
+        }
+
+        /// <summary>from에 있지 않은 다른 직원이 p 칸 또는 바로 옆 칸에 서 있는지 (끄는 대차가 겹치지 않게).</summary>
+        static bool OtherWorkerNear(GameState s, GridPos p, GridPos from)
+        {
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var o = s.Workers[i];
+                if (o.Tile.Equals(from) || o.Task == null || o.Task.Attached < 0) continue;
+                if (System.Math.Abs(o.Tile.X - p.X) + System.Math.Abs(o.Tile.Y - p.Y) <= 1) return true;
+            }
+            return false;
         }
 
         static int RawCapOfNextPallet(GameState s, StepContext ctx)

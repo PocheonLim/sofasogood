@@ -75,6 +75,8 @@ namespace SofaSoGood.Unity.View
             cc._bounds = IsoMapper.GridBounds(gridW, gridH);
             // 처음 화면은 맵을 HUD 높이만큼 아래로 내린다 (맨 위 파렛트 개수 라벨이 HUD에 가리지 않게)
             cc._center = cc._bounds.center + new Vector2(0, StartHudOffsetPx / (float)PlaceholderSprites.PixelsPerUnit);
+            // 기본 배율에서 공장 전체가 화면에 들어오지 않으면 축소로 시작한다 (M1 침대 공장: 14x9 배치)
+            if (!cc.FitsAt(0)) cc._zoomIndex = 1;
             cc.ApplyResolution(true);
             cc.ApplyPosition();
             return cc;
@@ -85,6 +87,14 @@ namespace SofaSoGood.Unity.View
         {
             int baseScale = Mathf.Max(1, screenH / ReferenceHeight);
             return Mathf.Max(1, baseScale - zoomIndex);
+        }
+
+        /// <summary>줌 단계 zoomIndex에서 공장 바닥 전체가 HUD 아래 화면에 들어오는지.</summary>
+        bool FitsAt(int zoomIndex)
+        {
+            int scale = ScaleFor(RenderHeight, zoomIndex);
+            float ppu = PlaceholderSprites.PixelsPerUnit * scale;
+            return _bounds.width * ppu <= RenderWidth && _bounds.height * ppu + 2 * StartHudOffsetPx * scale <= RenderHeight;
         }
 
         int RenderWidth => _camera.targetTexture != null ? _camera.targetTexture.width : Screen.width;

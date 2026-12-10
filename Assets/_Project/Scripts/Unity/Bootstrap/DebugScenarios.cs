@@ -222,11 +222,47 @@ namespace SofaSoGood.Unity.Bootstrap
             s.Cash = 7240;
         }
 
-        /// <summary>breakdown_auto: 자재를 넣고 가공 기계를 고장 낸다 (수리 기사는 자동으로 온다).</summary>
+        /// <summary>
+        /// 침대 공장 장면 (bed_*): 시작 4명(가공·엣지·조립·포장), 침대 자재 6개. 시드 1로 정해진 흐름이라 캡처 시각으로 장면을 고른다
+        /// (자재 싣기 → 엣지 담당이 미리 싣기 → 둘이 조립 → 둘이 내려놓기 → 둘이 포장대에 올리기 → 둘이 포장 완료품 내려놓기).
+        /// </summary>
+        public static void BedFlow(Simulation sim)
+        {
+            sim.State.FirstOfferDone = true;
+            sim.Enqueue(new DebugAddMaterialCommand("bed", 6, 10));
+            sim.ApplyCommands();
+        }
+
+        /// <summary>layout_overview: 침대 공장 배치 전체 (자재 파렛트·대차·내려놓는 자리·출고 더미가 다 보이게 조금 채운다).</summary>
+        public static void LayoutOverview(Simulation sim)
+        {
+            var s = sim.State;
+            s.FirstOfferDone = true;
+            sim.Enqueue(new DebugAddMaterialCommand("bed", 9, 10));
+            sim.ApplyCommands();
+            var drop = sim.Spots.StationDrops[2][0];
+            for (int k = 0; k < 2; k++)
+            {
+                var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "bed", StepIndex = 3, PickupDay = s.TotalDays + 10, State = ItemState.OnDropSpot, Location = drop.Id };
+                s.Items.Add(it);
+                s.Drop(drop.Id).Items.Add(it.Id);
+            }
+            var cell = sim.Spots.Outbound[0];
+            var stack = new FloorStack { SpotId = cell.Id, ProductId = "bed" };
+            for (int k = 0; k < 2; k++)
+            {
+                var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "bed", StepIndex = sim.Data.Product("bed").Route.Length, PickupDay = s.TotalDays + 10, State = ItemState.OnFloor, Location = cell.Id };
+                s.Items.Add(it);
+                stack.Items.Add(it.Id);
+            }
+            s.FloorStacks.Add(stack);
+        }
+
+        /// <summary>breakdown_auto: 침대 자재를 넣고 가공 기계를 고장 낸다 (수리 기사는 자동으로 온다).</summary>
         public static void Breakdown(Simulation sim)
         {
             sim.State.FirstOfferDone = true;
-            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, 20));
+            sim.Enqueue(new DebugAddMaterialCommand("bed", 6, 20));
             sim.Enqueue(new DebugBreakStationCommand("st_cut"));
             sim.ApplyCommands();
         }

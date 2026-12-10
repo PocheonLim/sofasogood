@@ -143,7 +143,7 @@ namespace SofaSoGood.Unity.Bootstrap
             Workers = WorkerView.Create(transform, Simulation, Labels, () => InterpolationAlpha, () => _events);
             TruckView.Create(transform, Simulation, Labels);
             BreakdownView.Create(transform, Simulation, FactoryView, UI, CameraController.Camera);
-            if (Scenario != null) CameraController.SetZoom(Scenario.ZoomIndex);
+            if (Scenario != null && Scenario.ZoomIndex >= 0) CameraController.SetZoom(Scenario.ZoomIndex);
             CameraController.PointerBlocked = UI.IsPointerOverUI;
             Hud = new HudController(UI, Simulation, CameraController);
             Orders = new OrdersPanel(UI, Simulation, Hud.Root);

@@ -18,8 +18,8 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>시작 배속 인덱스.</summary>
         public int SpeedIndex = 1;
 
-        /// <summary>카메라 줌 단계.</summary>
-        public int ZoomIndex;
+        /// <summary>카메라 줌 단계 (-1 = 게임 시작과 같은 자동: 공장이 다 안 보이면 축소).</summary>
+        public int ZoomIndex = -1;
 
         /// <summary>데이터 오류가 예상되는 시나리오 (오류를 경고로 기록).</summary>
         public bool ExpectDataErrors;
@@ -163,6 +163,14 @@ namespace SofaSoGood.Unity.Bootstrap
                 Setup = DebugScenarios.Breakdown,
                 ShotSeconds = new[] { 2f, 7f }, // 고장 알림 토스트 + 연기 · 기사 오는 중 → 자동으로 온 기사가 수리 중(주황 원)
             });
+            // 침대 공장 (M1 플레이테스트 피드백): 시드 1·4명·침대 6개의 정해진 흐름에서 장면 시각을 고른다 (1배속, 캡처 초 = 게임 초)
+            Add(new CaptureScenario { Id = "bed_load_material", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 7f, 8.4f } }); // 가공 담당이 (1,1)에서 파렛트(대각선 (0,0)·(2,0))와 끄는 대차에 붙어 싣기 · 엣지 담당도 미리 싣기
+            Add(new CaptureScenario { Id = "bed_prestage", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 10.5f, 13.2f } }); // 엣지 담당이 미리 실은 대차를 대기 칸으로 · 대기 칸에 선 찬 대차
+            Add(new CaptureScenario { Id = "bed_assemble_pair", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 74f } }); // 조립대 위(8)·아래(2)에서 둘이 조립
+            Add(new CaptureScenario { Id = "bed_drop_pair", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 76.7f, 77.3f } }); // 둘이 들고 조립대 끝 옆 칸으로 · 내려놓음
+            Add(new CaptureScenario { Id = "bed_pack_pair", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 79.6f, 81.8f } }); // 둘이 들고 포장대로 · 포장대에 올려 포장
+            Add(new CaptureScenario { Id = "bed_packed_drop", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 84.9f, 85.7f } }); // 둘이 포장 완료품을 들고 완료 대차로 · 내려놓음
+            Add(new CaptureScenario { Id = "layout_overview", Setup = DebugScenarios.LayoutOverview, ShotSeconds = new[] { 0.5f } });
             Add(new CaptureScenario
             {
                 Id = "ui_orders",
