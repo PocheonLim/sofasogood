@@ -66,8 +66,8 @@ namespace SofaSoGood.Tests.EditMode
             new[] { "st_cut", "st_edge", "st_asm", "st_pack" },
         };
 
-        /// <summary>"골라 받기" 봇의 인원별 하루 처리량 가정 (M1.7R2: 인원마다 0.3~1.1을 훑어 2~3월 매출/지출이 가장 좋은 값, 시드 5개). 출력용 리포트에서만 쓴다.</summary>
-        internal static readonly double[] CrewUnitsPerDay = { 0.12, 0.3, 0.45, 0.92 };
+        /// <summary>"골라 받기" 봇의 인원별 하루 처리량 가정 (침대 기준: 인원마다 0.08~0.6을 훑어 2~3월 매출/지출이 가장 좋은 값, 시드 10개. 1명은 예전 값 그대로). 출력용 리포트에서만 쓴다.</summary>
+        internal static readonly double[] CrewUnitsPerDay = { 0.12, 0.25, 0.35, 0.5 };
 
         /// <summary>
         /// 실제 플레이 정책. smart=false: 한도 안에서 오는 대로 다 받는다.
