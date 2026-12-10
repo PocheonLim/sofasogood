@@ -155,6 +155,7 @@ docs/
 | `speeds` | [0, 1, 2, 4] | 배속 단계. 인덱스로 지정 |
 | `defaultSpeedIndex` | 1 | 새 게임 시작 배속 인덱스 |
 | `debugSpeed` | 16 | 디버그 배속. 인덱스 = `speeds.length` (디버그 빌드·에디터에서만 허용) |
+| `debugCashAmount` | 5000 | 디버그 돈 추가(F2) 한 번에 더하는 현금 (M1.11) |
 | `endingYear` | 20 | 20년차 말 엔딩 (M6) |
 
 ### 5.1 경제 기준 (M1.6R)
@@ -222,7 +223,7 @@ docs/
 {
   "secondsPerDay": 10, "daysPerWeek": 7, "weeksPerMonth": 4, "monthsPerYear": 12,
   "simStep": 0.05, "maxStepsPerFrame": 64,
-  "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16,
+  "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16, "debugCashAmount": 5000,
   "endingYear": 20,
   "startCash": 8000, "startFactory": "tier1", "startWorkers": 2,
   "startAssignments": ["st_cut", "st_asm"],
@@ -659,6 +660,8 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | 토스트 | 화면 왼쪽 아래, 최대 4개, 4초 |
 | 월말 정산 팝업 | 수입·지출 표, 경리 실장 한 줄, 확인 버튼 (팝업 동안 일시정지) |
 | 디버그 오버레이 (F1, 개발 빌드) | 스테이션별 대기 수·가동률·하루 처리량, 직원 상태 목록, 16배속, 돈 추가, 제안 즉시 생성 |
+
+(M1.11 구현) 왼쪽 아래. 첫 줄에 키 안내: F1 닫기 · F2 돈 +`debugCashAmount` (`DebugAddCashCommand`) · F3 제안 즉시 (`DebugSpawnOfferCommand`, `maxOpenOffers`까지) · F9 16배속 · F10 샘플 주문. 스테이션 줄: 대기(투입 대차 수) · 어제 가동률(작업이 진행된 시간 / 하루) · 어제 처리량 · 오늘 처리량 · 고장, 막혔으면 아래에 사유. 직원 줄: 이름(담당) · 상태 · 운반 일 종류 · 운반 시간 비율. 정체 경고. 하루 통계는 `StationState.DayBusySeconds·DayDone → LastDayUtilization·LastDayDone`(ProductionSystem이 하루 시작에 넘긴다, 세이브에 포함). 모든 디버그 커맨드는 `AllowDebug`(개발 빌드·에디터)일 때만 효과가 있다.
 
 ## 10. 현지화 (M1)
 

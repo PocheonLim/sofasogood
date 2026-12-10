@@ -15,6 +15,18 @@ namespace SofaSoGood.Core.Systems
         /// <inheritdoc />
         public void Step(GameState s, StepContext ctx)
         {
+            if (ctx.Boundary.DayStarted)
+            {
+                // 하루 통계 넘기기 (M1.11 디버그 오버레이: 가동률·하루 처리량)
+                double day = ctx.Data.Config.SecondsPerDay;
+                foreach (var st in s.Stations)
+                {
+                    st.LastDayUtilization = day > 0 ? Math.Min(1, st.DayBusySeconds / day) : 0;
+                    st.LastDayDone = st.DayDone;
+                    st.DayBusySeconds = 0;
+                    st.DayDone = 0;
+                }
+            }
             for (int i = 0; i < s.Stations.Count; i++) WorkStation(s, ctx, i);
         }
 
@@ -52,7 +64,7 @@ namespace SofaSoGood.Core.Systems
             {
                 var step = ctx.Data.Product(item.ProductId).Route[item.StepIndex];
                 double inc = ProgressPerStep(s, ctx, st, step);
-                if (inc > 0) ProductionOps.NoteProgress(s);
+                if (inc > 0) { ProductionOps.NoteProgress(s); st.DayBusySeconds += ctx.Dt; }
                 st.Progress = Math.Min(1, st.Progress + inc);
                 if (st.Progress < 1) { st.Blocked = null; return; }
                 item.StepIndex++;
@@ -61,6 +73,7 @@ namespace SofaSoGood.Core.Systems
             if (st.Blocked != null) return;
             st.Current = -1;
             st.Progress = 0;
+            st.DayDone++;
             ProductionOps.NoteProgress(s);
             ctx.Events.Emit(new ItemProcessed(st.Id, item.Id));
         }

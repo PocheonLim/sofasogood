@@ -36,6 +36,7 @@ namespace SofaSoGood.Core.Data
             Positive(e, C, "maxStepsPerFrame", c.MaxStepsPerFrame);
             Positive(e, C, "endingYear", c.EndingYear);
             Positive(e, C, "debugSpeed", c.DebugSpeed);
+            Positive(e, C, "debugCashAmount", c.DebugCashAmount);
             NonNegative(e, C, "startCash", c.StartCash);
             if (c.StartWorkers < 1) e.Add(new DataError(DataErrorCodes.OutOfRange, C, "startWorkers", c.StartWorkers.ToString()));
             Positive(e, C, "bankruptcyMonths", c.BankruptcyMonths);

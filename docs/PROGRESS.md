@@ -42,7 +42,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 - [x] M1.8 고장 (2026-12-10)
 - [x] M1.9 고용·해고 (2026-12-10)
 - [x] M1.10 세이브 (2026-12-10)
-- [ ] M1.11 디버그 오버레이
+- [x] M1.11 디버그 오버레이 (2026-12-10)
 - [ ] M1.12 마감 (결정론·스모크 테스트, 플레이테스트 빌드)
 
 ### M2 ~ M8
@@ -92,6 +92,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 | 2026-12-10 | M1.7R 일찍 가져가기·시작 2명 | 납품 준비 완료(`Order.ReadyDay`, `OrderReady`) → 다음 날 픽업 트럭·즉시 입금, 일찍 온 트럭은 못 실어도 지연 아님, 새 게임 2명(가공·조립), 테스트·캡처는 4명 프리셋(`UseFourCrew`/`TestData.Load`, `LoadReal`, `RealStart`), 주문 패널·토스트 문구, 캡처 `early_pickup`, `EconomyReportTests` 재작성(인원별 담당, 다 받기/골라 받기, 다음 안 비교), CLAUDE.md "보고와 대화는 항상 한국어" | EditMode 203/203, PlayMode 1/1. 경제 목표 미달 → 단가는 바꾸지 않고 멈춤 |
 
 | 2026-12-10 | M1.7R2 경제 조정 | 골라 받기 판정·봇 규칙(SPEC 5.1), 제안 간격 4일, 단가 x1.25, `firstOffer`(협탁 4~6개·납기 18~22일), 도크 일 중인 담당 대신하지 않기 | 2명 0.84 · 3명 1.10 · 4명 1.17 (대략 충족). 2명 첫 입금 12.7~15일 (목표 10일 미달, 질문) |
+| 2026-12-10 | M1.11 디버그 오버레이 | 스테이션 대기·어제 가동률·어제/오늘 처리량·고장·막힘, 직원 상태·운반 일·운반 비율, F2 돈(`debugCashAmount` 5000)·F3 제안, `DebugToolsTests` 3개, 캡처 `factory_busy` | |
 | 2026-12-10 | M1.10 세이브 | `SaveCodec`·`SaveFile`(Core), `SaveService`(auto + slot1~3, 배치 모드는 saves_batch), 월 정산 뒤 자동 저장, `SavePanel`, `Boot.LoadGame`(씬 다시 읽기), `SaveLoadTests` 3개·`DeterminismTests` 1개·PlayMode `SaveLoadPlayTest`, 캡처 `ui_save` | |
 | 2026-12-10 | M1.9 고용·해고 | `HiringSystem`, `HireCandidateCommand`·`FireWorkerCommand`, `Worker.Fired`(운반을 마치고 떠남), `GameState.Candidates`, `WorkersPanel`(주문 패널과 번갈아), 토스트, 캡처 `ui_workers`·`ui_hire`, `HiringTests` 8개. 오른쪽 패널 배경 불투명으로 | |
 | 2026-12-10 | M1.8 고장 | `BreakdownSystem`, `CallRepairCommand`, `DebugBreakStationCommand`, 고장 시 일감 0·하던 아이템 놓기·정체 경고 제외, `BreakdownView`(연기·버튼·기사), 토스트, 캡처 `breakdown`·`repair`, `BreakdownTests` 6개 | |

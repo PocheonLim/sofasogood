@@ -1,7 +1,7 @@
 {
   "secondsPerDay": 10, "daysPerWeek": 7, "weeksPerMonth": 4, "monthsPerYear": 12,
   "simStep": 0.05, "maxStepsPerFrame": 64,
-  "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16,
+  "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16, "debugCashAmount": 5000,
   "endingYear": 20,
   "startCash": 8000, "startFactory": "tier1", "startWorkers": 2,
   "startAssignments": ["st_cut", "st_asm"],

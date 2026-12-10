@@ -135,10 +135,6 @@ MonoBehaviour:
     m_Key: ui.debug.haul_ratio
     m_Metadata:
       m_Items: []
-  - m_Id: 311154777018369
-    m_Key: ui.debug.haul_worker
-    m_Metadata:
-      m_Items: []
   - m_Id: 311154777018370
     m_Key: ui.debug.blocked
     m_Metadata:
@@ -473,6 +469,74 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 690539384295436
     m_Key: notice.loaded
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840180572160
+    m_Key: ui.debug.stations
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903808
+    m_Key: ui.debug.station
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903809
+    m_Key: ui.debug.station_broken
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903810
+    m_Key: ui.debug.workers
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903811
+    m_Key: ui.debug.worker
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903812
+    m_Key: ui.debug.state.idle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903813
+    m_Key: ui.debug.state.walking
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903814
+    m_Key: ui.debug.state.working
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903815
+    m_Key: ui.debug.state.hauling
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903816
+    m_Key: ui.debug.state.handling
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903817
+    m_Key: ui.debug.state.leaving
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903818
+    m_Key: ui.debug.no_task
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903819
+    m_Key: notice.debug_cash
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903820
+    m_Key: ui.debug.state.carrying
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903821
+    m_Key: ui.debug.state.paircarrying
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903822
+    m_Key: ui.debug.state.unloading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 691840230903823
+    m_Key: ui.debug.state.loading
     m_Metadata:
       m_Items: []
   m_Metadata:

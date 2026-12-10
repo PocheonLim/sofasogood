@@ -17,6 +17,7 @@ namespace SofaSoGood.Core.Data
         public double[] Speeds;
         public int DefaultSpeedIndex;
         public double DebugSpeed;
+        public int DebugCashAmount;
         public int EndingYear;
         public int StartCash;
         public string StartFactory;

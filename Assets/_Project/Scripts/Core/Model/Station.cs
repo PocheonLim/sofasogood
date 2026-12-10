@@ -35,6 +35,18 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>2인 운반 짝을 기다린 시간(초). 내려놓거나 출발하면 0.</summary>
         public double PairWait;
+
+        /// <summary>오늘 작업이 진행된 시간(초) (M1.11 디버그 통계).</summary>
+        public double DayBusySeconds;
+
+        /// <summary>오늘 끝낸 아이템 수 (M1.11).</summary>
+        public int DayDone;
+
+        /// <summary>어제 가동률 0~1 (작업이 진행된 시간 / 하루 길이, M1.11).</summary>
+        public double LastDayUtilization;
+
+        /// <summary>어제 끝낸 아이템 수 = 하루 처리량 (M1.11).</summary>
+        public int LastDayDone;
     }
 
     /// <summary>스테이션 막힘 사유 (디버그 오버레이·로그 키의 끝부분).</summary>

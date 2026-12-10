@@ -289,6 +289,12 @@ namespace SofaSoGood.Unity.Bootstrap
             else if (kb.digit3Key.wasPressedThisFrame) RequestSpeed(3);
             else if (kb.f9Key.wasPressedThisFrame && Simulation.AllowDebug) RequestSpeed(SpeedTable.DebugIndex(cfg));
             else if (kb.f10Key.wasPressedThisFrame && Simulation.AllowDebug) DebugScenarios.AddSampleOrders(Simulation);
+            else if (kb.f2Key.wasPressedThisFrame && Simulation.AllowDebug)
+            {
+                Simulation.Enqueue(new DebugAddCashCommand());
+                Hud.ShowText(Loc.Get("notice.debug_cash", MoneyFormat.Format(Simulation.Data.Config.DebugCashAmount, Simulation.Data.Config.CurrencySymbolKey)));
+            }
+            else if (kb.f3Key.wasPressedThisFrame && Simulation.AllowDebug) Simulation.Enqueue(new DebugSpawnOfferCommand());
             else if (kb.f1Key.wasPressedThisFrame && Overlay != null) Overlay.SetVisible(!Overlay.Visible);
         }
 

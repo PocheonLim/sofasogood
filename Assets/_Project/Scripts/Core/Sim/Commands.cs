@@ -183,6 +183,27 @@ namespace SofaSoGood.Core.Sim
         }
     }
 
+    /// <summary>디버그: 현금을 더한다 (개발 빌드, F2, M1.11). 금액은 config.debugCashAmount.</summary>
+    public sealed class DebugAddCashCommand : ICommand
+    {
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            if (ctx.AllowDebug) s.Cash += ctx.Data.Config.DebugCashAmount;
+        }
+    }
+
+    /// <summary>디버그: 하청 제안을 바로 하나 만든다 (개발 빌드, F3, M1.11). 열린 제안이 maxOpenOffers면 무시.</summary>
+    public sealed class DebugSpawnOfferCommand : ICommand
+    {
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            if (!ctx.AllowDebug || s.Offers.Count >= ctx.Data.Offers.MaxOpenOffers) return;
+            OfferSystem.Create(s, ctx);
+        }
+    }
+
     /// <summary>수리 기사 호출 (M1.8, SPEC 7.7): 고장 난 스테이션이고 아직 안 불렀으면 repairCost를 내고 techArrivalDays 뒤 기사가 온다.</summary>
     public sealed class CallRepairCommand : ICommand
     {
