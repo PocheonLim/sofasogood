@@ -122,6 +122,16 @@ namespace SofaSoGood.Core.Sim
         /// <summary>정산 기록 (오래된 것부터).</summary>
         public List<MonthReport> Reports = new List<MonthReport>();
 
+        /// <summary>대차 옮기기 지시 (들어온 순서).</summary>
+        public List<CartOrder> CartOrders = new List<CartOrder>();
+
+        /// <summary>그 대차를 옮기라는 지시. 없으면 null.</summary>
+        public CartOrder CartOrderFor(int cartId)
+        {
+            for (int i = 0; i < CartOrders.Count; i++) if (CartOrders[i].CartId == cartId) return CartOrders[i];
+            return null;
+        }
+
         /// <summary>ID로 주문을 찾는다. 없으면 null.</summary>
         public Order Order(int id)
         {

@@ -48,6 +48,7 @@ namespace SofaSoGood.Unity.View
                 case "station_pack": return Hex(0xB8A07A);
                 case "area_warehouse": return Hex(0x6E5844);
                 case "area_material_in": return Hex(0x9C8B6E);
+                case "wall": return Hex(0x5A5A62);
                 case "obj_cart": return Hex(0x6F8296);
                 case "obj_pallet": return Hex(0xA9824F);
                 case "item_raw": return Hex(0xE8D8B0);

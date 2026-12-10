@@ -77,6 +77,7 @@ namespace SofaSoGood.Tests
                         if (e is StallWarning sw) { r.Stalls++; r.StallReasons.Add(sw.Reason); }
                     events.Clear();
                     CheckConservation(sim);
+                    SimTestKit.AssertNoCartOverlap(sim);
                 }
                 r.Shipped += TruckPickup(sim);
             }

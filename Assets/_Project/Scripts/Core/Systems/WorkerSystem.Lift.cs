@@ -70,12 +70,12 @@ namespace SofaSoGood.Core.Systems
         /// <summary>
         /// 2인 들기를 시작한다 (w가 첫 사람). 이미 짝을 기다리는 다른 들기가 있으면 그 짝이 된다. 이 아이템의 들기가 이미 있으면 false.
         /// </summary>
-        bool TryStartLift(GameState s, StepContext ctx, Worker w, int station, HandlingStep step, int itemId, string sourceSpot)
+        bool TryStartLift(GameState s, StepContext ctx, Worker w, int station, HandlingStep step, int itemId, string sourceSpot, int truckId = -1)
         {
             var other = OpenLift(s, w);
             if (other != null) return JoinLift(s, ctx, w, other);
             if (LiftFor(s, itemId) != null) return false;
-            var t = new HaulTask { Kind = HaulKind.Lift, StationIndex = station, ItemId = itemId, SourceSpot = sourceSpot, LiftStep = step, Phase = HaulPhase.LiftGo };
+            var t = new HaulTask { Kind = HaulKind.Lift, StationIndex = station, ItemId = itemId, SourceSpot = sourceSpot, LiftStep = step, TruckId = truckId, Phase = HaulPhase.LiftGo };
             var anchor = LiftAnchor(ctx, t);
             var top = LiftTile(anchor, true);
             var bot = LiftTile(anchor, false);
@@ -90,7 +90,7 @@ namespace SofaSoGood.Core.Systems
             w.Task = t;
             w.TargetStation = null;
             w.CommitItem = -1;
-            if (!PathTo(ctx, w, t.ParkPos)) { Logistics.Release(s, w); w.HasTargetSpot = false; return false; }
+            if (!PathTo(ctx, w, t.ParkPos) && !TryStartClear(s, ctx, w, t.ParkPos)) { Logistics.Release(s, w); w.HasTargetSpot = false; return false; }
             if (sourceSpot == null)
             {
                 // 작업대 반대편에서 같이 일하던 직원이 바로 짝이 된다
@@ -111,7 +111,7 @@ namespace SofaSoGood.Core.Systems
             if (first == null) return false;
             var t = new HaulTask
             {
-                Kind = HaulKind.Lift, StationIndex = job.StationIndex, ItemId = job.ItemId, SourceSpot = job.SourceSpot, LiftStep = job.LiftStep,
+                Kind = HaulKind.Lift, StationIndex = job.StationIndex, ItemId = job.ItemId, SourceSpot = job.SourceSpot, LiftStep = job.LiftStep, TruckId = job.TruckId,
                 Leader = !job.Leader, ParkPos = new GridPos(job.ParkPos.X, job.ParkPos.Y + (job.Leader ? 2 : -2)), HasPark = true,
                 PartnerId = first.Id, Phase = HaulPhase.LiftGo,
             };
@@ -120,7 +120,7 @@ namespace SofaSoGood.Core.Systems
             w.Task = t;
             w.TargetStation = null;
             w.CommitItem = -1;
-            if (!PathTo(ctx, w, t.ParkPos)) { Logistics.Release(s, w); w.HasTargetSpot = false; return false; }
+            if (!PathTo(ctx, w, t.ParkPos) && !TryStartClear(s, ctx, w, t.ParkPos)) { Logistics.Release(s, w); w.HasTargetSpot = false; return false; }
             job.PartnerId = w.Id;
             job.CallId = -1;
             return true;
@@ -163,6 +163,12 @@ namespace SofaSoGood.Core.Systems
         /// <summary>들 물건이 아직 그 자리에 있는지.</summary>
         static bool LiftSourceValid(GameState s, HaulTask t)
         {
+            if (t.LiftStep == HandlingStep.LoadTruck)
+            {
+                if (FindTruck(s, t.TruckId) == null) return false;
+                var list = LoadList(s, t.SourceSpot);
+                return list != null && list.Contains(t.ItemId);
+            }
             if (t.SourceSpot != null) { var slot = s.Drop(t.SourceSpot); return slot != null && slot.Items.Contains(t.ItemId); }
             var st = s.Stations[t.StationIndex];
             return st.Current == t.ItemId && st.Progress >= 1;
@@ -199,6 +205,9 @@ namespace SofaSoGood.Core.Systems
                     goal = TableAnchor(ctx.Factory.Stations[to]);
                     return true;
                 }
+                case HandlingStep.LoadTruck:
+                    goal = DockSpot(ctx);
+                    return FindTruck(s, t.TruckId) != null;
                 default:
                 {
                     var o = ctx.Spots.StationOut[t.StationIndex];
@@ -239,6 +248,8 @@ namespace SofaSoGood.Core.Systems
                     {
                         t.PartnerId = -1;
                         t.WaitSeconds += ctx.Dt;
+                        // 짝이 될 직원이 아예 없어졌으면 (해고 등) 혼자 든다
+                        if (!NeedsPair(s, ctx, s.Item(t.ItemId).ProductId, t.LiftStep)) { CancelLift(s, w); return; }
                         // 짝 없는 들기가 둘이면 나중에 시작한 쪽이 먼저 시작한 쪽의 짝이 된다
                         var other = OpenLift(s, w);
                         if (other != null && other.Id < t.Id)
@@ -263,7 +274,8 @@ namespace SofaSoGood.Core.Systems
                     if (!FormationPath(s, ctx, anchor, goal, _liftPath)) return;
                     // 든다
                     var item = s.Item(t.ItemId);
-                    if (t.SourceSpot != null) Logistics.TakeFromDrop(s, t.SourceSpot, t.ItemId);
+                    if (t.LiftStep == HandlingStep.LoadTruck) TakeForTruck(s, t);
+                    else if (t.SourceSpot != null) Logistics.TakeFromDrop(s, t.SourceSpot, t.ItemId);
                     else
                     {
                         var st = s.Stations[t.StationIndex];
@@ -300,12 +312,15 @@ namespace SofaSoGood.Core.Systems
                     w.State = WorkerState.Handling;
                     if (!PutDown(s, ctx, t, item)) return; // 내려놓을 곳이 막혔으면 든 채 기다린다
                     ProductionOps.NoteProgress(s);
-                    ctx.Events.Emit(new ItemPlaced(item.Id, item.Location));
+                    ctx.Events.Emit(new ItemPlaced(item.Id, item.Location ?? "truck"));
                     bool toTable = t.LiftStep == HandlingStep.LoadPack;
+                    int truck = t.TruckId;
                     int table = toTable ? Logistics.CarryTarget(ctx, t.StationIndex) : -1;
                     FinishLiftWorker(s, ctx, w, table, item.Id);
                     if (partner != null && partner.Task != null && partner.Task.Kind == HaulKind.Lift && partner.Task.ItemId == item.Id)
                         FinishLiftWorker(s, ctx, partner, table, item.Id);
+                    // 상차: 더 실을 것이 있으면 그 둘이 이어서 싣는다
+                    if (truck >= 0 && !w.Fired && partner != null && partner.Task == null && !partner.Fired && StartPairLoad(s, ctx, w)) JoinLift(s, ctx, partner, w.Task);
                     return;
                 }
             }
@@ -335,6 +350,15 @@ namespace SofaSoGood.Core.Systems
                     st.Progress = 0;
                     item.State = ItemState.InProcess;
                     item.Location = st.Id;
+                    return true;
+                }
+                case HandlingStep.LoadTruck:
+                {
+                    var truck = FindTruck(s, t.TruckId);
+                    var order = truck == null ? null : s.Order(truck.OrderId);
+                    item.State = ItemState.Loaded;
+                    item.Location = null;
+                    if (order != null) order.Delivered++;
                     return true;
                 }
                 default:
@@ -389,7 +413,7 @@ namespace SofaSoGood.Core.Systems
 
         /// <summary>
         /// 둘이 든 모양(물건 칸 + 위·아래 칸) 그대로 from → goal로 가는 경로 (앞사람 = 위 칸 기준). 위·아래 칸은 걸을 수 있어야 하고,
-        /// 물건 칸은 출발·도착 칸이거나 걸을 수 있는 칸이거나 내려놓는 자리(들고 넘어간다)여야 한다. 없으면 false.
+        /// 물건 칸은 출발·도착 칸이거나 걸을 수 있는 칸이거나 내려놓는 자리·포장 완료 대차 자리·출고 칸(들고 넘어간다)이어야 한다. 없으면 false.
         /// </summary>
         bool FormationPath(GameState s, StepContext ctx, GridPos from, GridPos goal, List<GridPos> leaderPath)
         {
@@ -408,7 +432,7 @@ namespace SofaSoGood.Core.Systems
                 if (!startCol && (!map.IsWalkable(top) || !map.IsWalkable(bot))) return false;
                 if (m.Equals(from) || m.Equals(goal) || map.IsWalkable(m)) return true;
                 var sp = ctx.Spots.At(m);
-                return sp != null && sp.Kind == SpotKind.Drop;
+                return sp != null && (sp.Kind == SpotKind.Drop || sp.Kind == SpotKind.Outbound || (sp.Kind == SpotKind.StationOut && Logistics.IsCarryFed(ctx, sp.StationIndex)));
             }
             int s0 = from.Y * w + from.X, g = goal.Y * w + goal.X;
             if (!map.InBounds(goal.X, goal.Y)) return false;

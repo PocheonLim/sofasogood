@@ -237,15 +237,15 @@ namespace SofaSoGood.Tests
         [Test]
         public void S5b_PickItemFromSideTowardTable_NoDetour()
         {
-            // 키패드: 물건 5(조립 내려놓는 자리), 포장대 4, 직원 7(포장 작업자 자리)
-            // → 8에서 집고 포장대 옆 7로 돌아와 작업. 8→9→6으로 돌지 않는다 (직원 2칸)
+            // 키패드: 물건 5(조립 내려놓는 자리), 왼쪽에 완료 대차 칸 하나 건너 포장대, 직원 7(포장 작업자 자리)
+            // → 8에서 집고 포장대 옆 7로 돌아와 작업. 다른 쪽으로 돌지 않는다
             var sim = SimTestKit.NewSim(_data);
             var s = sim.State;
             s.Multitask = false;
             var w = SimTestKit.PlaceWorker(sim, "st_pack");
             var table = sim.Factory.Stations[3].Pos;
             var p7 = w.Tile;
-            var p5 = new GridPos(table.X + 1, table.Y);
+            var p5 = new GridPos(table.X + 2, table.Y); // 포장대 6 쪽 칸에는 포장 완료 대차가 있다
             var p8 = new GridPos(p5.X, p5.Y - 1);
             Assert.AreEqual(new GridPos(table.X, table.Y - 1), p7, "직원 7은 포장대 4 바로 위");
             var dropId = sim.Spots.At(p5).Id;
@@ -263,7 +263,7 @@ namespace SofaSoGood.Tests
             }, 20, "포장 시작");
             Assert.AreEqual(p8, pickAt, "물건 옆 칸 중 8에서 집는다");
             Assert.AreEqual(p7, w.Tile, "포장대 옆 7에서 작업");
-            Assert.AreEqual(2, tiles.Count - 1, "직원 이동 칸 수 (7→8→7): " + string.Join(" ", tiles));
+            Assert.AreEqual(4, tiles.Count - 1, "직원 이동 칸 수 (두 칸 옆 8까지 갔다 옴): " + string.Join(" ", tiles));
         }
 
         [Test]

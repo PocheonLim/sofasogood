@@ -59,6 +59,8 @@ namespace SofaSoGood.Tests
             var keys = LoadKeys();
             foreach (var f in typeof(DataErrorCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
                 Assert.IsTrue(keys.Contains((string)f.GetValue(null)), $"키 없음: {f.GetValue(null)}");
+            foreach (var f in typeof(SofaSoGood.Core.Systems.CartIssue).GetFields(BindingFlags.Public | BindingFlags.Static))
+                Assert.IsTrue(keys.Contains("notice.cart_reject." + f.GetValue(null)), $"키 없음: {f.GetValue(null)}");
             foreach (var k in new[] { "ui.error.data.title", "ui.error.data.hint", "ui.error.data.more" })
                 Assert.IsTrue(keys.Contains(k), $"키 없음: {k}");
         }

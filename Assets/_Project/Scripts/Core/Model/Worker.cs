@@ -130,6 +130,39 @@ namespace SofaSoGood.Core.Model
         /// <summary>HaulDest가 유효한지.</summary>
         public bool HasHaulDest;
 
+        /// <summary>대차를 끌고 들어가려고 예약한 다음 칸 (HasTowNext일 때만).</summary>
+        public GridPos TowNext;
+
+        /// <summary>TowNext가 유효한지.</summary>
+        public bool HasTowNext;
+
+        /// <summary>다른 끌려가는 대차에 막혀 기다린 시간(초).</summary>
+        public double TowWait;
+
+        /// <summary>막힘을 다시 풀어 보기까지 남은 시간(초).</summary>
+        public double TowRetry;
+
+        /// <summary>비켜서서 기다릴 남은 시간(초). 0이면 비켜선 것이 아니다.</summary>
+        public double TowHold;
+
+        /// <summary>비켜서서 먼저 보내는 직원 ID.</summary>
+        public int TowYieldTo = -1;
+
+        /// <summary>대차가 들어올 칸에서 비켜 걸어가는 중인지.</summary>
+        public bool Aside;
+
+        /// <summary>대차에 붙으려는데 선 칸을 다른 끌려가는 대차가 차지해 기다린 시간(초).</summary>
+        public double AttachWait;
+
+        /// <summary>막는 대차 치우기 (하던 일을 잠시 멈추고 한다). 없으면 null.</summary>
+        public ClearJob Clear;
+
+        /// <summary>막는 대차 치우기를 다시 시도하기까지 남은 시간(초).</summary>
+        public double ClearWait;
+
+        /// <summary>지금 끌고 있는 대차 ID. 없으면 -1.</summary>
+        public int TowCart => Clear != null ? Clear.Attached : Task != null ? Task.Attached : -1;
+
         /// <summary>지금 서 있는 칸 (반올림).</summary>
         public GridPos Tile => new GridPos((int)Math.Round(X), (int)Math.Round(Y));
 

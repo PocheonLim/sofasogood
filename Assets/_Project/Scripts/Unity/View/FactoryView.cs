@@ -22,6 +22,9 @@ namespace SofaSoGood.Unity.View
         /// <summary>작업대(기계 없는 공정) 블록 높이(px).</summary>
         public const int BenchHeightPx = 18;
 
+        /// <summary>벽 블록 높이(px). 뒤에 선 대차·직원이 보이게 낮다.</summary>
+        public const int WallHeightPx = 12;
+
         static readonly Color CartSpotFill = new Color32(0x6F, 0x82, 0x96, 0x30);
         static readonly Color CartSpotLine = new Color32(0x6F, 0x82, 0x96, 0xA0);
         static readonly Color PalletFill = new Color32(0xA9, 0x82, 0x4F, 0x40);
@@ -67,6 +70,8 @@ namespace SofaSoGood.Unity.View
             Factory = factory;
             BuildFloor(factory);
             BuildMarks(factory);
+            if (factory.Walls != null)
+                foreach (var p in factory.Walls) MakeBlock($"wall_{p.X}_{p.Y}", "wall", p, new GridPos(1, 1), WallHeightPx);
 
             foreach (var st in factory.Stations)
             {
@@ -134,7 +139,6 @@ namespace SofaSoGood.Unity.View
             foreach (var p in f.Outbound.Cells) Mark(root, SpriteCatalog.Get("tile_outbound", () => outbound), p);
             foreach (var p in f.MaterialIn.PalletSpots) Mark(root, SpriteCatalog.Get("tile_pallet", () => pallet), p);
             if (f.MaterialIn.StageCells != null) foreach (var p in f.MaterialIn.StageCells) Mark(root, SpriteCatalog.Get("tile_cart_spot", () => cart), p);
-            if (f.CartStore != null) foreach (var p in f.CartStore) Mark(root, SpriteCatalog.Get("tile_cart_spot", () => cart), p);
             foreach (var st in f.Stations)
             {
                 if (st.InputCart.HasValue) Mark(root, SpriteCatalog.Get("tile_cart_spot", () => cart), st.InputCart.Value);

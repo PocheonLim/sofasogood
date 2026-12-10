@@ -531,6 +531,26 @@ MonoBehaviour:
     m_Key: ui.debug.state.loading
     m_Metadata:
       m_Items: []
+  - m_Id: 782967172780032
+    m_Key: notice.cart_reject.blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 782967210528768
+    m_Key: notice.cart_reject.object
+    m_Metadata:
+      m_Items: []
+  - m_Id: 782967210528769
+    m_Key: notice.cart_reject.cart
+    m_Metadata:
+      m_Items: []
+  - m_Id: 782967210528770
+    m_Key: notice.cart_reject.work
+    m_Metadata:
+      m_Items: []
+  - m_Id: 782967210528771
+    m_Key: notice.cart_reject.path
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

@@ -72,9 +72,37 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
+        public void OperatorSpot_OnlySides8And2()
+        {
+            var asm = _d.Factory("tier1").Stations[2];
+            asm.OperatorSpots[0] = new GridPos(asm.Pos.X - 1, asm.Pos.Y); // 키패드 4
+            AssertHas(DataErrorCodes.BadRange, DataLoader.FactoriesFile, "st_asm].operatorSpots[0]");
+            asm.OperatorSpots[0] = new GridPos(asm.Pos.X - 1, asm.Pos.Y - 1); // 대각선 7
+            AssertHas(DataErrorCodes.BadRange, DataLoader.FactoriesFile, "st_asm].operatorSpots[0]");
+        }
+
+        [Test]
+        public void OperatorSpot_NotOnAllowedSide()
+        {
+            var cut = _d.Factory("tier1").Stations[0];
+            CollectionAssert.AreEqual(new[] { 2 }, cut.OperatorSides);
+            cut.OperatorSpots[0] = new GridPos(cut.Pos.X, cut.Pos.Y - 1); // 8은 허용하지 않은 변
+            AssertHas(DataErrorCodes.BadRange, DataLoader.FactoriesFile, "st_cut].operatorSpots[0]");
+        }
+
+        [Test]
+        public void OperatorSides_Only8Or2()
+        {
+            _d.Factory("tier1").Stations[0].OperatorSides = new[] { 4 };
+            AssertHas(DataErrorCodes.OutOfRange, DataLoader.FactoriesFile, "st_cut].operatorSides[0]");
+            _d.Factory("tier1").Stations[0].OperatorSides = null;
+            AssertHas(DataErrorCodes.Empty, DataLoader.FactoriesFile, "st_cut].operatorSides");
+        }
+
+        [Test]
         public void PlacementSpotsOverlap()
         {
-            _d.Factory("tier1").Outbound.Cells[0] = new GridPos(3, 6); // 포장 완료 대차 자리
+            _d.Factory("tier1").Outbound.Cells[0] = new GridPos(4, 6); // 포장 완료 대차 자리
             // 출고 칸을 먼저 놓으므로 나중에 놓는 포장 완료 대차 자리에서 겹침이 보고된다
             AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "st_pack].outputCart");
         }

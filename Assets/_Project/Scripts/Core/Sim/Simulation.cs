@@ -79,7 +79,11 @@ namespace SofaSoGood.Core.Sim
             foreach (var st in f.Stations) s.Stations.Add(new StationState { Id = st.Id, Process = st.Process });
             var spots = new SpotTable(f);
             int cartId = 1;
-            foreach (var p in f.Carts) s.Carts.Add(new Cart { Id = cartId++, SpotId = spots.At(p).Id });
+            foreach (var p in f.Carts)
+            {
+                var sp = spots.At(p);
+                s.Carts.Add(sp != null ? new Cart { Id = cartId++, SpotId = sp.Id } : new Cart { Id = cartId++, Parked = true, ParkPos = p });
+            }
             foreach (var sp in spots.All)
                 if (sp.Kind == SpotKind.Drop) s.DropSlots.Add(new DropSlot { SpotId = sp.Id });
             var rng = new Rng(s.Rng);

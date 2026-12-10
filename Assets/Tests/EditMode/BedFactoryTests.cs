@@ -23,7 +23,7 @@ namespace SofaSoGood.Tests
         {
             foreach (var st in _data.Factory("tier1").Stations)
                 foreach (var op in st.OperatorSpots)
-                    Assert.IsTrue(DataValidator.EdgeAdjacent(st.Pos, st.Footprint, op), $"{st.Id} 작업 자리 {op}는 작업대와 앞뒤좌우로 붙어야 한다 (대각선 금지)");
+                    Assert.AreNotEqual(0, DataValidator.OperatorSide(st.Pos, st.Footprint, op), $"{st.Id} 작업 자리 {op}는 마주 보는 두 변(키패드 8·2)에만 있다");
         }
 
         [Test]
@@ -47,8 +47,8 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(3, asm.DropSpots.Length, "내려놓는 자리는 한 줄 3칸");
             Assert.AreEqual(new GridPos(asm.Pos.X - 1, asm.Pos.Y), asm.DropSpots[0], "첫 내려놓는 자리는 조립대 끝 바로 옆 (키패드 4)");
             Assert.IsTrue(asm.DropSpots.All(p => p.Y == asm.Pos.Y));
-            Assert.AreEqual(new GridPos(pack.Pos.X + 1, pack.Pos.Y), asm.DropSpots[asm.DropSpots.Length - 1], "포장 전 물건 자리는 포장대 끝 (키패드 6)");
-            Assert.AreEqual(new GridPos(pack.Pos.X - 1, pack.Pos.Y), pack.OutputCart.Value, "포장 완료 대차는 포장대 끝 (키패드 4)");
+            Assert.AreEqual(new GridPos(pack.Pos.X + 1, pack.Pos.Y), pack.OutputCart.Value, "포장 완료 대차는 카메라에서 보이는 쪽 변 (키패드 6)");
+            Assert.AreEqual(new GridPos(pack.Pos.X + 2, pack.Pos.Y), asm.DropSpots[asm.DropSpots.Length - 1], "포장 전 물건 자리는 그다음 칸");
             var cut = f.Stations.First(x => x.Id == "st_cut");
             var edge = f.Stations.First(x => x.Id == "st_edge");
             Assert.GreaterOrEqual(edge.Pos.X - (cut.Pos.X + cut.Footprint.X), 4, "가공기와 엣지기 사이는 한 칸 이상 더 띄운다");
@@ -114,6 +114,7 @@ namespace SofaSoGood.Tests
             for (; n < maxSteps && order.State != OrderState.Done; n++)
             {
                 sim.Step(_data.Config.SimStep);
+                SimTestKit.AssertNoCartOverlap(sim);
                 Logistics.RefreshCartBlocks(s, ctx);
                 string at = $" (t={s.TotalDays:F2}일)\n" + SimTestKit.Dump(sim);
                 foreach (var w in s.Workers)
@@ -130,7 +131,7 @@ namespace SofaSoGood.Tests
                     if (w.State == WorkerState.Working && w.TargetStation != null && centered)
                     {
                         var def = sim.Factory.Stations[WorkerOps.StationIndex(sim.Factory, w.TargetStation)];
-                        Assert.IsTrue(DataValidator.EdgeAdjacent(def.Pos, def.Footprint, t), $"직원 {w.Id}가 {def.Id}에서 대각선 칸 {t}로 일한다" + at);
+                        Assert.Contains(DataValidator.OperatorSide(def.Pos, def.Footprint, t), def.OperatorSides, $"직원 {w.Id}가 {def.Id}의 8·2가 아닌 칸 {t}에서 일한다" + at);
                     }
                     if (w.Task != null && w.Task.Phase == HaulPhase.Loading)
                     {
@@ -144,7 +145,7 @@ namespace SofaSoGood.Tests
                     if (it.State != ItemState.Carried) continue;
                     var lifters = s.Workers.Where(w => w.Task != null && w.Task.Kind == HaulKind.Lift && w.Task.ItemId == it.Id).ToList();
                     bool truck = s.Workers.Any(w => w.Task != null && w.Task.Kind == HaulKind.TruckLoad && w.Task.Load.Contains(it.Id));
-                    if (truck) continue; // 트럭 상차는 이번 규칙 밖 (질문으로 남김)
+                    Assert.IsFalse(truck, "침대 상차도 혼자 들지 않는다" + at);
                     Assert.AreEqual(2, lifters.Count, $"조립 뒤 침대(단계 {it.StepIndex})를 둘이 들지 않았다" + at);
                     Assert.IsTrue(lifters.Any(w => w.Task.Phase == HaulPhase.LiftCarry) && lifters.Any(w => w.Task.Phase == HaulPhase.PairFollow), "한 명은 앞, 한 명은 반대편" + at);
                     var lead = lifters.First(w => w.Task.Phase == HaulPhase.LiftCarry);
@@ -159,8 +160,8 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(OrderState.Done, order.State, "침대 1개가 출하됐다\n" + SimTestKit.Dump(sim));
             Assert.IsTrue(loadedTouching, "자재 싣기를 했다");
             Assert.IsTrue(prevLifted);
-            CollectionAssert.AreEquivalent(new[] { HandlingStep.DropAssembled, HandlingStep.LoadPack, HandlingStep.DropPacked }, liftsSeen,
-                "조립 완료품 내려놓기·포장대에 올리기·포장 완료품 내려놓기를 모두 둘이 했다");
+            CollectionAssert.AreEquivalent(new[] { HandlingStep.DropAssembled, HandlingStep.LoadPack, HandlingStep.DropPacked, HandlingStep.LoadTruck }, liftsSeen,
+                "조립 완료품 내려놓기·포장대에 올리기·포장 완료품 내려놓기·상차를 모두 둘이 했다");
             Assert.AreEqual(0, order.LateDays);
         }
     }

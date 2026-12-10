@@ -131,6 +131,7 @@ namespace SofaSoGood.Core.Systems
             if (!MayTakeDock(s, w, priority, ownOnly)) return false;
             var order = s.Order(truck.OrderId);
             if (order == null || order.Delivered >= order.Qty) return false;
+            if (NeedsPair(s, ctx, order.ProductId, HandlingStep.LoadTruck)) return StartPairLoad(s, ctx, w);
             var dock = DockSpot(ctx);
             if (!FindLoadSource(s, ctx, order, dock, out var cart, out var stack, out var pos)) return false;
             var t = new HaulTask { Kind = HaulKind.TruckLoad, TruckId = truck.Id, CartId = cart?.Id ?? -1, StackSpot = stack?.SpotId };
@@ -140,6 +141,44 @@ namespace SofaSoGood.Core.Systems
             t.ParkPos = pos;
             if (!PathTo(ctx, w, Logistics.GrabTile(s, ctx, w.Tile, pos, dock))) CancelTask(s, w);
             return w.Task != null;
+        }
+
+        /// <summary>
+        /// 2인 상차 (침대): 출고 칸의 바닥 더미나 대차에서 하나를 둘이 들고 도크로 가서 싣는다. w가 첫 사람. 실을 것이 없으면 false.
+        /// </summary>
+        bool StartPairLoad(GameState s, StepContext ctx, Worker w)
+        {
+            var truck = TruckSystem.DockedTruck(s, TruckKind.Pickup);
+            var order = truck == null ? null : s.Order(truck.OrderId);
+            if (order == null || order.Delivered >= order.Qty || OpenLift(s, w) != null) return false;
+            var dock = DockSpot(ctx);
+            Spot best = null;
+            int bestD = int.MaxValue, item = -1;
+            foreach (var sp in ctx.Spots.Outbound)
+            {
+                var c = s.CartAt(sp.Id);
+                if (c != null && c.ReservedBy >= 0) continue;
+                var list = LoadList(s, sp.Id);
+                if (list == null || !Has(s, ctx, list, order.Id)) continue;
+                int d = Math.Abs(sp.Pos.X - dock.X) + Math.Abs(sp.Pos.Y - dock.Y);
+                if (d >= bestD || !FormationPath(s, ctx, sp.Pos, dock, _liftPath)) continue;
+                best = sp;
+                bestD = d;
+                for (int i = 0; i < list.Count; i++) if (Ready(ctx, s.Item(list[i]), order.Id)) { item = list[i]; break; }
+            }
+            return best != null && TryStartLift(s, ctx, w, -1, HandlingStep.LoadTruck, item, best.Id, truck.Id);
+        }
+
+        /// <summary>출고 칸에 있는 물건 목록 (바닥 더미 또는 세워 둔 대차). 없으면 null.</summary>
+        static System.Collections.Generic.List<int> LoadList(GameState s, string spotId) => s.FloorAt(spotId)?.Items ?? s.CartAt(spotId)?.Items;
+
+        /// <summary>2인 상차: 출고 칸에서 물건을 뺀다.</summary>
+        static void TakeForTruck(GameState s, HaulTask t)
+        {
+            LoadList(s, t.SourceSpot)?.Remove(t.ItemId);
+            var f = s.FloorAt(t.SourceSpot);
+            if (f != null && f.Items.Count == 0) s.FloorStacks.Remove(f);
+            s.CartAt(t.SourceSpot)?.ResetIfEmpty();
         }
 
         static GridPos DockSpot(StepContext ctx) => ctx.Factory.DockOut.WorkSpots[0];
@@ -223,7 +262,7 @@ namespace SofaSoGood.Core.Systems
                     }
                     CleanSource(s, t);
                     list = SourceList(s, t);
-                    bool more = id >= 0 && t.Load.Count < tr.LoadCarryMax && order.Delivered + t.Load.Count < order.Qty && list != null && Has(s, ctx, list, order.Id);
+                    bool more = id >= 0 && t.Load.Count < (ctx.Data.Product(s.Item(id).ProductId).Need(HandlingStep.LoadTruck) == 2 ? 1 : tr.LoadCarryMax) && order.Delivered + t.Load.Count < order.Qty && list != null && Has(s, ctx, list, order.Id);
                     if (more) { t.Remaining += tr.LoadSecondsPerUnit * 0.5; return; }
                     if (t.Load.Count == 0) { CancelTask(s, w); return; }
                     // 다 들었으면 대차 예약을 풀고 도크로

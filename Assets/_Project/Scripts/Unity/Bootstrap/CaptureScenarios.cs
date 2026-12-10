@@ -33,6 +33,12 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>뷰를 만든 뒤 화면 상태를 꾸민다 (직원 선택 등).</summary>
         public Action<Boot> ViewSetup;
 
+        /// <summary>읽은 데이터를 게임 시작 전에 바꾼다 (좁은 통로 시험장 등).</summary>
+        public Action<DataSet> ConfigureSet;
+
+        /// <summary>정해진 시각(캡처 초)에 할 화면 조작 (시각 순서).</summary>
+        public ScriptStep[] Script;
+
         /// <summary>디버그 오버레이(F1)를 켠 채 찍는다.</summary>
         public bool DebugOverlay;
 
@@ -41,6 +47,19 @@ namespace SofaSoGood.Unity.Bootstrap
 
         /// <summary>찍을 시각(캡처 초). 비어 있으면 -seconds를 -shots로 고르게 나눈다.</summary>
         public float[] ShotSeconds;
+    }
+
+    /// <summary>캡처 시나리오의 시각 하나의 조작.</summary>
+    public readonly struct ScriptStep
+    {
+        /// <summary>할 시각(캡처 초).</summary>
+        public readonly float At;
+
+        /// <summary>할 일.</summary>
+        public readonly Action<Boot> Do;
+
+        /// <summary>시각과 할 일로 만든다.</summary>
+        public ScriptStep(float at, Action<Boot> act) { At = at; Do = act; }
     }
 
     /// <summary>캡처 시나리오 등록부. 새 시나리오는 여기에 추가한다.</summary>
@@ -170,6 +189,40 @@ namespace SofaSoGood.Unity.Bootstrap
             Add(new CaptureScenario { Id = "bed_drop_pair", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 76.7f, 77.3f } }); // 둘이 들고 조립대 끝 옆 칸으로 · 내려놓음
             Add(new CaptureScenario { Id = "bed_pack_pair", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 79.6f, 81.8f } }); // 둘이 들고 포장대로 · 포장대에 올려 포장
             Add(new CaptureScenario { Id = "bed_packed_drop", Setup = DebugScenarios.BedFlow, ShotSeconds = new[] { 84.9f, 85.7f } }); // 둘이 포장 완료품을 들고 완료 대차로 · 내려놓음
+            // 대차 옮기기 지시·겹침 금지 (M1 침대 공장 2차)
+            Add(new CaptureScenario
+            {
+                Id = "cart_move_order",
+                Setup = sim => sim.State.FirstOfferDone = true,
+                Script = new[]
+                {
+                    new ScriptStep(0.2f, b => { b.CartOrders.Select(10); b.CartOrders.SetHover(new GridPos(7, 0)); }), // 놓을 수 있는 칸 (초록)
+                    new ScriptStep(1f, b => b.CartOrders.SetHover(b.Simulation.Factory.Stations[2].Pos)), // 작업대 (빨강)
+                    new ScriptStep(1.5f, b => { b.CartOrders.SetHover(new GridPos(7, 0)); b.CartOrders.Order(new GridPos(7, 0)); }),
+                },
+                ShotSeconds = new[] { 0.6f, 1.3f, 1.7f, 4f, 12f }, // 선택·놓을 칸 · 거부 · 대기 표시 · 옮기는 중 · 끝
+            });
+            Add(new CaptureScenario
+            {
+                Id = "cart_block_clear",
+                RealStart = true,
+                ConfigureSet = DebugScenarios.CorridorData,
+                Setup = sim => DebugScenarios.Corridor(sim, new[] { new GridPos(15, 4), new GridPos(18, 4) }, new[] { new GridPos(16, 5) }),
+                ViewSetup = DebugScenarios.CorridorCamera,
+                Script = new[] { new ScriptStep(0.1f, b => b.Simulation.Enqueue(new Core.Sim.MoveCartOrder(100, new GridPos(21, 6)))) },
+                ShotSeconds = new[] { 1.4f, 3.6f, 7f, 13.4f, 18.5f }, // 막힘 · 막는 대차를 당겨 뺌 · 자기 대차와 지나감 · 되돌려 놓음 · 끝
+            });
+            Add(new CaptureScenario
+            {
+                Id = "cart_cross",
+                RealStart = true,
+                ConfigureSet = DebugScenarios.CorridorData,
+                Setup = sim => DebugScenarios.Corridor(sim, new[] { new GridPos(15, 4), new GridPos(21, 4) }, new[] { new GridPos(16, 4), new GridPos(20, 4) }),
+                ViewSetup = DebugScenarios.CorridorCamera,
+                Script = new[] { new ScriptStep(0.1f, b => { b.Simulation.Enqueue(new Core.Sim.MoveCartOrder(100, new GridPos(21, 6))); b.Simulation.Enqueue(new Core.Sim.MoveCartOrder(101, new GridPos(15, 6))); }) },
+                ShotSeconds = new[] { 1.4f, 2.5f, 4.4f, 6.2f, 14f }, // 양쪽에서 들어옴 · 마주쳐 멈춤 · 한쪽이 비켜 줌 · 지나감 · 끝
+            });
+            Add(new CaptureScenario { Id = "truck_load_pair", Setup = DebugScenarios.TruckLoadPair, ShotSeconds = new[] { 10.6f, 12.2f, 13.6f, 15f } });
             Add(new CaptureScenario { Id = "layout_overview", Setup = DebugScenarios.LayoutOverview, ShotSeconds = new[] { 0.5f } });
             Add(new CaptureScenario
             {

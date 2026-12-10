@@ -31,6 +31,50 @@ namespace SofaSoGood.Core.Sim
         }
     }
 
+    /// <summary>
+    /// 대차 옮기기 지시: 여유가 생긴 직원이 대차를 그 칸으로 옮긴다. 놓을 수 없는 칸이면 무시. 이미 있는 지시는 새 목표로 바꾸고,
+    /// 지금 서 있는 칸을 주면 지시를 취소한다.
+    /// </summary>
+    public sealed class MoveCartOrder : ICommand
+    {
+        /// <summary>대차 ID.</summary>
+        public readonly int CartId;
+
+        /// <summary>목표 칸.</summary>
+        public readonly GridPos Target;
+
+        /// <summary>대차와 목표 칸으로 만든다.</summary>
+        public MoveCartOrder(int cartId, GridPos target) { CartId = cartId; Target = target; }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            var c = s.Cart(CartId);
+            if (c == null) return;
+            var here = Systems.Logistics.CartPos(ctx, c);
+            if (here.HasValue && here.Value.Equals(Target)) { s.CartOrders.RemoveAll(o => o.CartId == CartId); return; }
+            Systems.Logistics.RefreshCartBlocks(s, ctx);
+            if (Systems.Logistics.CartTargetIssue(s, ctx, c, Target) != null) return;
+            var order = s.CartOrderFor(CartId);
+            if (order == null) s.CartOrders.Add(order = new CartOrder { CartId = CartId });
+            order.Target = Target;
+            order.Auto = false;
+        }
+    }
+
+    /// <summary>대차 옮기기 지시 취소. 이미 대차를 잡고 끌기 시작했으면 그 자리까지는 마저 옮긴다.</summary>
+    public sealed class CancelCartOrder : ICommand
+    {
+        /// <summary>대차 ID.</summary>
+        public readonly int CartId;
+
+        /// <summary>대차로 만든다.</summary>
+        public CancelCartOrder(int cartId) { CartId = cartId; }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx) => s.CartOrders.RemoveAll(o => o.CartId == CartId);
+    }
+
     /// <summary>직원 담당 지정: 스테이션 ID, "warehouse", 또는 null(담당 없음). 잘못된 값은 무시.</summary>
     public sealed class AssignWorkerCommand : ICommand
     {

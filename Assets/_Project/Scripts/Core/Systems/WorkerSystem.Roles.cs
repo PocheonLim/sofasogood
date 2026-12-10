@@ -42,6 +42,8 @@ namespace SofaSoGood.Core.Systems
             if (TryDockDuty(s, ctx, w, false)) return;
             // 일 없는 직원: 짝을 기다리는 2인 들기에 짝이 된다
             if (TryJoinLift(s, ctx, w, true)) return;
+            // 일 없는 직원: 대차 옮기기 지시
+            if (TryCartOrder(s, ctx, w)) return;
             // 일 없는 직원: 미리 싣기 (빈 대차에 자재를 실어 가공기 근처 대기 칸에, M1 침대 공장)
             if (s.Multitask)
             {
@@ -65,6 +67,25 @@ namespace SofaSoGood.Core.Systems
             GoIdle(s, ctx, w);
         }
 
+        /// <summary>대차 옮기기 지시를 시작한다. 시작했으면 true.</summary>
+        bool TryCartOrder(GameState s, StepContext ctx, Worker w)
+        {
+            if (s.CartOrders.Count == 0) return false;
+            var t = Logistics.FindCartOrder(s, ctx);
+            if (t == null) return false;
+            StartTask(s, ctx, w, t);
+            return w.Task != null;
+        }
+
+        /// <summary>이 단계를 둘이 해야 하는지: 품목 규칙이 2인이고 짝이 될 다른 직원이 있다. 짝이 될 직원이 아예 없으면 혼자 느리게 든다.</summary>
+        public static bool NeedsPair(GameState s, StepContext ctx, string productId, HandlingStep step)
+        {
+            if (ctx.Data.Product(productId).Need(step) != 2) return false;
+            int n = 0;
+            for (int i = 0; i < s.Workers.Count; i++) if (!s.Workers[i].Fired) n++;
+            return n >= 2;
+        }
+
         /// <summary>
         /// 스테이션 i의 끝낸 물건(진행 1)을 내보내는 단계가 2인 단계면 그 단계 (조립 → 내려놓는 자리 = DropAssembled, 포장 → 완료 대차 = DropPacked).
         /// 아니면 null.
@@ -74,8 +95,8 @@ namespace SofaSoGood.Core.Systems
             var st = s.Stations[i];
             if (st.Current < 0 || st.Progress < 1) return null;
             var p = ctx.Data.Product(s.Item(st.Current).ProductId);
-            if (ctx.Spots.StationDrops[i].Count > 0) return p.Need(HandlingStep.DropAssembled) == 2 ? HandlingStep.DropAssembled : (HandlingStep?)null;
-            if (Logistics.IsCarryFed(ctx, i) && ctx.Spots.StationOut[i] != null) return p.Need(HandlingStep.DropPacked) == 2 ? HandlingStep.DropPacked : (HandlingStep?)null;
+            if (ctx.Spots.StationDrops[i].Count > 0) return NeedsPair(s, ctx, p.Id, HandlingStep.DropAssembled) ? HandlingStep.DropAssembled : (HandlingStep?)null;
+            if (Logistics.IsCarryFed(ctx, i) && ctx.Spots.StationOut[i] != null) return NeedsPair(s, ctx, p.Id, HandlingStep.DropPacked) ? HandlingStep.DropPacked : (HandlingStep?)null;
             return null;
         }
 
@@ -200,7 +221,7 @@ namespace SofaSoGood.Core.Systems
                 if (o == except || o.Assignment != id) continue;
                 if (o.Task == null && o.HelpIndex < 0 && o.State != WorkerState.Working && o.TargetStation == null) return true;
                 // 도크 일(하역·상차) 중인 담당은 곧 돌아온다: 멀리서 와서 대신하지 않는다 (M1.7R2, 하역 직후 가공 담당이 노는 문제)
-                if (o.Task != null && (o.Task.Kind == HaulKind.Unload || o.Task.Kind == HaulKind.TruckLoad)) return true;
+                if (o.Task != null && (o.Task.Kind == HaulKind.Unload || o.Task.Kind == HaulKind.TruckLoad || o.Task.TruckId >= 0)) return true;
             }
             return false;
         }
@@ -285,6 +306,12 @@ namespace SofaSoGood.Core.Systems
             if (inSpot != null)
             {
                 var c = s.CartAt(inSpot.Id);
+                if (c == null && up < 0)
+                {
+                    // 첫 공정 투입 대차가 없다 (플레이어가 옮김 등): 미리 실은 대차, 없으면 남는 빈 대차를 가져다 놓는다
+                    var fill = Logistics.FindStagedSwap(s, ctx, i) ?? Logistics.FindSpareEmptyFor(s, ctx, w, inSpot);
+                    if (fill != null) { fill.StationIndex = i; return fill; }
+                }
                 if (c == null || c.IsEmpty)
                 {
                     var t = up < 0 ? (Logistics.FindStagedSwap(s, ctx, i) ?? Logistics.FindRestock(s, ctx, i)) : Logistics.FindFetchNow(s, ctx, i);
@@ -330,7 +357,7 @@ namespace SofaSoGood.Core.Systems
             if (drop == null || !w.IsWorkingAt(st.Id) || !AtSpot(w)) return false;
             var item = s.Item(st.Current);
             // 2인 단계면 둘이 든다 (반드시, 짝을 기다림)
-            if (ctx.Data.Product(item.ProductId).Need(HandlingStep.DropAssembled) == 2)
+            if (NeedsPair(s, ctx, item.ProductId, HandlingStep.DropAssembled))
                 return TryStartLift(s, ctx, w, own, HandlingStep.DropAssembled, item.Id, null);
             Worker partner = null;
             st.PairWait = 0;
@@ -414,6 +441,8 @@ namespace SofaSoGood.Core.Systems
             if (call != null && call.CallId == w.Id) { CancelTask(s, w); return; }
             if (Arrived(w)) { Face(w, srcPos); w.State = WorkerState.Idle; }
             var c = Logistics.FetchReady(s, ctx, t);
+            // 기다리는 동안 대차 옮기기 지시가 있으면 기다림을 그만두고 간다
+            if (c == null && s.CartOrders.Count > 0 && Logistics.FindCartOrder(s, ctx) != null) { CancelTask(s, w); TryCartOrder(s, ctx, w); return; }
             if (c != null)
             {
                 t.Wait = false;

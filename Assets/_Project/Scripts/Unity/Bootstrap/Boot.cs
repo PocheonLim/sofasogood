@@ -66,6 +66,9 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>월말 정산 팝업 (M1.7).</summary>
         public SettlementPopup Settlement { get; private set; }
 
+        /// <summary>대차 옮기기 지시 화면.</summary>
+        public CartOrderView CartOrders { get; private set; }
+
         /// <summary>바닥 뷰.</summary>
         public FactoryView FactoryView { get; private set; }
 
@@ -110,6 +113,7 @@ namespace SofaSoGood.Unity.Bootstrap
             else
             {
                 if (Scenario != null && !Scenario.RealStart) DebugScenarios.UseFourCrew(DataResult.Data); // 캡처 시나리오는 4명 (M1.7R)
+                Scenario?.ConfigureSet?.Invoke(DataResult.Data);
                 StartGame(DataResult.Data);
             }
 
@@ -141,6 +145,7 @@ namespace SofaSoGood.Unity.Bootstrap
             Cargo = CargoView.Create(transform, Simulation, Labels, () => InterpolationAlpha);
             StationBarsView.Create(transform, Simulation, FactoryView);
             Workers = WorkerView.Create(transform, Simulation, Labels, () => InterpolationAlpha, () => _events);
+            CartOrders = CartOrderView.Create(transform, Simulation, Cargo);
             TruckView.Create(transform, Simulation, Labels);
             BreakdownView.Create(transform, Simulation, FactoryView, UI, CameraController.Camera);
             if (Scenario != null && Scenario.ZoomIndex >= 0) CameraController.SetZoom(Scenario.ZoomIndex);
@@ -184,10 +189,21 @@ namespace SofaSoGood.Unity.Bootstrap
                 else if (_events[i] is MaterialOverflow mo) Debug.LogWarning($"[Material] 파렛트 자리가 모자라 {mo.ProductId} {mo.Dropped}개를 버림");
                 else HandleOrderEvent(_events[i]);
             }
+            if (Scenario?.Script != null) RunScenarioScript(frameDelta);
             Hud.Refresh(frameDelta);
             Orders.Refresh();
             Staff.Refresh();
             Overlay?.Refresh(frameDelta);
+        }
+
+        float _scriptTime;
+        int _scriptNext;
+
+        /// <summary>캡처 시나리오의 정해진 시각 조작 (마우스 대신).</summary>
+        void RunScenarioScript(float dt)
+        {
+            _scriptTime += dt;
+            while (_scriptNext < Scenario.Script.Length && Scenario.Script[_scriptNext].At <= _scriptTime) Scenario.Script[_scriptNext++].Do(this);
         }
 
         /// <summary>주문·트럭·정산 이벤트 → 토스트·팝업 (M1.6·M1.7).</summary>
@@ -308,8 +324,10 @@ namespace SofaSoGood.Unity.Bootstrap
             if ((kb != null && kb.escapeKey.wasPressedThisFrame) || mouse.rightButton.wasReleasedThisFrame && !CameraController.LastPressWasDrag)
             {
                 Workers.Select(-1);
+                CartOrders.Cancel();
                 return;
             }
+            UpdateCartHover(mouse.position.ReadValue());
             if (!mouse.leftButton.wasReleasedThisFrame || CameraController.LastPressWasDrag) return;
             Vector2 screen = mouse.position.ReadValue();
             if (UI.IsPointerOverUI(screen)) return;
@@ -318,6 +336,7 @@ namespace SofaSoGood.Unity.Bootstrap
             if (hit >= 0)
             {
                 Workers.Select(hit);
+                CartOrders.Select(-1);
                 return;
             }
             if (Workers.SelectedId >= 0)
@@ -330,6 +349,32 @@ namespace SofaSoGood.Unity.Bootstrap
                 }
             }
             Workers.Select(-1);
+            ClickCart(world);
+        }
+
+        /// <summary>대차 클릭 → 선택(선택한 대차를 다시 클릭하면 해제), 선택 중 바닥 칸 클릭 → 대차 옮기기 지시.</summary>
+        void ClickCart(Vector2 world)
+        {
+            int cart = CartOrders.HitTest(world);
+            if (cart >= 0) { CartOrders.Select(cart == CartOrders.SelectedId ? -1 : cart); return; }
+            if (CartOrders.SelectedId < 0) return;
+            var tile = TileAt(world);
+            if (!Simulation.Context.Map.InBounds(tile.X, tile.Y)) { CartOrders.Select(-1); return; }
+            string reject = CartOrders.Order(tile);
+            if (reject != null) Hud.ShowText(reject);
+        }
+
+        void UpdateCartHover(Vector2 screen)
+        {
+            if (CartOrders.SelectedId < 0) return;
+            if (UI.IsPointerOverUI(screen)) { CartOrders.SetHover(null); return; }
+            CartOrders.SetHover(TileAt(CameraController.Camera.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 0))));
+        }
+
+        static GridPos TileAt(Vector2 world)
+        {
+            var g = IsoMapper.WorldToGrid(world);
+            return new GridPos(g.x, g.y);
         }
 
         /// <summary>세이브로 게임을 다시 시작한다: 씬을 다시 읽고 새 Boot가 이 상태로 시작한다 (모든 뷰를 코드로 만들므로 씬 재시작이 가장 깨끗하다).</summary>

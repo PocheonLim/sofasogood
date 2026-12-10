@@ -7,7 +7,7 @@ namespace SofaSoGood.Core.Systems
     /// <summary>
     /// 자재 싣기·미리 싣기·내려놓는 자리 쌓기 (M1 침대 공장, SPEC 7.3).
     /// 자재 → 대차 싣기는 정해진 대차 자리 없이, 직원이 파렛트와 끄는 대차 양쪽에 붙어 있으면(대각선 포함) 한다.
-    /// 남는 빈 대차는 보관 칸(cartStore)에, 미리 실은 대차는 가공기 근처 대기 칸(stageCells)에 세운다.
+    /// 남는 빈 대차는 바닥에 그대로 두고 (옮기는 것은 플레이어 지시), 미리 실은 대차는 가공기 근처 대기 칸(stageCells)에 세운다.
     /// </summary>
     public static partial class Logistics
     {
@@ -240,7 +240,7 @@ namespace SofaSoGood.Core.Systems
 
         /// <summary>
         /// 미리 싣기 일 (일 없는 직원): 미리 실은 대차가 prestageMaxCarts 미만이고 파렛트에 가공으로 갈 자재가 있으면,
-        /// 빈 대차(대기 칸의 빈 대차 → 보관 칸 → 바닥에 세운 빈 대차 → 출고 칸, 가까운 것)를 끌고 가서 싣고 빈 대기 칸에 세우는 일. 없으면 null.
+        /// 빈 대차(대기 칸의 빈 대차 → 바닥에 세운 빈 대차 → 출고 칸, 가까운 것)를 끌고 가서 싣고 빈 대기 칸에 세우는 일. 없으면 null.
         /// </summary>
         public static HaulTask FindPrestage(GameState s, StepContext ctx, Worker w)
         {
@@ -256,13 +256,12 @@ namespace SofaSoGood.Core.Systems
             int bestPass = int.MaxValue, bestD = int.MaxValue;
             foreach (var c in s.Carts)
             {
-                if (!c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0) continue;
+                if (!c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0 || s.CartOrderFor(c.Id) != null) continue;
                 Spot sp = c.Parked ? null : ctx.Spots.Get(c.SpotId);
                 int pass;
                 if (c.Parked) pass = 2;
                 else if (sp == null) continue;
                 else if (sp.Kind == SpotKind.Stage) pass = 0;
-                else if (sp.Kind == SpotKind.Store) pass = 1;
                 else if (sp.Kind == SpotKind.Outbound) pass = 3;
                 else continue;
                 int d = Dist(w, c.Parked ? c.ParkPos : sp.Pos);
@@ -317,13 +316,6 @@ namespace SofaSoGood.Core.Systems
         {
             foreach (var p in s.Pallets) if (p.Items.Count > 0) return ctx.Data.Product(p.ProductId).CartCapFor("raw");
             return 0;
-        }
-
-        /// <summary>빈 대차 보관 칸 중 비어 있고 예약되지 않은 첫 칸. 없으면 null.</summary>
-        public static Spot FreeStore(GameState s, StepContext ctx)
-        {
-            foreach (var sp in ctx.Spots.Store) if (SpotFree(s, sp.Id)) return sp;
-            return null;
         }
     }
 }

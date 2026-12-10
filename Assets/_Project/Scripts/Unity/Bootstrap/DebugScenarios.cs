@@ -192,6 +192,64 @@ namespace SofaSoGood.Unity.Bootstrap
             s.FloorStacks.Add(f);
         }
 
+        /// <summary>truck_load_pair: 픽업일이 내일인 침대 3개 주문, 완성품 3개가 출고 바닥에 있다. 다음 날 트럭이 오고 둘이 하나씩 든다.</summary>
+        public static void TruckLoadPair(Simulation sim)
+        {
+            var s = sim.State;
+            s.FirstOfferDone = true;
+            var order = Accept(sim, AddOffer(sim, "client_a", "bed", 3, 380, 1));
+            s.Trucks.RemoveAll(t => t.OrderId == order.Id && t.Kind == TruckKind.Material);
+            int last = sim.Data.Product("bed").Route.Length, cap = sim.Data.Product("bed").FloorStackCap;
+            FloorStack f = null;
+            for (int i = 0; i < 3; i++)
+            {
+                if (f == null || f.Items.Count >= cap)
+                {
+                    f = new FloorStack { SpotId = sim.Spots.Outbound[s.FloorStacks.Count].Id, ProductId = "bed" };
+                    s.FloorStacks.Add(f);
+                }
+                var it = new Item { Id = s.NextItemId++, OrderId = order.Id, ProductId = "bed", StepIndex = last, PickupDay = order.PickupDay, State = ItemState.OnFloor, Location = f.SpotId };
+                s.Items.Add(it);
+                f.Items.Add(it.Id);
+            }
+        }
+
+        /// <summary>좁은 통로 시험장 (cart_block_clear, cart_cross): 공장 오른쪽에 벽으로 막은 방 둘과 한 칸 폭 통로 (x 17~19, y 4).</summary>
+        public static void CorridorData(DataSet d)
+        {
+            var f = d.Factory("tier1");
+            f.GridW = 22;
+            var walls = new System.Collections.Generic.List<GridPos>();
+            for (int y = 0; y < f.GridH; y++)
+                for (int x = 14; x < f.GridW; x++)
+                    if (x == 14 || (x >= 17 && x <= 19 && y != 4)) walls.Add(new GridPos(x, y));
+            f.Walls = walls.ToArray();
+        }
+
+        /// <summary>시험장에 대차(ID 100부터)와 직원만 둔다.</summary>
+        public static void Corridor(Simulation sim, GridPos[] carts, GridPos[] workers)
+        {
+            var s = sim.State;
+            s.FirstOfferDone = true;
+            s.Workers.Clear();
+            for (int i = 0; i < carts.Length; i++) s.Carts.Add(new Cart { Id = 100 + i, Parked = true, ParkPos = carts[i] });
+            var rng = new Rng(s.Rng);
+            foreach (var p in workers)
+            {
+                var w = WorkerOps.CreateRandom(s, sim.Data, rng, null, p);
+                w.Stamina = 50;
+                s.Workers.Add(w);
+            }
+            s.Rng = rng.State;
+        }
+
+        /// <summary>시험장을 화면 가운데에 둔다.</summary>
+        public static void CorridorCamera(Boot b)
+        {
+            b.CameraController.SetZoom(0);
+            b.CameraController.CenterOn(SofaSoGood.Unity.View.IsoMapper.GridToWorld(18, 4));
+        }
+
         /// <summary>early_pickup (M1.7R): 픽업일이 20일 뒤인 협탁 6개 주문의 완성품이 이미 출고 바닥에 모여 있다 → 납품 준비 완료, 다음 날 픽업 트럭이 와서 싣고 바로 입금.</summary>
         public static void EarlyPickup(Simulation sim)
         {
@@ -315,7 +373,7 @@ namespace SofaSoGood.Unity.Bootstrap
             if (edgeIn != null) { s.Carts.Remove(edgeIn); }
             LoadItems(sim, s.CartAt("st_cut.out"), "nightstand", "edge", 2);
             var table = sim.Factory.Stations[3].Pos;
-            var drop = sim.Spots.At(new GridPos(table.X + 1, table.Y));
+            var drop = sim.Spots.At(new GridPos(table.X + 2, table.Y));
             var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = 3, PickupDay = s.TotalDays + 10, State = ItemState.OnDropSpot, Location = drop.Id };
             s.Items.Add(it);
             s.Drop(drop.Id).Items.Add(it.Id);

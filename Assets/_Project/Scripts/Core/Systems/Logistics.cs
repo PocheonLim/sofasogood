@@ -105,14 +105,14 @@ namespace SofaSoGood.Core.Systems
         /// <summary>대차를 잠시 세울 수 있는 바닥 칸인지: 걸을 수 있고, 자리·작업자 자리·하역/출고 작업 칸이 아니고, 세운 대차·예약이 없다.</summary>
         public static bool IsFreeFloor(GameState s, StepContext ctx, GridPos p)
         {
-            if (!ctx.Map.IsWalkable(p) || ctx.Spots.At(p) != null || IsOperatorTile(ctx, p)) return false;
-            var f = ctx.Factory;
-            if (IsWorkSpot(f.MaterialIn.WorkSpots, p) || IsWorkSpot(f.Outbound.WorkSpots, p) || (f.DockOut != null && IsWorkSpot(f.DockOut.WorkSpots, p))) return false;
+            if (!ctx.Map.IsWalkable(p) || ctx.Spots.At(p) != null || IsKeepClear(ctx, p)) return false;
             if (s.CartParkedAt(p) != null) return false;
+            for (int i = 0; i < s.CartOrders.Count; i++) if (s.CartOrders[i].Target.Equals(p)) return false;
             for (int i = 0; i < s.Workers.Count; i++)
             {
                 var o = s.Workers[i];
                 var t = o.Task;
+                if (TowOccupies(o, p) || (o.Clear != null && (o.Clear.Dest.Equals(p) || o.Clear.Home.Equals(p)))) return false;
                 if (t != null && ((t.HasPark && t.ParkPos.Equals(p)) || (t.HasReturnPark && t.ReturnPark.Equals(p)))) return false;
                 // 사람이 서 있거나 가려는 칸에는 세우지 않는다 (M1.9R: 세운 대차는 걷기 불가 칸)
                 if (o.Tile.Equals(p) || (o.HasTargetSpot && o.TargetSpot.Equals(p))) return false;
@@ -252,6 +252,9 @@ namespace SofaSoGood.Core.Systems
             var from = CartPos(ctx, c);
             w.TrailTo = w.Tile;
             w.TrailFrom = from ?? w.Tile;
+            w.HasTowNext = false;
+            w.TowWait = 0;
+            w.TowHold = 0;
             SetCartTile(ctx, c, false);
             c.SpotId = null;
             c.Parked = false;
@@ -494,7 +497,7 @@ namespace SofaSoGood.Core.Systems
                 if (c == null || c.IsEmpty || c.ReservedBy >= 0) continue;
                 if (w != null && !CanMoveOut(s, w, c, mineOnly, s.Stations[i].Blocked)) continue;
                 if (!ProductionOps.IsFinished(ctx.Data, s.Item(c.Items[0]))) continue;
-                if (!IsPullable(s, ctx, sp, c)) continue;
+                if (!IsPullable(s, ctx, sp, c) && !TruckWaitsFor(s, c)) continue;
                 var target = FreeOutbound(s, ctx);
                 Cart swap = null;
                 if (target == null)
@@ -508,6 +511,15 @@ namespace SofaSoGood.Core.Systems
                 return new HaulTask { Kind = HaulKind.MoveToOutbound, StationIndex = i, CartId = c.Id, SwapCartId = swap?.Id ?? -1, SourceSpot = sp.Id, TargetSpot = target.Id };
             }
             return null;
+        }
+
+        /// <summary>도크에 선 픽업 트럭이 이 대차의 완성품을 기다리는지 (더 쌓이기를 기다리지 않고 출고로 옮긴다).</summary>
+        public static bool TruckWaitsFor(GameState s, Cart c)
+        {
+            var t = TruckSystem.DockedTruck(s, TruckKind.Pickup);
+            if (t == null) return false;
+            for (int i = 0; i < c.Items.Count; i++) if (s.Item(c.Items[i]).OrderId == t.OrderId) return true;
+            return false;
         }
 
         /// <summary>완성품 대차를 출고로 옮길 수 있는 직원: 채운 직원, 채운 직원이 없으면 누구나.</summary>
@@ -634,7 +646,7 @@ namespace SofaSoGood.Core.Systems
 
         /// <summary>
         /// 대차가 필요한 자리: 대차가 없어 일을 못 하는 스테이션의 완료 자리 → 그 밖의 대차 없는 완료 자리 (각각 아래 공정부터).
-        /// 모든 완료 자리에 대차가 있거나 오는 중이면 빈 대차 보관 칸 → 출고 빈 칸. 없으면 null.
+        /// 모든 완료 자리에 대차가 있거나 오는 중이면 null.
         /// </summary>
         public static Spot ReturnTarget(GameState s, StepContext ctx)
         {
@@ -651,8 +663,7 @@ namespace SofaSoGood.Core.Systems
                 if (outs[i] != null && SpotFree(s, outs[i].Id) && !AwaitingSwapReturn(s, outs[i].Id)) return outs[i];
                 if (outs2[i] != null && SpotFree(s, outs2[i].Id) && !AwaitingSwapReturn(s, outs2[i].Id)) return outs2[i];
             }
-            // 남는 빈 대차는 정해진 보관 칸에 (M1 침대 공장). 보관 칸이 다 차면 출고 빈 칸에.
-            return FreeStore(s, ctx) ?? FreeOutbound(s, ctx);
+            return null; // 남는 빈 대차는 정리하지 않는다: 부른 쪽이 그 근처 바닥에 세워 둔다 (옮기는 것은 플레이어 지시)
         }
 
         /// <summary>
@@ -685,7 +696,7 @@ namespace SofaSoGood.Core.Systems
 
         /// <summary>
         /// 끌고 온 대차를 놓을 대체 자리 (목표가 막혔을 때).
-        /// 빈 대차: 대차 없는 완료 자리(아래 공정부터) → 출고 영역 빈 칸 → 대차 없는 투입 자리.
+        /// 빈 대차: 대차 없는 완료 자리(아래 공정부터) → 대차 없는 투입 자리.
         /// 찬 대차: 그 품목 다음 공정의 대차 없는 투입 자리 → 출고 영역 빈 칸 → 원래 있던 자리. 없으면 null.
         /// </summary>
         public static Spot FindAlternative(GameState s, StepContext ctx, Cart c, HaulTask t)
@@ -695,8 +706,6 @@ namespace SofaSoGood.Core.Systems
             {
                 for (int i = spots.StationOut.Length - 1; i >= 0; i--)
                     if (spots.StationOut[i] != null && SpotFree(s, spots.StationOut[i].Id)) return spots.StationOut[i];
-                var ob = FreeOutbound(s, ctx);
-                if (ob != null) return ob;
                 for (int i = 0; i < spots.StationIn.Length; i++)
                     if (spots.StationIn[i] != null && SpotFree(s, spots.StationIn[i].Id)) return spots.StationIn[i];
                 return null;

@@ -47,6 +47,9 @@ namespace SofaSoGood.Core.Model
         /// 조립 완료품 내려놓기·포장대에 올리기·포장 완료품 내려놓기 중 품목 handling이 2인 단계.
         /// </summary>
         Lift,
+
+        /// <summary>대차 옮기기 지시 (플레이어).</summary>
+        MoveCart,
     }
 
     /// <summary>운반 일의 진행 단계.</summary>

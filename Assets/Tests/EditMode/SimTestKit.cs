@@ -170,6 +170,46 @@ namespace SofaSoGood.Tests
             return null;
         }
 
+        /// <summary>대차 두 대가 같은 칸에 있지 않고, 기계·물건 칸에도 있지 않다 (세워 둔 대차 + 끌려가는 대차가 차지한 두 칸). 어기면 설명, 아니면 null.</summary>
+        public static string CartOverlap(Simulation sim)
+        {
+            var s = sim.State;
+            var ctx = sim.Context;
+            SofaSoGood.Core.Systems.Logistics.RefreshObjectBlocks(s, ctx);
+            var used = new System.Collections.Generic.Dictionary<GridPos, int>();
+            string Add(GridPos p, int cartId)
+            {
+                if (!ctx.Map.IsStaticWalkable(p) || ctx.Map.IsObjectBlocked(p)) return $"대차 {cartId}가 기계·물건 칸 {p}에 있다";
+                if (used.TryGetValue(p, out int other) && other != cartId) return $"대차 {cartId}와 {other}가 같은 칸 {p}에 있다";
+                used[p] = cartId;
+                return null;
+            }
+            foreach (var c in s.Carts)
+            {
+                string e;
+                if (c.HaulerId >= 0)
+                {
+                    var w = s.Worker(c.HaulerId);
+                    if (w.TowCart != c.Id) return $"대차 {c.Id}를 끈다는 직원 {w.Id}는 {w.TowCart}를 끈다";
+                    e = Add(w.TrailFrom, c.Id) ?? Add(w.TrailTo, c.Id);
+                }
+                else
+                {
+                    var p = SofaSoGood.Core.Systems.Logistics.CartPos(ctx, c);
+                    e = p.HasValue ? Add(p.Value, c.Id) : null;
+                }
+                if (e != null) return e;
+            }
+            return null;
+        }
+
+        /// <summary>대차 겹침 불변식 확인.</summary>
+        public static void AssertNoCartOverlap(Simulation sim)
+        {
+            string e = CartOverlap(sim);
+            if (e != null) NUnit.Framework.Assert.Fail(e + "\n" + Dump(sim));
+        }
+
         /// <summary>n스텝 진행.</summary>
         public static void Run(Simulation sim, int steps)
         {

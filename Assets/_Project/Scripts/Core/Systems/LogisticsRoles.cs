@@ -154,13 +154,13 @@ namespace SofaSoGood.Core.Systems
             if (t == null || (sourceSpot != null && t.SourceSpot != sourceSpot)) return null;
             var c = s.Cart(t.CartId);
             var sp = ctx.Spots.Get(t.SourceSpot);
-            if (!c.Closed && !IsResting(s, ctx, sp, c)) return null;
+            if (!c.Closed && !IsResting(s, ctx, sp, c) && !TruckWaitsFor(s, c)) return null;
             return t;
         }
 
         /// <summary>
         /// 대차가 없는 자리(target)로 남는 빈 대차를 가져다 놓는 일 (역할 고정): 바닥에 세워 둔 빈 대차(당겨 오기 대체 동작 뒤 남은 것)
-        /// 보관 칸·출고 칸의 빈 대차. 다른 공정의 투입·완료 대차·대기 칸 대차는 가져가지 않는다. 가까운 것. 없으면 null.
+        /// 출고 칸의 빈 대차. 다른 공정의 투입·완료 대차·대기 칸 대차는 가져가지 않는다. 가까운 것. 없으면 null.
         /// </summary>
         public static HaulTask FindSpareEmptyFor(GameState s, StepContext ctx, Worker w, Spot target)
         {
@@ -171,14 +171,14 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < s.Carts.Count; i++)
             {
                 var c = s.Carts[i];
-                if (!c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0) continue;
+                if (!c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0 || s.CartOrderFor(c.Id) != null) continue;
                 Spot sp = null;
                 GridPos pos;
                 if (c.Parked) pos = c.ParkPos;
                 else
                 {
                     sp = ctx.Spots.Get(c.SpotId);
-                    if (sp == null || (sp.Kind != SpotKind.Outbound && sp.Kind != SpotKind.Store)) continue;
+                    if (sp == null || sp.Kind != SpotKind.Outbound) continue;
                     pos = sp.Pos;
                 }
                 int d = Dist(w, pos);

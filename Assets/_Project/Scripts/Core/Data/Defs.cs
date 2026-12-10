@@ -88,6 +88,7 @@ namespace SofaSoGood.Core.Data
                 case HandlingStep.LoadAssemble: return System.Math.Max(1, Handling.LoadAssemble);
                 case HandlingStep.DropAssembled: return System.Math.Max(1, Handling.DropAssembled);
                 case HandlingStep.LoadPack: return System.Math.Max(1, Handling.LoadPack);
+                case HandlingStep.LoadTruck: return System.Math.Max(1, Handling.LoadTruck);
                 default: return System.Math.Max(1, Handling.DropPacked);
             }
         }
@@ -107,6 +108,8 @@ namespace SofaSoGood.Core.Data
         LoadPack,
         /// <summary>포장 완료품을 포장 완료 대차에 내려놓기.</summary>
         DropPacked,
+        /// <summary>완성품을 픽업 트럭에 싣기.</summary>
+        LoadTruck,
     }
 
     /// <summary>products.json handling: 단계별로 옮기는 데 필요한 인원 (1 또는 2).</summary>
@@ -117,6 +120,7 @@ namespace SofaSoGood.Core.Data
         public int DropAssembled = 1;
         public int LoadPack = 1;
         public int DropPacked = 1;
+        public int LoadTruck = 1;
     }
 
     /// <summary>
@@ -157,6 +161,9 @@ namespace SofaSoGood.Core.Data
         public string Process;
         public GridPos Pos;
         public GridPos Footprint;
+
+        /// <summary>작업자가 설 수 있는 변: 키패드 8(위, y−)과 2(아래, y+) 중에서. 4·6과 대각선은 작업 자리가 아니다.</summary>
+        public int[] OperatorSides;
 
         /// <summary>작업자 자리 (기계를 마주 본다). 개수 = 인원 한도.</summary>
         public GridPos[] OperatorSpots;
@@ -200,10 +207,7 @@ namespace SofaSoGood.Core.Data
         public DockOutDef DockOut;
         public StationDef[] Stations;
 
-        /// <summary>남는 빈 대차를 세워 두는 보관 칸.</summary>
-        public GridPos[] CartStore;
-
-        /// <summary>대차 시작 자리. 길이 = 공장의 대차 수.</summary>
+        /// <summary>대차 시작 자리 (대차 자리 또는 빈 바닥 칸). 길이 = 공장의 대차 수.</summary>
         public GridPos[] Carts;
         public GridPos[] Walls;
     }
@@ -385,5 +389,16 @@ namespace SofaSoGood.Core.Data
         /// <summary>미리 싣기 (M1 침대 공장): 일 없는 직원이 자재를 실어 대기 칸에 세워 두는 대차 수 한도.</summary>
         public int PrestageMaxCarts;
 
+        /// <summary>끌고 가는 대차가 다른 끌려가는 대차에 막혀 기다리다가 길을 다시 찾기까지(초).</summary>
+        public double TowWaitSeconds;
+
+        /// <summary>비켜선 대차가 다시 가려고 하기까지 최대 시간(초).</summary>
+        public double TowYieldSeconds;
+
+        /// <summary>막는 대차를 치울 수 없을 때 다시 시도하는 간격(초).</summary>
+        public double ClearRetrySeconds;
+
+        /// <summary>막는 대차 치우기가 이 시간(초) 동안 나아가지 못하면 그만둔다.</summary>
+        public double ClearStuckSeconds;
     }
 }

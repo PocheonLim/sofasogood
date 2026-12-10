@@ -27,7 +27,6 @@ namespace SofaSoGood.Tests
                     Assert.IsFalse(_map.IsWalkable(st.Pos.X + x, st.Pos.Y), st.Id);
             // 대차 자리·파렛트 자리·내려놓는 자리·출고 칸은 걸을 수 있다
             foreach (var p in f.MaterialIn.StageCells) Assert.IsTrue(_map.IsWalkable(p));
-            foreach (var p in f.CartStore) Assert.IsTrue(_map.IsWalkable(p));
             foreach (var p in f.MaterialIn.PalletSpots) Assert.IsTrue(_map.IsWalkable(p));
             foreach (var p in f.Outbound.Cells) Assert.IsTrue(_map.IsWalkable(p));
             foreach (var p in f.Carts) Assert.IsTrue(_map.IsWalkable(p));

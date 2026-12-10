@@ -138,6 +138,14 @@ namespace SofaSoGood.Unity.View
             return pile;
         }
 
+        /// <summary>대차가 화면에 그려진 월드 위치 (바닥 중앙).</summary>
+        public bool TryCartWorld(int cartId, out Vector2 pos)
+        {
+            bool ok = _carts.TryGetValue(cartId, out var pile);
+            pos = ok ? (Vector2)pile.Root.localPosition : default;
+            return ok;
+        }
+
         void LateUpdate()
         {
             if (_sim == null) return;

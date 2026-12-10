@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace SofaSoGood.Core.Data
@@ -135,7 +136,7 @@ namespace SofaSoGood.Core.Data
                 if (p.Handling != null)
                 {
                     var h = p.Handling;
-                    foreach (var (k, v) in new[] { ("loadAssemble", h.LoadAssemble), ("dropAssembled", h.DropAssembled), ("loadPack", h.LoadPack), ("dropPacked", h.DropPacked) })
+                    foreach (var (k, v) in new[] { ("loadAssemble", h.LoadAssemble), ("dropAssembled", h.DropAssembled), ("loadPack", h.LoadPack), ("dropPacked", h.DropPacked), ("loadTruck", h.LoadTruck) })
                         if (v != 1 && v != 2) e.Add(new DataError(DataErrorCodes.OutOfRange, F, $"[{p.Id}].handling.{k}", v.ToString()));
                 }
                 if (p.CartCap != null)
@@ -179,10 +180,21 @@ namespace SofaSoGood.Core.Data
                         Occupy(e, F, f, blocked, sw, st.Pos, st.Footprint);
                         if (st.Slots == 0) e.Add(new DataError(DataErrorCodes.Empty, F, sw + ".operatorSpots"));
                         else
-                            // 작업자 자리는 작업대와 변을 맞댄 칸만 (대각선 금지, M1 침대 공장)
+                        {
+                            // 작업자 자리는 작업대 위·아래 변(키패드 8·2) 중 그 스테이션이 허용한 변에만 (4·6·대각선 금지)
+                            if (st.OperatorSides == null || st.OperatorSides.Length == 0) e.Add(new DataError(DataErrorCodes.Empty, F, sw + ".operatorSides"));
+                            else
+                                for (int k = 0; k < st.OperatorSides.Length; k++)
+                                    if (st.OperatorSides[k] != 8 && st.OperatorSides[k] != 2)
+                                        e.Add(new DataError(DataErrorCodes.OutOfRange, F, $"{sw}.operatorSides[{k}]", st.OperatorSides[k].ToString()));
                             for (int k = 0; k < st.OperatorSpots.Length; k++)
-                                if (!EdgeAdjacent(st.Pos, st.Footprint, st.OperatorSpots[k]))
-                                    e.Add(new DataError(DataErrorCodes.BadRange, F, $"{sw}.operatorSpots[{k}]", st.OperatorSpots[k] + " not edge-adjacent"));
+                            {
+                                int side = OperatorSide(st.Pos, st.Footprint, st.OperatorSpots[k]);
+                                if (side == 0) e.Add(new DataError(DataErrorCodes.BadRange, F, $"{sw}.operatorSpots[{k}]", st.OperatorSpots[k] + " not on side 8/2"));
+                                else if (st.OperatorSides != null && Array.IndexOf(st.OperatorSides, side) < 0)
+                                    e.Add(new DataError(DataErrorCodes.BadRange, F, $"{sw}.operatorSpots[{k}]", $"{st.OperatorSpots[k]} on side {side}, not in operatorSides"));
+                            }
+                        }
                     }
                 }
 
@@ -211,9 +223,6 @@ namespace SofaSoGood.Core.Data
                         for (int k = 0; k < f.MaterialIn.StageCells.Length; k++)
                             Place($"{w}.materialIn.stageCells[{k}]", f.MaterialIn.StageCells[k], true);
                 }
-                if (f.CartStore != null)
-                    for (int k = 0; k < f.CartStore.Length; k++)
-                        Place($"{w}.cartStore[{k}]", f.CartStore[k], true);
                 if (f.Outbound == null || f.Outbound.Cells == null || f.Outbound.Cells.Length == 0)
                     e.Add(new DataError(DataErrorCodes.Empty, F, w + ".outbound.cells"));
                 else
@@ -254,7 +263,7 @@ namespace SofaSoGood.Core.Data
                     }
                 }
 
-                // 대차 시작 자리는 대차 자리여야 하고 겹치지 않는다
+                // 대차 시작 자리는 대차 자리이거나 빈 바닥 칸이고 겹치지 않는다
                 if (f.Carts == null || f.Carts.Length == 0) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".carts"));
                 else
                 {
@@ -262,7 +271,7 @@ namespace SofaSoGood.Core.Data
                     for (int k = 0; k < f.Carts.Length; k++)
                     {
                         var p = f.Carts[k];
-                        if (!cartSpots.Contains(p)) e.Add(new DataError(DataErrorCodes.UnknownRef, F, $"{w}.carts[{k}]", p.ToString()));
+                        if (!InGrid(f, p) || (!cartSpots.Contains(p) && (blocked.ContainsKey(p) || placed.ContainsKey(p)))) e.Add(new DataError(DataErrorCodes.UnknownRef, F, $"{w}.carts[{k}]", p.ToString()));
                         else if (!seenCarts.Add(p)) e.Add(new DataError(DataErrorCodes.Overlap, F, $"{w}.carts[{k}]", p.ToString()));
                     }
                 }
@@ -311,6 +320,14 @@ namespace SofaSoGood.Core.Data
                     }
                 }
             }
+        }
+
+        /// <summary>p가 작업대 위 변(8)·아래 변(2)에 붙은 칸이면 8 또는 2, 아니면 0.</summary>
+        public static int OperatorSide(GridPos pos, GridPos size, GridPos p)
+        {
+            int w = System.Math.Max(1, size.X), h = System.Math.Max(1, size.Y);
+            if (p.X < pos.X || p.X >= pos.X + w) return 0;
+            return p.Y == pos.Y - 1 ? 8 : p.Y == pos.Y + h ? 2 : 0;
         }
 
         /// <summary>p가 pos·size 사각형과 변을 맞댄(상하좌우) 칸인지. 사각형 안이나 대각선이면 false.</summary>
@@ -475,6 +492,10 @@ namespace SofaSoGood.Core.Data
             Positive(e, F, "logistics.haulSpeedMultiplier", l.HaulSpeedMultiplier);
             Positive(e, F, "logistics.pairCarrySpeedMultiplier", l.PairCarrySpeedMultiplier);
             Positive(e, F, "logistics.soloLargeCarrySpeedMultiplier", l.SoloLargeCarrySpeedMultiplier);
+            Positive(e, F, "logistics.towWaitSeconds", l.TowWaitSeconds);
+            Positive(e, F, "logistics.towYieldSeconds", l.TowYieldSeconds);
+            Positive(e, F, "logistics.clearRetrySeconds", l.ClearRetrySeconds);
+            Positive(e, F, "logistics.clearStuckSeconds", l.ClearStuckSeconds);
             NonNegative(e, F, "logistics.pairWaitTimeout", l.PairWaitTimeout);
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
             NonNegative(e, F, "logistics.prestageMaxItems", l.PrestageMaxItems);
