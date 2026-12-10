@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using SofaSoGood.Core.Data;
 using SofaSoGood.Core.Model;
+using SofaSoGood.Core.Path;
 using SofaSoGood.Core.Sim;
 
 namespace SofaSoGood.Core.Systems
@@ -10,6 +11,119 @@ namespace SofaSoGood.Core.Systems
     {
         static readonly Queue<int> _bfs = new Queue<int>();
         static bool[] _seen = new bool[0];
+
+        static int[] _distA = new int[0];
+        static int[] _distB = new int[0];
+
+        /// <summary>start에서 각 칸까지 걸음 수 (BFS, 4방향). start 칸은 걸을 수 없어도 출발점으로 친다. 못 가는 칸은 int.MaxValue.</summary>
+        public static void DistanceMap(GridMap map, GridPos start, int[] dist)
+        {
+            int w = map.Width, n = map.Width * map.Height;
+            for (int i = 0; i < n; i++) dist[i] = int.MaxValue;
+            if (!map.InBounds(start.X, start.Y)) return;
+            _bfs.Clear();
+            int s0 = start.Y * w + start.X;
+            dist[s0] = 0;
+            _bfs.Enqueue(s0);
+            while (_bfs.Count > 0)
+            {
+                int cur = _bfs.Dequeue();
+                int cx = cur % w, cy = cur / w;
+                for (int d = 0; d < 4; d++)
+                {
+                    int nx = cx + DX[d], ny = cy + DY[d];
+                    if (!map.IsWalkable(nx, ny)) continue;
+                    int ni = ny * w + nx;
+                    if (dist[ni] != int.MaxValue) continue;
+                    dist[ni] = dist[cur] + 1;
+                    _bfs.Enqueue(ni);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 물건(대차·들 물건) obj를 잡을 이웃 칸 (M1.10R): (from → 그 칸) + (그 칸 → next) 걸음 수 합이 가장 짧은 칸.
+        /// 같으면 from에서 가까운 칸, 그다음 물건이 없는 칸. 갈 수 있는 이웃이 없으면 Approach와 같다.
+        /// </summary>
+        public static GridPos GrabTile(GameState s, StepContext ctx, GridPos from, GridPos obj, GridPos next)
+        {
+            var map = ctx.Map;
+            int n = map.Width * map.Height;
+            if (_distA.Length < n) { _distA = new int[n]; _distB = new int[n]; }
+            DistanceMap(map, from, _distA);
+            DistanceMap(map, next, _distB);
+            GridPos best = default;
+            long bestCost = long.MaxValue;
+            bool found = false;
+            for (int d = 0; d < 4; d++)
+            {
+                var p = new GridPos(obj.X + DX[d], obj.Y + DY[d]);
+                if (!map.IsWalkable(p) && !p.Equals(from)) continue;
+                int i = p.Y * map.Width + p.X;
+                int a = _distA[i], b = p.Equals(next) ? 0 : _distB[i];
+                if (a == int.MaxValue || b == int.MaxValue) continue;
+                long cost = ((long)(a + b) * 1000 + a) * 2 + (TileBusy(s, ctx, p) ? 1 : 0);
+                if (cost < bestCost) { bestCost = cost; best = p; found = true; }
+            }
+            return found ? best : Approach(s, ctx, from, obj);
+        }
+
+        /// <summary>
+        /// 대차를 dest 칸에 넣으려고 dest를 지나 한 칸 더 갈 칸: prev(dest 직전 칸)에서 곧장 나아가는 칸이 먼저,
+        /// 그다음 걸을 수 있는 다른 이웃(물건 자리·작업자 자리가 아닌 칸 먼저). 갈 데가 없으면 prev (대차와 엇갈려 돌아 나온다).
+        /// </summary>
+        public static GridPos BeyondTile(GameState s, StepContext ctx, GridPos dest, GridPos prev)
+        {
+            var map = ctx.Map;
+            var straight = new GridPos(dest.X + (dest.X - prev.X), dest.Y + (dest.Y - prev.Y));
+            if (!straight.Equals(dest) && map.IsWalkable(straight)) return straight;
+            GridPos best = prev;
+            int bestCost = int.MaxValue;
+            for (int d = 0; d < 4; d++)
+            {
+                var p = new GridPos(dest.X + DX[d], dest.Y + DY[d]);
+                if (p.Equals(prev) || !map.IsWalkable(p)) continue;
+                int cost = (TileBusy(s, ctx, p) ? 2 : 0) + (ctx.Spots.At(p) != null ? 1 : 0);
+                if (cost < bestCost) { bestCost = cost; best = p; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// 찬 대차를 잡은 채 세워 둔 빈 대차(park)를 옆 완료 자리(src)로 밀어 넣으러 설 칸: park의 이웃 중 src가 아니고,
+        /// 찬 대차가 아직 src에 있으면 지금 칸도 아닌 칸 (한 칸은 움직여야 찬 대차가 src에서 빠진다). (지금 → 칸) + (칸 → home)이 가장 짧은 칸.
+        /// </summary>
+        public static GridPos PushTile(GameState s, StepContext ctx, Worker w, GridPos park, GridPos src, GridPos home)
+        {
+            var map = ctx.Map;
+            int n = map.Width * map.Height;
+            if (_distA.Length < n) { _distA = new int[n]; _distB = new int[n]; }
+            DistanceMap(map, w.Tile, _distA);
+            DistanceMap(map, home, _distB);
+            GridPos best = Approach(s, ctx, w.Tile, park);
+            long bestCost = long.MaxValue;
+            for (int d = 0; d < 4; d++)
+            {
+                var p = new GridPos(park.X + DX[d], park.Y + DY[d]);
+                if (p.Equals(src) || !map.IsWalkable(p)) continue;
+                if (p.Equals(w.Tile) && w.TrailFrom.Equals(src)) continue;
+                int i = p.Y * map.Width + p.X;
+                int a = _distA[i], b = p.Equals(home) ? 0 : _distB[i];
+                if (a == int.MaxValue || b == int.MaxValue) continue;
+                long cost = (long)(a + b) * 1000 + a;
+                if (cost < bestCost) { bestCost = cost; best = p; }
+            }
+            return best;
+        }
+
+        /// <summary>끌려가는 대차의 그림 위치 (타일 좌표): 직원이 TrailTo에서 멀어진 만큼 TrailFrom → TrailTo로.</summary>
+        public static void HauledCartPos(Worker w, out double x, out double y)
+        {
+            double p = System.Math.Abs(w.X - w.TrailTo.X) + System.Math.Abs(w.Y - w.TrailTo.Y);
+            if (p > 1) p = 1;
+            x = w.TrailFrom.X + (w.TrailTo.X - w.TrailFrom.X) * p;
+            y = w.TrailFrom.Y + (w.TrailTo.Y - w.TrailFrom.Y) * p;
+        }
 
         /// <summary>대차가 지금 서 있는 칸의 막힘 표시를 바꾼다 (끌려가는 중이면 아무것도 안 한다).</summary>
         static void SetCartTile(StepContext ctx, Cart c, bool blocked)

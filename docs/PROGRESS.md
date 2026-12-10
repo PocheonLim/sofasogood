@@ -4,7 +4,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 
 ## 현재 위치
 
-- 마일스톤: **M1 — 생산 프로토타입**, **M1.9R 역할 고정 동작** 구현·테스트 완료 → 보고 후 멈춤 (지시: M1.6·M1.7은 사용자가 빌드 확인 후 지시)
+- 마일스톤: **M1 — 생산 프로토타입**, **M1.10R 담당 우선순위·물류 담당 제거·동선·2인 운반 모양** 구현·테스트 완료 → 보고 후 멈춤 (지시: M1.6·M1.7은 사용자가 빌드 확인 후 지시)
 - 다음 작업: 사용자 빌드 확인 후 지시
 - 마지막 갱신: 2026-12-10
 
@@ -84,6 +84,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 | 2026-12-10 | M1.7R 물류 담당·레이아웃 | 물류 담당(일·대신 조건·미리 세워 두기), 조립 내려놓는 자리 이동, 알림 문구 변경 | EditMode 203 통과. 측정 목표 미달로 멈춤 |
 | 2026-12-10 | M1.8R 공정 사이 당겨 오기 | `HaulKind.Fetch`(빈 투입 대차를 끌고 가 앞 공정 완료 자리 옆에서 맞바꿈), 물류 담당 보조, 채운 사람 배달은 자재 구간만, 지나간 막힘 표시 정리, 선택 `outputCart2` | EditMode 209/209, PlayMode 1/1. 4명/3명 1.27배 충족, 4+물류/4명 1.17배 미달 |
 | 2026-12-10 | M1.9R 역할 고정 | `fixedRoles`(역할만 함, 돕기 없음), 가공 `Restock`(자기 빈 대차로 자재 싣기), 엣지·조립 `FetchWait`(앞 완료 옆에서 기다렸다 `pullMinItems`개면 밀어 넣어 맞바꿈), 조립 `CarryOut`(손으로 내려놓는 자리, 큰 가구 2명), 서 있는 대차 칸 막힘(`GridMap` 대차 층, 이동 중 경로 재확인), 엣지 기계 한 칸 왼쪽·자재 적재 대차 제거, `RoleScenarioTests` S1~S3 + 불변식, 캡처 `role_s1~3` | EditMode 188 통과, PlayMode 스모크 통과. 지운 테스트 27개·이름 바꿔 다시 쓴 것 4개 (아래 "M1.9R 지운 테스트") |
+| 2026-12-10 | M1.10R 담당 우선순위 | 물류 담당 제거(데이터·UI·Loc·테스트), `fixedRoles` 제거, `DecidePriority`(a 자기 담당 → b 공정 순서로 돕기 → c 한 묶음 끝까지 → d 담당 없음은 b만), cartCap 8/8/4·packed 8/6/4, 잡는 칸 `GrabTile`·대차 한 칸 뒤 따라오기(`TrailFrom/To`)·목적지 지나 놓기, 조립 작업자 자리 양쪽 [8,5]·[8,7]·2인 운반 가운데 출발·수직 양옆 그리기, 남는 빈 대차는 출고 칸(자재 적재 자리 금지), 들고 오는 물건도 일감, S4·S5a·S5b·S6 + 불변식 2개, 캡처 `role_s3/s4/s5` | EditMode 184/184, PlayMode 스모크 통과. 지운 테스트 아래 "M1.10R 지운 테스트" |
 
 ## 바뀐 결정
 
@@ -151,6 +152,38 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
   - 조립 내려놓는 자리를 포장대 옆 [4,6],[5,6],[4,7]로 옮겼다.
   - 새 수치 `prestageMaxItems` 1.
 - **(M1.7R) 시험만 하고 넣지 않은 것**: 남는 빈 대차 2~3대를 바닥에 세워 둔 포화 실험. 대차가 없어 막히는 시간(`no_output_cart`)과 생산량이 그대로였다 (아래 원인).
+
+### M1.10R 바뀐 결정
+
+- **물류 담당 제거**: `Worker.LogisticsAssignment`, `ShippingPanel`(물류 초상·팝업), 출고 영역 클릭 배치, `balance.json packHaulAlert*`와 알림 `notice.pack_haul_high`, Loc `ui.logistics.*`·`ui.worker.logistics`·`ui.common.close`, 하루 운반 비율 집계(`DayHaulSeconds` 등)를 지웠다. `AssignWorker(id, "logistics")`는 무시된다.
+- **`workers.json fixedRoles` 제거**: 판단은 담당 우선순위 하나. 옛 점수 판단(`DecideCore`, 겸업 점수·현장 돕기·꼬리 규칙·대신하기)은 코드에서 지웠다.
+- **b(돕기)는 `State.Multitask`를 따른다**: 기본 켜짐. UI는 없고 테스트에서 행동을 떼어 볼 때만 끈다.
+- **도우러 갈 때 그 스테이션 담당이 쉬고 있으면 양보**한다 (담당이 할 수 있는 일을 남이 가로채지 않게).
+- **담당의 앞 공정 옆 기다리기(`FetchWait`)는 돕기보다 뒤**: 자기 담당에 당장 할 일이 없으면 먼저 다른 곳을 돕고, 그것도 없으면 앞 완료 자리 옆에서 빈 대차로 기다린다. 기다리는 중에는 돕기로 끊지 않는다.
+- **큰 가구 짝**: 그 스테이션에서 일하던 사람(담당이 아니어도)이 짝. 짝이 없으면 `pairWaitTimeout`까지 기다리고 혼자 든다. 리더는 들기 시작할 때 두 사람 가운데 칸(조립대 칸)으로 옮긴다 (시뮬레이션 위치는 물건 칸 하나).
+- **남는 빈 대차는 출고 빈 칸으로** (`ReturnTarget`): 자재 적재 자리에 두면 가공이 자기 대차로 자재를 실을 수 없어 막혔다 (2개월 soak에서 확인).
+- **들고 오는 중인 물건도 그 공정 일감** (`WorkCount`): 포장대에 둘이 있을 때 한 명이 들고 오는 사이 다른 한 명이 자리를 떴다가 0.5초 판단 주기 뒤에 돌아와 `NightstandPack_TwoWorkers_Overstaffed`가 2스텝 늦었다.
+- **포장 담당은 대차째 둔 것 정리(`Tidy`)도 한다** (물류 담당이 하던 일, 출고 이동의 일부로 봄).
+
+### M1.10R 지운 테스트 (물류 담당·옛 판단 전제)
+
+- 지운 것 (9개): LogisticsRuleTests: PackHaulAlert_After7HighDays_ThenCooldown30Days, PackHaulAlert_NotWhenBelowRatio, PackHaulAlert_NotWhenLogisticsWorkerExists / ShippingAssignTests: AssignLogistics_SetsAssignment_AndWorkerGoesToMaterialWorkSpot, ShippingWorker_TakesOutboundMove_PackWorkerKeepsPacking, Logistics_LoadsAndDeliversMaterial_CutWorkerStaysAtStation, Logistics_Free_PackWorkerDoesNotMoveOut, NoShippingWorker_PackWorkerMovesOwnCart(→ PackWorker_MovesOwnClosedCart로 합침) / WorkerDecisionTests: UnassignedWorker_StaysPut_DoesNotHelp (규칙 d와 반대)
+- 새 규칙으로 다시 쓰고 이름을 바꾼 것: AssignShipping_ReleasesUnstartedHaul → AssignOtherStation_ReleasesUnstartedHaul, AssignUnknownStation_Ignored → AssignUnknownOrRemovedValue_Ignored ("logistics"도 무시), DeadlockTests.ReturnEmpty_ToMaterialSpot_OnlyWhenAllOutputsHaveCarts → ReturnEmpty_ToOutputFirst_ThenOutboundCell_NeverMaterialSpot, S1(…_AsmRests 제거: 조립이 엣지를 도울 수 있다), S3(양쪽에서 조립·가운데 출발·내려놓는 자리 칸까지 확인 추가)
+- 고친 것: OutboundTests의 출고 직원을 물류 → 포장 담당, LogisticsSoakTests 인원을 3/4/5(+물류) → 1/2/4
+
+### M1.10R 참고 측정 (목표 판정 없음, `LogisticsSoakTests`)
+
+| 측정 | 1명 (가공 담당) | 2명 (가공·엣지) | 4명 (가공·엣지·조립·포장) |
+| --- | --- | --- | --- |
+| 포화 월 생산량 (seed 31~35) | 평균 4.0 (3.5 / 6.0 / 3.5 / 3.5 / 3.5) | 평균 11.8 (12.5 / 12.0 / 12.0 / 9.5 / 13.0) | 평균 25.1 (22.5 / 26.0 / 24.0 / 25.5 / 27.5) |
+| 포화 운반 비율 | 27.5~36.0 % | 25.6~31.8 % | 29.3~32.5 % |
+| 협탁 10개 한 묶음 (seed 1~3) | 325.2 / 295.9 / 333.9초 | 205.6 / 204.5 / 212.4초 | 141.9 / 143.9 / 150.5초 |
+| 한 묶음 운반 비율 | 37.2~40.3 % | 33.4~33.8 % | 26.2~28.9 % |
+| 2개월 주문 soak 출하 / 투입 (seed 11~13) | 5 / 40 | 10 / 40 | 30~35 / 40 |
+
+- 4명 포화 생산량은 M1.9R 19.0 → 25.1 (대차 8, 남는 직원이 다른 공정을 도움).
+- 1명 월 생산량은 출고까지 한 묶음 단위(대차 8개)로 끊겨 값이 계단처럼 나온다.
+- 운반 비율에서 앞 공정 옆에서 기다리는 시간(`FetchWait`)은 뺐다.
 
 ### M1.9R 지운 테스트 (돕기·겸업·대신하기 전제)
 
@@ -245,9 +278,10 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 
 ## 질문 (사용자 확인 필요)
 
-- **(M1.9R)** 3명(가공·엣지·포장)은 역할 고정에서 조립하는 사람이 없어 생산 0이다. 시작 4명이면 문제없지만, 조립 담당을 해고·재배치하면 라인이 선다. 그대로 둘지 (빈 역할 알림을 M1.9 고용에서 띄우기 등)?
-- **(M1.9R)** 큰 가구를 조립 1명이 혼자 들 때 (느린 속도로 혼자 든다)와, 엣지 2인 작업을 1명이 할 때 (3배 느림)는 그대로 두었다.
-- **(M1.9R)** 물류 담당은 지시 목록 외에 출고 칸 대차째 둔 것 정리와 남은 빈 대차를 포장 완료 자리로 반납하는 일도 한다 (포장 출고 이동의 일부로 봄).
+- **(M1.10R)** 2인 운반을 내려놓은 뒤 두 사람은 시뮬레이션 위치(물건 칸)에서 걷기 시작해 화면에서 반 칸 모이며 출발한다. 아트 단계에서 내려놓은 뒤 양옆 칸으로 한 걸음 물러나는 동작을 넣을지?
+- **(M1.10R)** 1명일 때 침대 헤드(조립·엣지 2인 작업)는 혼자 3배 느리게 하고, 큰 가구는 짝을 `pairWaitTimeout`(5초) 기다린 뒤 혼자 든다. 그대로 둘지?
+- **(M1.10R)** 겸업 토글(`SetMultitask`)은 UI 없이 남겼다 (꺼지면 규칙 b를 하지 않음). M1.9 고용·M2 이후에 플레이어 옵션으로 쓸지, 지울지?
+- (M1.9R 질문 3개는 2026-12-10 M1.10R 지시로 답변됨: 3명도 돌아가게 담당 우선순위로, 물류 담당 제거)
 
 (2026-12-09 M0 질문 4개 답변 받음: 화폐 = 동전 아이콘 + 숫자(아이콘 전까지 임시 기호, Loc 키), 폰트 = Fusion Pixel 12px Proportional KR, 템플릿 패키지 4개 제거, .vsconfig 커밋)
 

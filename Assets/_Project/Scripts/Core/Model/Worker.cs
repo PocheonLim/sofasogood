@@ -31,9 +31,6 @@ namespace SofaSoGood.Core.Model
     [Serializable]
     public sealed class Worker
     {
-        /// <summary>물류 담당을 뜻하는 Assignment 값.</summary>
-        public const string LogisticsAssignment = "logistics";
-
         /// <summary>고유 ID.</summary>
         public int Id;
 
@@ -52,7 +49,7 @@ namespace SofaSoGood.Core.Model
         /// <summary>영업 0~100 (M5).</summary>
         public int Sales;
 
-        /// <summary>담당: 스테이션 ID, "logistics", 또는 null(담당 없음).</summary>
+        /// <summary>담당: 스테이션 ID 또는 null(담당 없음).</summary>
         public string Assignment;
 
         /// <summary>현재 상태.</summary>
@@ -97,15 +94,6 @@ namespace SofaSoGood.Core.Model
         /// <summary>누적 시간(초).</summary>
         public double TotalSeconds;
 
-        /// <summary>오늘 운반 일을 잡고 있던 시간(초). 하루가 시작될 때 0 (포장 운반 알림).</summary>
-        public double DayHaulSeconds;
-
-        /// <summary>오늘 지난 시간(초).</summary>
-        public double DaySeconds;
-
-        /// <summary>운반 비율이 알림 기준 이상인 날이 이어진 수.</summary>
-        public int HighHaulDays;
-
         /// <summary>바라보는 방향 x (-1, 0, 1). 상호작용 때는 대상 쪽.</summary>
         public int FaceX = 1;
 
@@ -114,6 +102,27 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>끝내기로 한 처리 중 아이템 (그 아이템이 끝날 때까지 자리를 떠나지 않는다). 없으면 -1.</summary>
         public int CommitItem = -1;
+
+        /// <summary>도우러 간 스테이션 index (M1.10R, 한 묶음을 끝낼 때까지 머문다). 없으면 -1.</summary>
+        public int HelpIndex = -1;
+
+        /// <summary>도우러 가서 맡은 투입 대차 (그 대차가 빌 때까지가 한 묶음). 없으면 -1.</summary>
+        public int HelpCartId = -1;
+
+        /// <summary>도우러 가서 처리하기 시작한 아이템 (조립·포장은 1건이 한 묶음). 없으면 -1.</summary>
+        public int HelpItem = -1;
+
+        /// <summary>끄는 대차가 있는 칸 (M1.10R: 대차는 직원 한 칸 뒤를 따라온다). 직원이 TrailTo에서 다음 칸으로 가는 만큼 대차도 TrailFrom → TrailTo로 간다.</summary>
+        public GridPos TrailFrom;
+
+        /// <summary>직원이 마지막으로 지난 칸 중심 (끄는 대차가 향하는 칸).</summary>
+        public GridPos TrailTo;
+
+        /// <summary>끄는 대차를 넣을 칸 (경로를 다시 찾을 때 그 칸을 지나가게). HasHaulDest가 false면 없음.</summary>
+        public GridPos HaulDest;
+
+        /// <summary>HaulDest가 유효한지.</summary>
+        public bool HasHaulDest;
 
         /// <summary>지금 서 있는 칸 (반올림).</summary>
         public GridPos Tile => new GridPos((int)Math.Round(X), (int)Math.Round(Y));

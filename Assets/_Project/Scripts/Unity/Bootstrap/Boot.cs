@@ -38,8 +38,6 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>상단 HUD.</summary>
         public HudController Hud { get; private set; }
 
-        /// <summary>물류 담당 초상과 직원 목록 팝업 (M1.5R.7).</summary>
-        public ShippingPanel Shipping { get; private set; }
 
         /// <summary>월드 라벨 층.</summary>
         public WorldLabels Labels { get; private set; }
@@ -122,7 +120,6 @@ namespace SofaSoGood.Unity.Bootstrap
             if (Scenario != null) CameraController.SetZoom(Scenario.ZoomIndex);
             CameraController.PointerBlocked = UI.IsPointerOverUI;
             Hud = new HudController(UI, Simulation, CameraController);
-            Shipping = new ShippingPanel(UI, Simulation);
             if (Simulation.AllowDebug)
             {
                 Overlay = new DebugOverlay(UI, Simulation);
@@ -154,7 +151,6 @@ namespace SofaSoGood.Unity.Bootstrap
                 else if (_events[i] is MaterialOverflow mo) Debug.LogWarning($"[Material] 파렛트 자리가 모자라 {mo.ProductId} {mo.Dropped}개를 버림");
             }
             Hud.Refresh(frameDelta);
-            Shipping.Refresh();
             Overlay?.Refresh(frameDelta);
         }
 
@@ -188,7 +184,6 @@ namespace SofaSoGood.Unity.Bootstrap
             if ((kb != null && kb.escapeKey.wasPressedThisFrame) || mouse.rightButton.wasReleasedThisFrame && !CameraController.LastPressWasDrag)
             {
                 Workers.Select(-1);
-                Shipping?.Close();
                 return;
             }
             if (!mouse.leftButton.wasReleasedThisFrame || CameraController.LastPressWasDrag) return;

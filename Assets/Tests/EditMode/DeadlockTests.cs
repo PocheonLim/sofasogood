@@ -48,15 +48,18 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void ReturnEmpty_ToMaterialSpot_OnlyWhenAllOutputsHaveCarts()
+        public void ReturnEmpty_ToOutputFirst_ThenOutboundCell_NeverMaterialSpot()
         {
+            // M1.10R: 자재 적재 자리는 싣는 동안만 쓴다 (빈 대차가 서 있으면 자재 싣기가 막힘). 완료 자리가 다 차면 출고 빈 칸으로.
             var sim = SimTestKit.NewSim(_data);
             var ctx = sim.Context;
             SimTestKit.RemoveCart(sim, "material.cart");
             SimTestKit.RemoveCart(sim, "st_cut.out");
             Assert.AreEqual("st_cut.out", Logistics.ReturnTarget(sim.State, ctx).Id);
             SimTestKit.PutCart(sim, "st_cut.out", 0, null);
-            Assert.AreEqual("material.cart", Logistics.ReturnTarget(sim.State, ctx).Id);
+            var t = Logistics.ReturnTarget(sim.State, ctx);
+            Assert.IsNotNull(t);
+            Assert.AreEqual(SpotKind.Outbound, t.Kind);
         }
 
         [Test]

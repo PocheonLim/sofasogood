@@ -13,9 +13,6 @@
     "pairWaitTimeout": 5.0,
     "stallWarnSeconds": 30.0,
     "prestageMaxItems": 1,
-    "pullMinItems": 2,
-    "packHaulAlertRatio": 0.4,
-    "packHaulAlertDays": 7,
-    "packHaulAlertCooldownDays": 30
+    "pullMinItems": 2
   }
 }

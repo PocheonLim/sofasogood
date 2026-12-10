@@ -106,14 +106,12 @@ namespace SofaSoGood.Core.Sim
         public MaterialOverflow(string productId, int dropped) { ProductId = productId; Dropped = dropped; }
     }
 
-    /// <summary>알림 Loc 키.</summary>
+    /// <summary>알림 Loc 키 (M1.10R: 물류 담당 권유 알림을 없애 지금은 비어 있다).</summary>
     public static class NoticeKeys
     {
-        /// <summary>포장 담당이 운반에 시간을 많이 쓴다 (물류 담당 권유).</summary>
-        public const string PackHaulHigh = "notice.pack_haul_high";
     }
 
-    /// <summary>플레이어에게 보여 줄 알림 (Loc 키). 예: 포장 담당 운반 비율 알림.</summary>
+    /// <summary>플레이어에게 보여 줄 알림 (Loc 키).</summary>
     public sealed class Notice : SimEvent
     {
         /// <summary>문구 Loc 키.</summary>

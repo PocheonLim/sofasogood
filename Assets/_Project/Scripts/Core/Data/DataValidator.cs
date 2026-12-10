@@ -37,7 +37,7 @@ namespace SofaSoGood.Core.Data
             Positive(e, C, "endingYear", c.EndingYear);
             Positive(e, C, "debugSpeed", c.DebugSpeed);
             NonNegative(e, C, "startCash", c.StartCash);
-            NonNegative(e, C, "startWorkers", c.StartWorkers);
+            if (c.StartWorkers < 1) e.Add(new DataError(DataErrorCodes.OutOfRange, C, "startWorkers", c.StartWorkers.ToString()));
             Positive(e, C, "bankruptcyMonths", c.BankruptcyMonths);
             if (c.Speeds == null || c.Speeds.Length == 0)
                 e.Add(new DataError(DataErrorCodes.Empty, C, "speeds"));
@@ -63,7 +63,7 @@ namespace SofaSoGood.Core.Data
                 for (int i = 0; i < c.StartAssignments.Length; i++)
                 {
                     string a = c.StartAssignments[i];
-                    if (a == null || a == Model.Worker.LogisticsAssignment) continue;
+                    if (a == null) continue;
                     bool found = false;
                     foreach (var st in f.Stations) if (st.Id == a) found = true;
                     if (!found) e.Add(new DataError(DataErrorCodes.UnknownRef, C, $"startAssignments[{i}]", a));
@@ -431,9 +431,6 @@ namespace SofaSoGood.Core.Data
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
             NonNegative(e, F, "logistics.prestageMaxItems", l.PrestageMaxItems);
             if (l.PullMinItems < 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "logistics.pullMinItems", l.PullMinItems.ToString()));
-            if (l.PackHaulAlertRatio <= 0 || l.PackHaulAlertRatio > 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "logistics.packHaulAlertRatio", l.PackHaulAlertRatio.ToString()));
-            Positive(e, F, "logistics.packHaulAlertDays", l.PackHaulAlertDays);
-            NonNegative(e, F, "logistics.packHaulAlertCooldownDays", l.PackHaulAlertCooldownDays);
             foreach (var size in new[] { "small", "large" })
             {
                 if (l.CarrySpeedMultiplier == null || !l.CarrySpeedMultiplier.TryGetValue(size, out var m))

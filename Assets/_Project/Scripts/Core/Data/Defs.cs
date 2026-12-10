@@ -178,10 +178,6 @@ namespace SofaSoGood.Core.Data
         /// <summary>직원 판단 주기(초).</summary>
         public double DecisionInterval;
 
-        /// <summary>
-        /// 역할 고정 (M1.9R): true면 직원은 담당 역할 일만 한다. 겸업·돕기 점수·생산 직원의 물류 대신하기를 끈다.
-        /// </summary>
-        public bool FixedRoles;
         public string NamePoolKey;
 
         /// <summary>첫 달 지원자 중 한 명에게 보장하는 최소 체력 (M1.6R).</summary>
@@ -296,14 +292,5 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>역할 고정 당겨 오기: 앞 공정 완료 대차에 이만큼 쌓이면 맞바꿔 가져간다 (앞 공정이 더 만들 게 없으면 1개부터).</summary>
         public int PullMinItems;
-
-        /// <summary>포장 담당 운반 알림: 하루 운반 비율 기준 (0~1).</summary>
-        public double PackHaulAlertRatio;
-
-        /// <summary>포장 담당 운반 알림: 기준 이상인 날이 이만큼 이어지면 알림.</summary>
-        public int PackHaulAlertDays;
-
-        /// <summary>포장 담당 운반 알림 쿨다운(일).</summary>
-        public double PackHaulAlertCooldownDays;
     }
 }

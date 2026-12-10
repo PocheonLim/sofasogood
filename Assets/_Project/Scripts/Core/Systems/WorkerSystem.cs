@@ -25,15 +25,11 @@ namespace SofaSoGood.Core.Systems
                 w.PrevX = w.X;
                 w.PrevY = w.Y;
                 w.TotalSeconds += ctx.Dt;
-                w.DaySeconds += ctx.Dt;
                 if (w.Task != null)
                 {
                     // 들고 와서 포장 중인 시간과 당겨 오기 대기 칸에서 서 있는 시간은 운반이 아니다
                     if (w.State != WorkerState.Working && w.Task.Phase != HaulPhase.FetchWait)
-                    {
                         w.HaulSeconds += ctx.Dt;
-                        w.DayHaulSeconds += ctx.Dt;
-                    }
                     RunTask(s, ctx, w);
                     if (w.Task != null) continue;
                     w.DecisionTimer = 0; // 일을 마쳤으면 이번 스텝에 바로 판단
@@ -49,7 +45,6 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < s.Workers.Count; i++) Move(s, ctx, s.Workers[i]);
             for (int i = 0; i < s.Workers.Count; i++) SyncFollower(s, s.Workers[i]);
             for (int i = 0; i < s.Workers.Count; i++) FaceStation(ctx, s.Workers[i]);
-            if (ctx.Boundary.DayStarted) EndDay(s, ctx);
         }
 
         /// <summary>작업 중이면 스테이션(가장 가까운 기계 칸) 쪽을 바라본다.</summary>
@@ -68,44 +63,6 @@ namespace SofaSoGood.Core.Systems
                     if (d < best) { best = d; bx = x; by = y; }
                 }
             Face(w, new GridPos(bx, by));
-        }
-
-        /// <summary>
-        /// 하루가 끝났다: 포장 담당의 하루 운반 비율이 packHaulAlertRatio 이상인 날이 packHaulAlertDays일 이어지면 알림
-        /// (쿨다운 packHaulAlertCooldownDays일). 하루 누적값을 비운다.
-        /// </summary>
-        static void EndDay(GameState s, StepContext ctx)
-        {
-            var L = ctx.Data.Balance.Logistics;
-            string pack = PackStationId(ctx);
-            bool notify = false;
-            for (int i = 0; i < s.Workers.Count; i++)
-            {
-                var w = s.Workers[i];
-                if (pack != null && w.Assignment == pack && w.DaySeconds > 1e-9)
-                {
-                    w.HighHaulDays = w.DayHaulSeconds / w.DaySeconds >= L.PackHaulAlertRatio - 1e-9 ? w.HighHaulDays + 1 : 0;
-                    if (w.HighHaulDays >= L.PackHaulAlertDays) notify = true;
-                }
-                else w.HighHaulDays = 0;
-                w.DayHaulSeconds = 0;
-                w.DaySeconds = 0;
-            }
-            // 이미 물류 담당이 있으면 권유하지 않는다
-            if (!notify || Logistics.HasLogisticsWorker(s) || s.TotalDays - s.LastPackHaulNoticeDay < L.PackHaulAlertCooldownDays - 1e-9) return;
-            s.LastPackHaulNoticeDay = Math.Floor(s.TotalDays + 1e-9);
-            foreach (var w in s.Workers) w.HighHaulDays = 0;
-            ctx.Events.Emit(new Notice(NoticeKeys.PackHaulHigh));
-        }
-
-        /// <summary>마지막 공정(완성품을 만드는 공정, 포장) 스테이션 ID. 없으면 null.</summary>
-        static string PackStationId(StepContext ctx)
-        {
-            var ps = ctx.Data.Processes;
-            if (ps.Count == 0) return null;
-            string last = ps[ps.Count - 1].Id;
-            foreach (var st in ctx.Factory.Stations) if (st.Process == last) return st.Id;
-            return null;
         }
 
         /// <summary>2인 운반 팔로워는 시뮬레이션 위치를 리더와 같게 둔다 (표시 오프셋은 뷰가 준다).</summary>
@@ -145,6 +102,12 @@ namespace SofaSoGood.Core.Systems
             if (st.Current >= 0 && st.Progress >= 1) return 0;
             int n = InputCount(s, spots, index);
             if (st.Current >= 0 && st.Progress < 1) return n + 1;
+            // 작업대로 들고 오는 중인 아이템도 곧 할 일이다 (함께 일할 직원이 그 사이 자리를 뜨지 않게)
+            for (int k = 0; k < s.Workers.Count; k++)
+            {
+                var t = s.Workers[k].Task;
+                if (t != null && t.Kind == HaulKind.Carry && t.StationIndex == index && t.ItemId >= 0 && s.Item(t.ItemId).State == ItemState.Carried) n++;
+            }
             // 완료 대차가 다음 아이템을 받을 수 없으면 지금 할 수 있는 일이 없다 (대차를 배달해야 한다)
             if (n > 0)
             {
@@ -243,265 +206,9 @@ namespace SofaSoGood.Core.Systems
             int at = w.State == WorkerState.Working ? WorkerOps.StationIndex(f, w.TargetStation) : -1;
             if (at >= 0 && w.CommitItem >= 0 && s.Stations[at].Current == w.CommitItem && s.Stations[at].Progress < 1) return;
             w.CommitItem = -1;
-            if (Logistics.FixedRoles(ctx)) DecideFixed(s, ctx, w);
-            else DecideCore(s, ctx, w, own, ownWork, cfg);
+            DecidePriority(s, ctx, w);
             at = w.Task == null && w.State == WorkerState.Working ? WorkerOps.StationIndex(f, w.TargetStation) : -1;
             if (at >= 0 && s.Stations[at].Current >= 0 && s.Stations[at].Progress < 1) w.CommitItem = s.Stations[at].Current;
-        }
-
-        void DecideCore(GameState s, StepContext ctx, Worker w, int own, int ownWork, WorkersDef cfg)
-        {
-            var f = ctx.Factory;
-
-            // 1. 내가 채운 대차 배달 (M1R 2.3 운반 연속성). 채우던 스테이션에 아직 일감이 있고 대차가 더 받을 수 있으면 계속 채운다.
-            var mine = Logistics.FindDeliver(s, ctx, w, true) ?? Logistics.FindMoveToOutbound(s, ctx, out _, w, true);
-            if (mine != null && !KeepFilling(s, ctx, w, own, ownWork, mine))
-            {
-                StartTask(s, ctx, w, mine);
-                if (w.Task != null) return;
-            }
-
-            // 겸업 중: 돕는 곳에 일감이 남아 있고 담당 일감이 returnThreshold 미만이면 계속 돕는다
-            if (w.Helping && s.Multitask && w.TargetStation != null)
-            {
-                int cur = WorkerOps.StationIndex(f, w.TargetStation);
-                bool ownWants = own >= 0 && ownWork >= cfg.ReturnThreshold;
-                if (cur >= 0 && WorkCount(s, ctx.Spots, cur) > 0 && !ownWants)
-                {
-                    if (TryStartCarry(s, ctx, w, cur)) return;
-                    GoTo(s, ctx, w, f.Stations[cur].Id, w.TargetSpot, true);
-                    return;
-                }
-            }
-
-            // 2. 담당 스테이션 작업: 일감(투입 또는 처리 중)이 있으면 자리를 떠나지 않는다 (포장 담당은 내려놓는 자리에서 들어 오는 것까지)
-            if (own >= 0 && ownWork > 0 && TryStartCarry(s, ctx, w, own)) return;
-            if (own >= 0 && (ownWork > 0 || s.Stations[own].Blocked == StationBlock.PairWait))
-            {
-                var def = f.Stations[own];
-                if (FreeSpot(s, def, w, out var spot) || TakeFromHelper(s, def, w, out spot))
-                {
-                    GoTo(s, ctx, w, def.Id, spot, false);
-                    return;
-                }
-            }
-
-            // 3. 담당 공급
-            var task = own >= 0 ? OwnSupply(s, ctx, w, own) : null;
-            if (task == null && w.Assignment == Worker.LogisticsAssignment) task = LogisticsWork(s, ctx, w);
-            if (task != null)
-            {
-                StartTask(s, ctx, w, task);
-                return;
-            }
-
-            // 4. 겸업 지원 (담당 없는 직원은 이것만)
-            if (s.Multitask && (own < 0 || ownWork == 0))
-            {
-                // 4a. 운반 돕기
-                task = BestHelpHaul(s, ctx, w);
-                if (task != null)
-                {
-                    StartTask(s, ctx, w, task);
-                    return;
-                }
-                // 물류 담당은 현장 작업(4b)을 돕지 않는다: 자리에 묶이면 물류 일이 밀린다
-                if (w.Assignment == Worker.LogisticsAssignment) { GoIdle(s, ctx, w); return; }
-
-                // 4b. 현장 돕기: 공정 순서(가공 → 엣지 → 조립 → 포장)가 앞선 곳 먼저, 같은 공정 안에서는 일감 점수로
-                int best = -1, bestScore = 0, bestRank = int.MaxValue;
-                GridPos bestSpot = default;
-                for (int i = 0; i < f.Stations.Length; i++)
-                {
-                    if (i == own) continue;
-                    var st = s.Stations[i];
-                    int q = WorkCount(s, ctx.Spots, i);
-                    // 일감이 helpThreshold 미만이어도 더 올 아이템이 없으면(꼬리) 돕는다. 그러지 않으면 담당 없는 스테이션에 남은 몇 개가 끝나지 않는다.
-                    // 앞 공정 완료 대차에 당겨 올 것이 기다리고 있으면 그것도 일감으로 친다 (투입을 비워야 당겨 온다).
-                    if (q == 0 || (q < cfg.HelpThreshold && Logistics.MoreComing(s, ctx, i) && q + Logistics.WaitingUpstream(s, ctx, i) < cfg.HelpThreshold)) continue;
-                    if (!FreeSpot(s, f.Stations[i], w, out var spot)) continue;
-                    int rank = ProcessRank(ctx, st.Process);
-                    int present = Claimed(s, st.Id, w);
-                    int score = q * (present < RequiredWorkers(s, ctx, i) ? 2 : 1);
-                    if (rank < bestRank || (rank == bestRank && score > bestScore))
-                    {
-                        best = i;
-                        bestRank = rank;
-                        bestScore = score;
-                        bestSpot = spot;
-                    }
-                }
-                if (best >= 0)
-                {
-                    if (TryStartCarry(s, ctx, w, best)) return;
-                    GoTo(s, ctx, w, f.Stations[best].Id, bestSpot, true);
-                    return;
-                }
-            }
-
-            // 6. 대기: 담당 자리로 (자리가 차 있으면 그 자리에 서 있지 않는다)
-            GoIdle(s, ctx, w);
-        }
-
-        /// <summary>공정 순서 (processes.json 순서). 없으면 맨 뒤.</summary>
-        static int ProcessRank(StepContext ctx, string process)
-        {
-            var ps = ctx.Data.Processes;
-            for (int i = 0; i < ps.Count; i++) if (ps[i].Id == process) return i;
-            return ps.Count;
-        }
-
-        /// <summary>
-        /// 내가 채운 대차를 아직 배달하지 않고 계속 채울지: 대차가 있는 스테이션에서 일하고 있고 그곳에 일감이 남아 있으면(완료 대차가 더 받을 수 있으면) 계속.
-        /// 다른 스테이션의 대차면 자기 담당 일감이 있는 동안은 담당 자리를 떠나지 않는다. 자재 대차는 싣기를 마친 즉시 배달한다.
-        /// </summary>
-        static bool KeepFilling(GameState s, StepContext ctx, Worker w, int own, int ownWork, HaulTask t)
-        {
-            var src = t.SourceSpot != null ? ctx.Spots.Get(t.SourceSpot) : null;
-            if (src == null || src.Kind != SpotKind.StationOut) return false;
-            int k = src.StationIndex;
-            bool atK = own == k || w.TargetStation == s.Stations[k].Id;
-            if (atK) return WorkCount(s, ctx.Spots, k) > 0;
-            return own >= 0 && ownWork > 0;
-        }
-
-        /// <summary>
-        /// 담당 스테이션 공급 (우선순위 3). 처리 중인 아이템이 없을 때(또는 완료품을 놓을 곳을 기다릴 때)만 부른다.
-        /// 채운 사람이 없는 대차 배달 → 자재 싣기(첫 공정) → 자기 완료 자리 빈 대차 반납 → 완성품 출고 이동.
-        /// </summary>
-        static HaulTask OwnSupply(GameState s, StepContext ctx, Worker w, int own)
-        {
-            var t = Logistics.FindPull(s, ctx, own, w);
-            if (t != null) return t;
-            if (FeedsFromMaterial(s, ctx, own) && Logistics.MayDoMaterial(s, ctx, w))
-            {
-                t = Logistics.FindLoadMaterial(s, ctx);
-                if (t != null) return t;
-                // 자재 적재 자리에 대차가 없으면 빈 대차를 가져다 놓는다 (모든 완료 자리에 대차가 있을 때만 — 반납 규칙)
-                var m = ctx.Spots.MaterialCart;
-                if (m != null && s.CartAt(m.Id) == null && s.Pallets.Count > 0)
-                {
-                    t = Logistics.FindReturnEmpty(s, ctx, w);
-                    if (t != null && t.TargetSpot == m.Id) return t;
-                }
-            }
-            var outSpot = ctx.Spots.StationOut[own];
-            var outSpot2 = ctx.Spots.StationOut2[own];
-            if (outSpot != null && Logistics.NeedsOutputCart(s, ctx, own))
-            {
-                t = Logistics.FindReturnEmpty(s, ctx, w);
-                if (t != null && (t.TargetSpot == outSpot.Id || t.TargetSpot == outSpot2?.Id)) return t;
-            }
-            if (outSpot != null)
-            {
-                t = Logistics.FindMoveToOutbound(s, ctx, out _, w);
-                if (t != null && t.SourceSpot == outSpot.Id) return t;
-            }
-            return null;
-        }
-
-        /// <summary>스테이션이 자재 파렛트를 처음 받는 공정인지 (파렛트·자재 대차의 아이템이 이 공정으로 간다).</summary>
-        static bool FeedsFromMaterial(GameState s, StepContext ctx, int index)
-        {
-            string process = s.Stations[index].Process;
-            foreach (var p in s.Pallets)
-                if (p.Items.Count > 0 && ProductionOps.NextProcess(ctx.Data, s.Item(p.Items[0])) == process) return true;
-            var m = ctx.Spots.MaterialCart;
-            var c = m == null ? null : s.CartAt(m.Id);
-            return c != null && !c.IsEmpty && ProductionOps.NextProcess(ctx.Data, s.Item(c.Items[0])) == process;
-        }
-
-        /// <summary>
-        /// 물류 담당의 일 (M1.7R): 점수가 가장 높은 것 (같으면 가까운 것).
-        /// 출고 이동(포장 막힘 40 / 25), 자재 대차를 첫 공정 투입으로 배달(공정이 놀면 30 + 작업자 × 5, 미리 20),
-        /// 투입이 곧 빌 때 찬 자재 대차를 옆 칸에 미리 세워 두기(20), 빈 대차 반납(35), 자재 적재 자리에 빈 대차 놓기(18), 자재 싣기(15), 대차째 둔 것 정리(5).
-        /// </summary>
-        static HaulTask LogisticsWork(GameState s, StepContext ctx, Worker w)
-        {
-            HaulTask best = null;
-            int bestScore = 0, bestDist = 0;
-            void Offer(HaulTask t, int score)
-            {
-                if (t == null) return;
-                int d = Logistics.Distance(s, ctx, w, t);
-                if (best == null || score > bestScore || (score == bestScore && d < bestDist)) { best = t; bestScore = score; bestDist = d; }
-            }
-            var ob = Logistics.FindMoveToOutbound(s, ctx, out bool blocked, w);
-            Offer(ob, blocked ? Logistics.ScoreOutboundBlocked : Logistics.ScoreOutbound);
-            for (int i = 0; i < s.Stations.Count; i++)
-            {
-                if (!FeedsFromMaterial(s, ctx, i)) continue;
-                var t = Logistics.FindPull(s, ctx, i, w);
-                if (t != null && t.SourceSpot != ctx.Spots.MaterialCart?.Id) t = null;
-                var st = s.Stations[i];
-                if (t != null) Offer(t, st.Current >= 0 && st.Progress < 1 ? Logistics.ScorePullPrefetch : Logistics.ScorePullIdle + Logistics.ScorePullPerWorker * CountWorkingAt(s, st.Id));
-                // 미리 옆 칸에 세워 두기: 투입 대차가 곧 빈다
-                else Offer(Logistics.FindPrestage(s, ctx, i, w), Logistics.ScorePullPrefetch);
-            }
-            Offer(Logistics.FindReturnEmpty(s, ctx, w), Logistics.ScoreReturnEmpty);
-            var m = ctx.Spots.MaterialCart;
-            if (m != null && s.CartAt(m.Id) == null && s.Pallets.Count > 0)
-            {
-                var r = Logistics.FindReturnEmpty(s, ctx, w, m.Id);
-                Offer(r, Logistics.ScorePlaceMaterialCart);
-            }
-            Offer(Logistics.FindLoadMaterial(s, ctx), Logistics.ScoreLogisticsLoad);
-            Offer(Logistics.FindTidy(s, ctx), Logistics.ScoreTidy);
-            // 보조: 할 일이 없을 때만 공정 사이 당겨 오기 (그 스테이션 담당이 지금 못 할 때, MayFetch)
-            if (best == null)
-                for (int i = 0; i < s.Stations.Count; i++)
-                {
-                    if (FeedsFromMaterial(s, ctx, i)) continue;
-                    var f = Logistics.FindPull(s, ctx, i, w);
-                    if (f != null && f.Kind == HaulKind.Fetch) Offer(f, 1);
-                }
-            return best;
-        }
-
-        /// <summary>겸업 운반 돕기 (4a): 열린 운반 일 중 점수가 가장 높은 것. 같으면 가까운 것, 그다음 후보 순서.</summary>
-        static HaulTask BestHelpHaul(GameState s, StepContext ctx, Worker w)
-        {
-            HaulTask best = null;
-            int bestScore = 0, bestDist = 0;
-            void Offer(HaulTask t, int score)
-            {
-                if (t == null) return;
-                int d = Logistics.Distance(s, ctx, w, t);
-                if (best == null || score > bestScore || (score == bestScore && d < bestDist))
-                {
-                    best = t;
-                    bestScore = score;
-                    bestDist = d;
-                }
-            }
-            var ob = Logistics.FindMoveToOutbound(s, ctx, out bool blocked, w);
-            Offer(ob, blocked ? Logistics.ScoreOutboundBlocked : Logistics.ScoreOutbound);
-            // 일 없는 물류 담당이 있으면 빈 대차 반납·정리는 물류 담당에게 맡긴다
-            bool logiFree = w.Assignment != Worker.LogisticsAssignment && Logistics.FreeLogisticsWorker(s);
-            if (!logiFree) Offer(Logistics.FindReturnEmpty(s, ctx, w), Logistics.ScoreReturnEmpty);
-            for (int i = 0; i < s.Stations.Count; i++)
-            {
-                var t = Logistics.FindPull(s, ctx, i, w);
-                if (t == null) continue;
-                var st = s.Stations[i];
-                int score = st.Current >= 0 && st.Progress < 1
-                    ? Logistics.ScorePullPrefetch
-                    : Logistics.ScorePullIdle + Logistics.ScorePullPerWorker * CountWorkingAt(s, st.Id);
-                Offer(t, score);
-            }
-            if (Logistics.MayDoMaterial(s, ctx, w)) Offer(Logistics.FindLoadMaterial(s, ctx), Logistics.ScoreLoadMaterial);
-            if (!logiFree) Offer(Logistics.FindTidy(s, ctx), Logistics.ScoreTidy);
-            for (int i = 0; i < s.Stations.Count; i++)
-                if (Logistics.IsCarryFed(ctx, i) && CountWorkingAt(s, s.Stations[i].Id) > 0)
-                    Offer(Logistics.FindCarry(s, ctx, i), Logistics.ScoreCarry);
-            return best;
-        }
-
-        static int CountWorkingAt(GameState s, string stationId)
-        {
-            int n = 0;
-            for (int i = 0; i < s.Workers.Count; i++) if (s.Workers[i].IsWorkingAt(stationId)) n++;
-            return n;
         }
 
         /// <summary>손으로 들어 오는 스테이션이고 포장대가 비었으면 들어 오기 일을 잡는다.</summary>
@@ -519,7 +226,94 @@ namespace SofaSoGood.Core.Systems
         {
             Logistics.Claim(s, w, t);
             w.CommitItem = -1;
-            if (!PathTo(ctx, w, Logistics.StartPos(s, ctx, w, t))) CancelTask(s, w);
+            GridPos start;
+            if (t.Kind == HaulKind.LoadMaterial) start = Logistics.LoadPos(ctx);
+            else
+            {
+                // 잡을 칸: (지금 → 잡는 칸) + (잡는 칸 → 다음 목적지)가 가장 짧은 이웃 칸 (M1.10R)
+                var first = Logistics.FirstPos(s, ctx, t);
+                start = Logistics.GrabTile(s, ctx, w.Tile, first, GrabNext(s, ctx, w, t, first));
+            }
+            if (!PathTo(ctx, w, start)) CancelTask(s, w);
+        }
+
+        /// <summary>운반 일에서 처음 잡을 물건을 잡은 뒤 향할 곳 (잡을 칸 고르기용).</summary>
+        static GridPos GrabNext(GameState s, StepContext ctx, Worker w, HaulTask t, GridPos first)
+        {
+            if (t.Phase == HaulPhase.FetchGoToEmpty) return ctx.Spots.Get(t.SourceSpot).Pos; // 빈 투입 대차 → 앞 공정 완료 자리 옆
+            if (t.Phase == HaulPhase.GoToPick)
+            {
+                var def = ctx.Factory.Stations[t.StationIndex];
+                return FreeSpot(s, def, w, out var p) ? p : first;
+            }
+            if (t.TargetSpot != null) return ctx.Spots.Get(t.TargetSpot).Pos;
+            return first;
+        }
+
+        /// <summary>물건 obj를 잡으러 간다: 잡은 뒤 next로 갈 때 걸음 수가 가장 적은 이웃 칸으로.</summary>
+        void GrabWalk(GameState s, StepContext ctx, Worker w, GridPos obj, GridPos next)
+        {
+            PathTo(ctx, w, Logistics.GrabTile(s, ctx, w.Tile, obj, next));
+        }
+
+        /// <summary>
+        /// 끄는 대차를 dest 칸에 넣으러 간다 (M1.10R): 대차는 한 칸 뒤를 따라오므로 직원은 dest를 지나 한 칸 더 가서 선다.
+        /// 놓기 위해 대차 반대편으로 돌아가지 않는다. dest가 막혔으면 그 옆까지만 간다 (부른 쪽이 대체 자리를 찾는다). 길이 없으면 false.
+        /// </summary>
+        bool HaulTo(GameState s, StepContext ctx, Worker w, GridPos dest)
+        {
+            var cart = w.TrailFrom;
+            var from = w.Tile;
+            bool centered = Math.Abs(w.X - from.X) < 1e-9 && Math.Abs(w.Y - from.Y) < 1e-9;
+            if (!ctx.Map.IsWalkable(dest))
+            {
+                bool ok0 = PathTo(ctx, w, Logistics.Approach(s, ctx, from, dest));
+                w.HaulDest = dest;
+                w.HasHaulDest = true;
+                return ok0;
+            }
+            if (cart.Equals(dest) && centered && from.Equals(w.TrailTo))
+            {
+                // 대차가 이미 그 칸에 있다
+                w.Path.Clear();
+                w.TargetSpot = from;
+                w.HasTargetSpot = true;
+                w.HaulDest = dest;
+                w.HasHaulDest = true;
+                UpdateArrivedState(w);
+                return true;
+            }
+            // 대차가 있는 칸(지나온 칸)으로 되돌아 들어가지 않게 잠시 막고 찾는다
+            bool tmp = !cart.Equals(dest) && !cart.Equals(from) && ctx.Map.IsWalkable(cart);
+            if (tmp) ctx.Map.SetCart(cart, true);
+            bool ok = ctx.PathFinder.FindPath(from, dest, _path);
+            if (tmp) ctx.Map.SetCart(cart, false);
+            if (!ok && tmp) ok = ctx.PathFinder.FindPath(from, dest, _path);
+            if (!ok) return false;
+            var prev = _path.Count >= 2 ? _path[_path.Count - 2] : _path.Count == 1 ? from : cart;
+            var beyond = Logistics.BeyondTile(s, ctx, dest, prev);
+            w.Path.Clear();
+            if (!centered) w.Path.Add(from);
+            w.Path.AddRange(_path);
+            w.Path.Add(beyond);
+            w.TargetSpot = beyond;
+            w.HasTargetSpot = true;
+            w.HaulDest = dest;
+            w.HasHaulDest = true;
+            UpdateArrivedState(w);
+            return true;
+        }
+
+        /// <summary>
+        /// 끄는 대차가 dest 칸에 들어갔는지 (직원은 그 한 칸 앞에 섰다). 도착했는데 대차가 dest에 없으면 다시 dest를 지나가게 한다.
+        /// dest가 막혀 있으면 도착만으로 true (부른 쪽이 대체 자리를 찾는다).
+        /// </summary>
+        bool HaulArrived(GameState s, StepContext ctx, Worker w, GridPos dest)
+        {
+            if (!Arrived(w)) return false;
+            if (w.TrailFrom.Equals(dest) || !ctx.Map.IsWalkable(dest)) return true;
+            HaulTo(s, ctx, w, dest);
+            return false;
         }
 
         // ───────────── 운반 일 실행 (우선순위 0: 끝날 때까지 다시 판단하지 않는다) ─────────────
@@ -567,7 +361,7 @@ namespace SofaSoGood.Core.Systems
                 }
                 case HaulPhase.HaulToPark:
                 {
-                    if (!Arrived(w)) return;
+                    if (!HaulArrived(s, ctx, w, t.ParkPos)) return;
                     Face(w, t.ParkPos);
                     t.Phase = HaulPhase.Park;
                     t.Remaining = L.CartAttachSeconds;
@@ -636,7 +430,7 @@ namespace SofaSoGood.Core.Systems
                         PickReturn(s, ctx, w, t);
                         return;
                     }
-                    if (!Arrived(w)) return;
+                    if (!HaulArrived(s, ctx, w, t.ReturnSpot != null ? ctx.Spots.Get(t.ReturnSpot).Pos : t.ReturnPark)) return;
                     var empty = s.Cart(t.Attached);
                     if (t.ReturnSpot != null)
                     {
@@ -682,7 +476,7 @@ namespace SofaSoGood.Core.Systems
                 }
                 case HaulPhase.HaulToTarget:
                 {
-                    if (!Arrived(w)) return;
+                    if (!HaulArrived(s, ctx, w, HaulTargetPos(ctx, t))) return;
                     var c = s.Cart(t.Attached);
                     if (t.TargetSpot == null)
                     {
@@ -871,7 +665,7 @@ namespace SofaSoGood.Core.Systems
             t.TargetSpot = t.ReturnSpot;
             t.ReturnSpot = null;
             t.Phase = HaulPhase.GoToFirst;
-            WalkTo(s, ctx, w, ctx.Spots.Get(t.SourceSpot).Pos);
+            GrabWalk(s, ctx, w, ctx.Spots.Get(t.SourceSpot).Pos, ctx.Spots.Get(t.TargetSpot).Pos);
         }
 
         /// <summary>교체 순서 1단계: 찬 대차를 세울 투입 자리 옆 칸을 정하고 그 옆으로 끌고 간다. 칸이 없으면 끈 채 기다린다 (대체 동작).</summary>
@@ -889,7 +683,7 @@ namespace SofaSoGood.Core.Systems
             t.ParkPos = k.Value;
             t.HasPark = true;
             t.Phase = HaulPhase.HaulToPark;
-            WalkTo(s, ctx, w, t.ParkPos);
+            HaulTo(s, ctx, w, t.ParkPos);
         }
 
         /// <summary>
@@ -903,7 +697,7 @@ namespace SofaSoGood.Core.Systems
             if (r != null)
             {
                 t.ReturnSpot = r.Id;
-                WalkTo(s, ctx, w, r.Pos);
+                HaulTo(s, ctx, w, r.Pos);
                 return;
             }
             var p = Logistics.ParkTileNear(s, ctx, ctx.Spots.Get(t.TargetSpot).Pos);
@@ -911,7 +705,7 @@ namespace SofaSoGood.Core.Systems
             {
                 t.ReturnPark = p.Value;
                 t.HasReturnPark = true;
-                WalkTo(s, ctx, w, p.Value);
+                HaulTo(s, ctx, w, p.Value);
                 return;
             }
             t.Remaining = ctx.Data.Workers.DecisionInterval;
@@ -1022,7 +816,7 @@ namespace SofaSoGood.Core.Systems
                         PickFetchPark(s, ctx, w, t, srcPos);
                         return;
                     }
-                    if (!Arrived(w)) return;
+                    if (!HaulArrived(s, ctx, w, t.ReturnPark)) return;
                     if (s.CartParkedAt(t.ReturnPark) != null) { t.HasReturnPark = false; PickFetchPark(s, ctx, w, t, srcPos); return; }
                     Face(w, t.ReturnPark);
                     t.Phase = HaulPhase.FetchParkEmpty;
@@ -1066,11 +860,11 @@ namespace SofaSoGood.Core.Systems
                     Logistics.Attach(s, ctx, full, w);
                     t.Attached = full.Id;
                     t.ReturnSpot = t.SourceSpot; // 빈 대차를 넣을 때까지 완료 자리를 다른 반납 일이 노리지 않게
-                    if (Logistics.FixedRoles(ctx) && t.SwapCartId >= 0)
+                    if (t.SwapCartId >= 0)
                     {
                         // 역할 고정: 찬 대차를 잡은 채 세워 둔 빈 대차 옆으로 가서 빈 대차를 완료 자리로 밀어 넣는다 (대기 칸 하나로 맞바꿈)
                         t.Phase = HaulPhase.FetchGoToEmptyParked;
-                        WalkTo(s, ctx, w, t.ReturnPark);
+                        PathTo(ctx, w, Logistics.PushTile(s, ctx, w, t.ReturnPark, srcPos, ctx.Spots.Get(t.TargetSpot).Pos));
                         return;
                     }
                     var k = Logistics.ParkTileNear(s, ctx, srcPos);
@@ -1086,18 +880,18 @@ namespace SofaSoGood.Core.Systems
                     t.ParkPos = k.Value;
                     t.HasPark = true;
                     t.Phase = HaulPhase.FetchHaulFull;
-                    WalkTo(s, ctx, w, t.ParkPos);
+                    HaulTo(s, ctx, w, t.ParkPos);
                     return;
                 }
                 case HaulPhase.FetchHaulFull:
                 {
-                    if (!Arrived(w)) return;
+                    if (!HaulArrived(s, ctx, w, t.ParkPos)) return;
                     if (s.CartParkedAt(t.ParkPos) != null)
                     {
                         var k = Logistics.ParkTileNear(s, ctx, srcPos);
                         if (k == null) { t.ReturnSpot = null; Logistics.DropSwap(s, t); t.Phase = HaulPhase.HaulToTarget; HaulToTarget(s, ctx, w, t); return; }
                         t.ParkPos = k.Value;
-                        WalkTo(s, ctx, w, t.ParkPos);
+                        HaulTo(s, ctx, w, t.ParkPos);
                         return;
                     }
                     Face(w, t.ParkPos);
@@ -1144,7 +938,7 @@ namespace SofaSoGood.Core.Systems
                     {
                         // 빈 대차를 바로 옆 완료 자리로 밀어 넣고, 잡고 있던 찬 대차를 끌고 투입 자리로 돌아간다
                         t.ReturnSpot = null;
-                        if (s.CartAt(t.SourceSpot) == null && s.FloorAt(t.SourceSpot) == null && Logistics.Adjacent(e.ParkPos, srcPos)) Logistics.Slide(s, ctx, e, t.SourceSpot);
+                        if (s.CartAt(t.SourceSpot) == null && s.FloorAt(t.SourceSpot) == null && Logistics.Adjacent(e.ParkPos, srcPos) && !w.TrailFrom.Equals(srcPos)) Logistics.Slide(s, ctx, e, t.SourceSpot);
                         Logistics.DropSwap(s, t);
                         t.HasReturnPark = false;
                         t.Phase = HaulPhase.HaulToTarget;
@@ -1155,12 +949,12 @@ namespace SofaSoGood.Core.Systems
                     t.Attached = e.Id;
                     t.HasReturnPark = false;
                     t.Phase = HaulPhase.FetchPlaceEmpty;
-                    WalkTo(s, ctx, w, srcPos);
+                    HaulTo(s, ctx, w, srcPos);
                     return;
                 }
                 case HaulPhase.FetchPlaceEmpty:
                 {
-                    if (!Arrived(w)) return;
+                    if (!HaulArrived(s, ctx, w, srcPos)) return;
                     var e = s.Cart(t.Attached);
                     Face(w, srcPos);
                     t.ReturnSpot = null;
@@ -1192,25 +986,22 @@ namespace SofaSoGood.Core.Systems
             }
             t.ReturnPark = k.Value;
             t.HasReturnPark = true;
-            WalkTo(s, ctx, w, t.ReturnPark);
+            HaulTo(s, ctx, w, t.ReturnPark);
         }
 
-        /// <summary>목표 칸(또는 세울 바닥 칸) 옆으로 끌고 간다.</summary>
+        /// <summary>목표 칸(또는 세울 바닥 칸)으로 끌고 간다 (대차가 그 칸에 들어가도록 한 칸 더 간다).</summary>
         void HaulToTarget(GameState s, StepContext ctx, Worker w, HaulTask t)
         {
-            var target = t.TargetSpot != null ? ctx.Spots.Get(t.TargetSpot).Pos : t.ParkPos;
-            WalkTo(s, ctx, w, target);
+            HaulTo(s, ctx, w, HaulTargetPos(ctx, t));
         }
 
-        /// <summary>대상 칸 옆(Approach)으로 경로를 만든다. 갈 수 없으면 끈 채 기다린다.</summary>
+        static GridPos HaulTargetPos(StepContext ctx, HaulTask t) => t.TargetSpot != null ? ctx.Spots.Get(t.TargetSpot).Pos : t.ParkPos;
+
+        /// <summary>대상 칸 옆(Approach)으로 경로를 만든다. 갈 수 없으면 그 자리에서 다시 찾는다.</summary>
         void WalkTo(GameState s, StepContext ctx, Worker w, GridPos target)
         {
-            // 역할 고정: 길이 막혔으면 단계를 그대로 두고 목표 칸만 기억한다 (Move가 길이 열리면 다시 찾는다)
-            if (!PathTo(ctx, w, Logistics.Approach(s, ctx, w.Tile, target)) && w.Task != null && !Logistics.FixedRoles(ctx))
-            {
-                w.Task.Phase = HaulPhase.WaitPlace;
-                w.Task.Remaining = ctx.Data.Workers.DecisionInterval;
-            }
+            // 길이 막혔으면 단계를 그대로 두고 목표 칸만 기억한다 (Move가 길이 열리면 다시 찾는다)
+            PathTo(ctx, w, Logistics.Approach(s, ctx, w.Tile, target));
         }
 
         /// <summary>대상 칸 쪽을 바라본다.</summary>
@@ -1299,6 +1090,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>목표 칸까지 경로를 만든다 (운반 일용). 갈 수 없으면 false.</summary>
         bool PathTo(StepContext ctx, Worker w, GridPos spot)
         {
+            w.HasHaulDest = false;
             w.TargetSpot = spot;
             w.HasTargetSpot = true;
             var from = w.Tile;
@@ -1353,11 +1145,6 @@ namespace SofaSoGood.Core.Systems
                 if (!hasHome)
                 foreach (var p in ownDef.OperatorSpots)
                     if (Occupant(s, p, w) == null) { home = p; hasHome = true; break; }
-            }
-            else if (w.Assignment == Worker.LogisticsAssignment)
-            {
-                home = WorkerOps.HomeSpot(f, w.Assignment);
-                hasHome = Occupant(s, home, w) == null;
             }
             w.Helping = false;
             w.TargetStation = null;
@@ -1462,8 +1249,15 @@ namespace SofaSoGood.Core.Systems
         /// 대차가 길을 막았거나 길을 못 찾아 서 있으면 다시 찾는다 (M1.9R). 목표 칸 자체가 막혔으면 그 옆 빈 칸을 새 목표로 한다.
         /// 갈 수 없으면 지금 칸에서 멈추고 다음 스텝에 다시 찾는다.
         /// </summary>
-        void Replan(StepContext ctx, Worker w)
+        void Replan(GameState s, StepContext ctx, Worker w)
         {
+            if (w.HasHaulDest && w.Task != null && w.Task.Attached >= 0)
+            {
+                // 대차를 넣으러 가는 중: 다시 그 칸을 지나가게 찾는다
+                var keepState = w.State;
+                if (!HaulTo(s, ctx, w, w.HaulDest)) { StopAtNearestTile(w); if (w.Path.Count == 0) w.State = keepState; }
+                return;
+            }
             var goal = w.TargetSpot;
             if (!ctx.Map.IsWalkable(goal))
             {
@@ -1492,8 +1286,9 @@ namespace SofaSoGood.Core.Systems
         void Move(GameState s, StepContext ctx, Worker w)
         {
             bool follower = w.Task != null && w.Task.Phase == HaulPhase.PairFollow;
-            if (!follower && w.HasTargetSpot && !AtSpot(w) && (w.Path.Count == 0 || !PathClear(ctx, w))) Replan(ctx, w);
-            else if (w.Path.Count > 0 && !PathClear(ctx, w)) Replan(ctx, w);
+            bool hauling = w.Task != null && w.Task.Attached >= 0;
+            if (!follower && w.HasTargetSpot && !AtSpot(w) && (w.Path.Count == 0 || !PathClear(ctx, w))) Replan(s, ctx, w);
+            else if (w.Path.Count > 0 && !PathClear(ctx, w)) Replan(s, ctx, w);
             if (w.Path.Count == 0) return;
             double speed = WorkerOps.WalkSpeed(w, ctx.Data.Workers);
             var t = w.Task;
@@ -1530,6 +1325,12 @@ namespace SofaSoGood.Core.Systems
                     w.Y = next.Y;
                     dist -= len;
                     w.Path.RemoveAt(0);
+                    // 끄는 대차는 한 칸 뒤를 따라온다: 직원이 새 칸에 닿으면 대차는 직원이 떠난 칸에 닿는다
+                    if (hauling && !next.Equals(w.TrailTo))
+                    {
+                        w.TrailFrom = w.TrailTo;
+                        w.TrailTo = next;
+                    }
                 }
                 else
                 {

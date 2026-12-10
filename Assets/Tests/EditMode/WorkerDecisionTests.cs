@@ -175,22 +175,6 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void UnassignedWorker_StaysPut_DoesNotHelp()
-        {
-            // 역할 고정 (M1.9R): 담당이 없는 직원은 아무 일도 하지 않고 그 자리에 선다 (돕기 없음)
-            var sim = SimTestKit.NewSim(_data);
-            var w = AddIdle(sim, null, new GridPos(1, 1));
-            SimTestKit.Run(sim, 20);
-            Assert.AreEqual(new GridPos(1, 1), w.Tile);
-            Assert.AreEqual(WorkerState.Idle, w.State);
-            Queue(sim, "st_edge", 4);
-            SimTestKit.Run(sim, 20);
-            Assert.IsNull(w.TargetStation);
-            Assert.IsFalse(w.Helping);
-            Assert.AreEqual(new GridPos(1, 1), w.Tile);
-        }
-
-        [Test]
         public void TwoWorkers_NeverClaimSameSpot()
         {
             var sim = SimTestKit.NewSim(_data);
@@ -217,9 +201,9 @@ namespace SofaSoGood.Tests
             sim.Enqueue(new AssignWorkerCommand(w.Id, "no_such_station"));
             SimTestKit.Run(sim, 1);
             Assert.AreEqual("st_asm", w.Assignment);
-            sim.Enqueue(new AssignWorkerCommand(w.Id, Worker.LogisticsAssignment));
+            sim.Enqueue(new AssignWorkerCommand(w.Id, "logistics"));
             SimTestKit.Run(sim, 1);
-            Assert.AreEqual(Worker.LogisticsAssignment, w.Assignment);
+            Assert.AreEqual("st_asm", w.Assignment, "M1.10R: 물류 담당은 없다");
             sim.Enqueue(new AssignWorkerCommand(w.Id, null));
             SimTestKit.Run(sim, 1);
             Assert.IsNull(w.Assignment);

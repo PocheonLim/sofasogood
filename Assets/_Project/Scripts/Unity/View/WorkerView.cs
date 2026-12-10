@@ -17,7 +17,7 @@ namespace SofaSoGood.Unity.View
         const float FloatSeconds = 0.9f;
         const float FloatRisePx = 14f;
         const int CarryBoxW = 16, CarryBoxH = 12, CarryBoxRaisePx = 8;
-        const float PairSideTiles = 0.5f; // 2인 운반 팔로워 표시 오프셋 (시뮬레이션 위치는 리더와 같다)
+        const float PairSideTiles = 0.5f; // 2인 운반: 물건 칸에서 진행 방향에 수직으로 양옆 반 칸 (시뮬레이션 위치는 물건 칸 하나)
 
         static readonly Color WorkingColor = new Color32(0x5B, 0xB0, 0x5B, 0xFF);
         static readonly Color WalkingColor = new Color32(0x5B, 0x8B, 0xD0, 0xFF);
@@ -33,6 +33,7 @@ namespace SofaSoGood.Unity.View
             public SpriteRenderer Sprite;
             public SpriteRenderer Box; // 손으로 들고 있는 조립품
             public SpriteRenderer Face; // 바라보는 쪽 표시 점
+            public Vector2 PairPerp = new Vector2(0, 1); // 2인 운반: 진행 방향에 수직인 단위 벡터 (멈춰 있으면 마지막 값)
             int _fx = 99, _fy = 99;
             /// <summary>방향이 바뀌었을 때만 true.</summary>
             public bool SetFace(int fx, int fy) { if (fx == _fx && fy == _fy) return false; _fx = fx; _fy = fy; return true; }
@@ -149,8 +150,15 @@ namespace SofaSoGood.Unity.View
                 float gx = Mathf.Lerp((float)w.PrevX, (float)w.X, a);
                 float gy = Mathf.Lerp((float)w.PrevY, (float)w.Y, a);
                 var t = w.Task;
-                bool follower = t != null && t.Phase == HaulPhase.PairFollow;
-                if (follower) gx += PairSideTiles;
+                if (IsPair(t))
+                {
+                    // M1.10R: 물건 칸 기준으로 길을 찾고, 두 사람은 진행 방향에 수직으로 양옆 반 칸에 그린다 (리더 +, 함께 드는 사람 −)
+                    var dir = new Vector2((float)(w.X - w.PrevX), (float)(w.Y - w.PrevY));
+                    if (dir.sqrMagnitude > 1e-8f) { dir.Normalize(); b.PairPerp = new Vector2(-dir.y, dir.x); if (b.PairPerp.y < 0 || (b.PairPerp.y == 0 && b.PairPerp.x < 0)) b.PairPerp = -b.PairPerp; }
+                    float sgn = t.Phase == HaulPhase.PairFollow ? -1f : 1f;
+                    gx += b.PairPerp.x * PairSideTiles * sgn;
+                    gy += b.PairPerp.y * PairSideTiles * sgn;
+                }
                 b.Root.localPosition = IsoMapper.GridToWorld(gx, gy);
                 b.Sprite.color = ColorFor(w);
                 if (b.SetFace(w.FaceX, w.FaceY)) b.Face.sprite = FaceSprite(w.FaceX, w.FaceY);
@@ -160,6 +168,8 @@ namespace SofaSoGood.Unity.View
             SpawnFloaters();
             UpdateFloaters();
         }
+
+        static bool IsPair(HaulTask t) => t != null && (t.Kind == HaulKind.PairCarry || (t.Kind == HaulKind.CarryOut && t.PartnerId >= 0)) && (t.Phase == HaulPhase.CarryOutWalk || t.Phase == HaulPhase.PairFollow);
 
         /// <summary>들고 걷는 동안 머리 위에 조립품 상자. 2인 운반은 리더 쪽에 두 사람 사이로 그린다.</summary>
         void UpdateCarryBox(Body b, Worker w)
@@ -172,8 +182,9 @@ namespace SofaSoGood.Unity.View
             string key = it.ProductId + "#" + it.StepIndex;
             if (!_colorIds.TryGetValue(key, out var id)) { id = "item_" + ProductionOps.Stage(_sim.Data, it); _colorIds[key] = id; }
             b.Box.color = PlaceholderSprites.ColorOf(id);
-            float side = t.Kind == HaulKind.PairCarry || (t.Kind == HaulKind.CarryOut && t.PartnerId >= 0) ? PairSideTiles * 0.5f : 0f;
-            var off = IsoMapper.GridToWorld(side, 0) - IsoMapper.GridToWorld(0, 0);
+            // 2인 운반이면 상자는 리더 몸에서 반 칸 되돌아간 가운데(물건 칸)에 그린다
+            var side = IsPair(t) ? -b.PairPerp * PairSideTiles : Vector2.zero;
+            var off = IsoMapper.GridToWorld(side.x, side.y) - IsoMapper.GridToWorld(0, 0);
             b.Box.transform.localPosition = new Vector3(off.x, off.y + (float)(BodyDiameterPx + CarryBoxRaisePx - CarryBoxH) / PlaceholderSprites.PixelsPerUnit, 0);
         }
 
@@ -223,7 +234,6 @@ namespace SofaSoGood.Unity.View
         public static string AssignmentName(Simulation sim, string assignment)
         {
             if (assignment == null) return Loc.Get("ui.worker.unassigned");
-            if (assignment == Worker.LogisticsAssignment) return Loc.Get("ui.worker.logistics");
             var st = WorkerOps.FindStation(sim.Factory, assignment);
             return st != null ? Loc.Get(sim.Data.Process(st.Process).NameKey) : assignment;
         }

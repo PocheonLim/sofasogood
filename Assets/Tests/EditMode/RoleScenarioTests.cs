@@ -9,7 +9,7 @@ using SofaSoGood.Core.Systems;
 namespace SofaSoGood.Tests
 {
     /// <summary>
-    /// 역할 고정 동작 시나리오 (M1.9R): 수치 대신 장면이 그대로 일어나는지 본다.
+    /// 담당 우선순위 동작 시나리오 (M1.9R·M1.10R): 수치 대신 장면이 그대로 일어나는지 본다.
     /// 모든 시나리오에서 매 스텝 불변 조건(RoleInvariants)을 확인한다.
     /// </summary>
     public class RoleScenarioTests
@@ -26,6 +26,33 @@ namespace SofaSoGood.Tests
             var sim = new Simulation(_data, s) { AllowDebug = true };
             foreach (var a in extra) LogisticsSoakTests.AddWorker(sim, _data, a);
             return sim;
+        }
+
+        /// <summary>시작 직원 중 keep 담당만 남긴 새 게임.</summary>
+        Simulation NewGameOnly(params string[] keep)
+        {
+            var sim = NewGame();
+            sim.State.Workers.RemoveAll(w => !keep.Contains(w.Assignment));
+            return sim;
+        }
+
+        /// <summary>모든 아이템이 출고 칸(바닥 더미 또는 대차째)에 있는지.</summary>
+        static bool AllAtOutbound(Simulation sim)
+        {
+            var s = sim.State;
+            if (s.Items.Count == 0) return false;
+            foreach (var it in s.Items)
+            {
+                if (it.State == ItemState.OnFloor) continue;
+                if (it.State == ItemState.OnCart)
+                {
+                    var c = s.Carts.First(x => x.Items.Contains(it.Id));
+                    var sp = c.SpotId == null ? null : sim.Spots.Get(c.SpotId);
+                    if (c.HaulerId < 0 && sp != null && sp.Kind == SpotKind.Outbound) continue;
+                }
+                return false;
+            }
+            return true;
         }
 
         static Worker Of(Simulation sim, string assignment, int nth = 0) => sim.State.Workers.Where(w => w.Assignment == assignment).ElementAt(nth);
@@ -46,7 +73,7 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void S1_MaterialOnly_CutLoads_EdgeWaitsBesideCutOutput_SwapsAtTwo_CutNeverStops_AsmRests()
+        public void S1_MaterialOnly_CutLoads_EdgeWaitsBesideCutOutput_SwapsAtTwo_CutNeverStops()
         {
             var sim = NewGame();
             var s = sim.State;
@@ -54,18 +81,15 @@ namespace SofaSoGood.Tests
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, 20, -1));
             var cut = Of(sim, "st_cut");
             var edge = Of(sim, "st_edge");
-            var asm = Of(sim, "st_asm");
             var cutIn = s.CartAt("st_cut.in");
             var edgeEmpty = s.CartAt("st_edge.in");
             var cutOutPos = sim.Spots.Get("st_cut.out").Pos;
+            int cap = _data.Product("nightstand").CartCapFor("raw");
 
             // 가공: 빈 투입 대차를 자재 적재 자리로 끌고 가서 싣는다
             RunUntil(sim, inv, () => cut.Task != null && cut.Task.Kind == HaulKind.Restock, 2, "가공이 자재 싣기를 시작");
-            RunUntil(sim, inv, () => cutIn.SpotId == "material.cart" && cutIn.Items.Count == 4, 30, "가공 투입 대차에 자재 4개 (cartCap raw)");
+            RunUntil(sim, inv, () => cutIn.SpotId == "material.cart" && cutIn.Items.Count == cap, 30, $"가공 투입 대차에 자재 {cap}개 (cartCap raw)");
             RunUntil(sim, inv, () => cutIn.SpotId == "st_cut.in" && s.Stations[0].Current >= 0, 30, "실은 대차를 투입 자리로 가져와 가공 시작");
-
-            // 조립은 앞 공정(엣지)에 아무것도 없으니 자기 자리에서 쉰다
-            Assert.IsNull(asm.Task, "조립은 쉰다");
 
             // 엣지: 빈 대차를 가공 완료 자리 옆 대기 칸에 세우고 기다린다
             RunUntil(sim, inv, () => edge.Task != null && edge.Task.Phase == HaulPhase.FetchWait, 30, "엣지가 대기 칸에서 기다림");
@@ -96,7 +120,6 @@ namespace SofaSoGood.Tests
             SimTestKit.PutOnInput(sim, "st_edge", 2);
             var asmEmpty = s.CartAt("st_asm.in");
             var edge = Of(sim, "st_edge");
-            var asm = Of(sim, "st_asm");
             var inv = new RoleInvariants(sim);
             int edgeLeft = 0;
             RunUntil(sim, inv, () =>
@@ -107,7 +130,6 @@ namespace SofaSoGood.Tests
             }, 60, "조립이 끝난 2개를 가져와 조립 시작");
             Assert.AreEqual(asmEmpty, s.CartAt("st_edge.out"), "조립이 끌고 온 빈 대차가 엣지 완료 자리에 들어감");
             Assert.AreEqual(0, edgeLeft, "엣지는 계속 작업");
-            Assert.IsTrue(s.Stations[1].Current >= 0 || WorkerSystem.InputCount(s, sim.Spots, 1) < 2, "엣지가 남은 것을 계속 처리");
             RunUntil(sim, inv, () =>
             {
                 if (WorkerSystem.InputCount(s, sim.Spots, 1) > 0 && edge.Task != null) edgeLeft++;
@@ -117,22 +139,26 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void S3_LargeFurniture_TwoAssemblersCarryTogether_PackTakesIt()
+        public void S3_LargeFurniture_TwoAssemblersFromBothSides_CarryTogether_PackTakesIt()
         {
             var sim = NewGame("st_asm");
             var s = sim.State;
             var item = SimTestKit.PutOnInput(sim, "st_asm", 1, "bed_headboard")[0];
             var a1 = Of(sim, "st_asm", 0);
             var a2 = Of(sim, "st_asm", 1);
+            var asmDef = sim.Factory.Stations[2];
             var inv = new RoleInvariants(sim);
+            RunUntil(sim, inv, () => s.Stations[2].Current >= 0 && a1.IsWorkingAt("st_asm") && a2.IsWorkingAt("st_asm"), 30, "둘이 조립대에서 작업");
+            var t1 = a1.Tile; var t2 = a2.Tile;
+            Assert.AreEqual(2, System.Math.Abs(t1.X - t2.X) + System.Math.Abs(t1.Y - t2.Y), $"조립대를 사이에 두고 양쪽 {t1} {t2}");
+            var mid = new GridPos((t1.X + t2.X) / 2, (t1.Y + t2.Y) / 2);
+            Assert.IsFalse(sim.Context.Map.IsStaticWalkable(mid), "가운데는 조립대");
             RunUntil(sim, inv, () => item.State == ItemState.Carried, 60, "조립 완료품을 들기 시작");
-            Assert.IsNotNull(a1.Task);
-            Assert.IsNotNull(a2.Task);
             Assert.AreEqual(HaulKind.CarryOut, a1.Task.Kind);
             Assert.AreEqual(HaulKind.CarryOut, a2.Task.Kind);
-            Assert.AreEqual(item.Id, a1.Task.ItemId);
-            Assert.AreEqual(item.Id, a2.Task.ItemId);
             Assert.IsTrue(a1.Task.Phase == HaulPhase.PairFollow ^ a2.Task.Phase == HaulPhase.PairFollow, "한 명이 앞, 한 명이 함께 든다");
+            var leader = a1.Task.Phase == HaulPhase.PairFollow ? a2 : a1;
+            Assert.AreEqual(mid, leader.Tile, "물건 칸은 두 사람 가운데(작업대)에서 출발");
             Assert.AreEqual(-1, s.Stations[2].Current, "들었으면 작업대가 빈다");
             int carried = 0;
             RunUntil(sim, inv, () =>
@@ -141,9 +167,105 @@ namespace SofaSoGood.Tests
                 return item.State == ItemState.OnDropSpot;
             }, 30, "내려놓는 자리에 내려놓음");
             Assert.Greater(carried * sim.Data.Config.SimStep, 0.5, "들고 걸어간다 (순간 이동 없음)");
-            var pack = Of(sim, "st_pack");
+            Assert.AreEqual(sim.Spots.Get(item.Location).Pos, leader.Tile, "물건 칸 기준으로 내려놓는 자리 칸까지 간다");
             RunUntil(sim, inv, () => item.State == ItemState.InProcess && item.Location == "st_pack", 30, "포장이 들어 와서 포장 시작");
             RunUntil(sim, inv, () => item.Location != null && item.Location.StartsWith("cart.") && s.CartAt("st_pack.out")?.Items.Contains(item.Id) == true, 30, "포장 완료 대차에 쌓음");
+        }
+
+        [Test]
+        public void S4_OneWorker_ProcessesOneOrderAlone_ToOutbound()
+        {
+            var sim = NewGameOnly("st_cut");
+            var s = sim.State;
+            Assert.AreEqual(1, s.Workers.Count);
+            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, 20, -1));
+            var inv = new RoleInvariants(sim);
+            var w = s.Workers[0];
+            var worked = new HashSet<string>();
+            RunUntil(sim, inv, () =>
+            {
+                if (w.State == WorkerState.Working && w.TargetStation != null) worked.Add(w.TargetStation);
+                return AllAtOutbound(sim);
+            }, 900, "직원 1명이 8개를 출고까지");
+            CollectionAssert.AreEquivalent(new[] { "st_cut", "st_edge", "st_asm", "st_pack" }, worked, "네 공정을 혼자 다 했다");
+        }
+
+        [Test]
+        public void S5a_GrabCartFromSideTowardTarget_PlacesWithoutWalkingAround()
+        {
+            // 키패드: 대차 7(가공 완료 자리), 목적지 8(엣지 투입 자리), 직원은 9(엣지 작업자 자리)
+            // → 직원은 8에서 잡고 9로 걸어가며 대차를 8에 놓는다 (직원 2칸, 대차 1칸)
+            var sim = SimTestKit.NewSim(_data);
+            var s = sim.State;
+            s.Multitask = false;
+            SimTestKit.RemoveCart(sim, "st_edge.in");
+            var full = SimTestKit.PutCart(sim, "st_cut.out", 2, "edge");
+            var w = SimTestKit.PlaceWorker(sim, "st_edge");
+            var p7 = sim.Spots.Get("st_cut.out").Pos;
+            var p8 = sim.Spots.Get("st_edge.in").Pos;
+            var p9 = w.Tile;
+            Assert.AreEqual(new GridPos(p7.X + 1, p7.Y), p8);
+            Assert.AreEqual(new GridPos(p8.X + 1, p8.Y), p9);
+            var inv = new RoleInvariants(sim);
+            var tiles = new List<GridPos> { w.Tile };
+            GridPos grabAt = default;
+            RunUntil(sim, inv, () =>
+            {
+                if (!w.Tile.Equals(tiles[tiles.Count - 1])) tiles.Add(w.Tile);
+                if (full.HaulerId == w.Id && grabAt.Equals(default(GridPos))) grabAt = w.Tile;
+                return full.SpotId == "st_edge.in";
+            }, 20, "찬 대차를 엣지 투입 자리에 놓음");
+            Assert.AreEqual(p8, grabAt, "대차 옆 칸 중 목적지 쪽(8)에서 잡는다");
+            Assert.AreEqual(p9, w.Tile, "놓을 때 직원은 목적지 한 칸 앞(9)");
+            Assert.AreEqual(2, tiles.Count - 1, "직원 이동 칸 수 (9→8→9): " + string.Join(" ", tiles));
+        }
+
+        [Test]
+        public void S5b_PickItemFromSideTowardTable_NoDetour()
+        {
+            // 키패드: 물건 5(조립 내려놓는 자리), 포장대 4, 직원 7(포장 작업자 자리)
+            // → 8에서 집고 포장대 옆 7로 돌아와 작업. 8→9→6으로 돌지 않는다 (직원 2칸)
+            var sim = SimTestKit.NewSim(_data);
+            var s = sim.State;
+            s.Multitask = false;
+            var w = SimTestKit.PlaceWorker(sim, "st_pack");
+            var table = sim.Factory.Stations[3].Pos;
+            var p7 = w.Tile;
+            var p5 = new GridPos(table.X + 1, table.Y);
+            var p8 = new GridPos(p5.X, p5.Y - 1);
+            Assert.AreEqual(new GridPos(table.X, table.Y - 1), p7, "직원 7은 포장대 4 바로 위");
+            var dropId = sim.Spots.At(p5).Id;
+            var item = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = 3, PickupDay = 10, State = ItemState.OnDropSpot, Location = dropId };
+            s.Items.Add(item);
+            s.Drop(dropId).ItemId = item.Id;
+            var inv = new RoleInvariants(sim);
+            var tiles = new List<GridPos> { w.Tile };
+            GridPos pickAt = default;
+            RunUntil(sim, inv, () =>
+            {
+                if (!w.Tile.Equals(tiles[tiles.Count - 1])) tiles.Add(w.Tile);
+                if (item.State == ItemState.Carried && pickAt.Equals(default(GridPos))) pickAt = w.Tile;
+                return item.State == ItemState.InProcess;
+            }, 20, "포장 시작");
+            Assert.AreEqual(p8, pickAt, "물건 옆 칸 중 8에서 집는다");
+            Assert.AreEqual(p7, w.Tile, "포장대 옆 7에서 작업");
+            Assert.AreEqual(2, tiles.Count - 1, "직원 이동 칸 수 (7→8→7): " + string.Join(" ", tiles));
+        }
+
+        [Test]
+        public void S6_NoAssembler_OthersContinueInProcessOrder_ThroughAssembly()
+        {
+            var sim = NewGameOnly("st_cut", "st_edge", "st_pack");
+            var s = sim.State;
+            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, 20, -1));
+            var inv = new RoleInvariants(sim);
+            var asmBy = new HashSet<string>();
+            RunUntil(sim, inv, () =>
+            {
+                foreach (var w in s.Workers) if (w.IsWorkingAt("st_asm")) asmBy.Add(w.Assignment);
+                return AllAtOutbound(sim);
+            }, 600, "조립 담당 없이 8개를 출고까지");
+            Assert.IsNotEmpty(asmBy, "다른 담당이 조립을 했다");
         }
 
         [Test]
@@ -151,10 +273,10 @@ namespace SofaSoGood.Tests
         {
             var sim = NewGame();
             var s = sim.State;
+            s.Multitask = false; // 다른 직원이 포장을 돕지 않게
             foreach (var sp in sim.Spots.StationDrops[2])
             {
-                var it = SimTestKit.PutOnInput(sim, "st_pack", 1)[0];
-                // PutOnInput(포장)은 내려놓는 자리에 놓는다. 포장 담당을 빼서 그대로 둔다
+                SimTestKit.PutOnInput(sim, "st_pack", 1); // PutOnInput(포장)은 내려놓는 자리에 놓는다. 포장 담당을 빼서 그대로 둔다
             }
             s.Workers.Remove(Of(sim, "st_pack"));
             var items = SimTestKit.PutOnInput(sim, "st_asm", 2);
@@ -198,13 +320,15 @@ namespace SofaSoGood.Tests
     }
 
     /// <summary>
-    /// 역할 고정 불변 조건 (매 스텝): 직원은 자기 역할 일만 한다 / 아이템 위치는 손(직원)이나 대차를 거쳐서만 바뀐다 /
-    /// 직원 경로가 세워진 대차 칸을 지나지 않는다.
+    /// 불변 조건 (매 스텝): 아이템 위치는 손(직원)이나 대차를 거쳐서만 바뀐다 / 직원 경로가 세워진 대차 칸을 지나지 않는다 /
+    /// 자기 담당에 일이 있으면 담당 공정을 떠나지 않는다 / 도우러 간 곳은 한 묶음을 끝내기 전에 떠나지 않는다 (M1.10R).
     /// </summary>
     public sealed class RoleInvariants
     {
         readonly Simulation _sim;
         readonly Dictionary<int, string> _loc = new Dictionary<int, string>();
+        readonly Dictionary<int, int> _engaged = new Dictionary<int, int>();
+        readonly Dictionary<int, (int index, int cart, int item)> _help = new Dictionary<int, (int, int, int)>();
 
         /// <summary>지금 상태를 기준으로 시작한다.</summary>
         public RoleInvariants(Simulation sim)
@@ -238,15 +362,52 @@ namespace SofaSoGood.Tests
             (K.Drop, K.Worker), (K.Worker, K.Station), (K.Cart, K.Floor), (K.Floor, K.None), (K.Cart, K.None),
         };
 
-        /// <summary>세 조건을 확인한다. 어기면 실패.</summary>
+        /// <summary>직원이 지금 붙어 있는 스테이션 index (운반 일의 스테이션, 또는 가거나 일하는 스테이션). 없으면 -1.</summary>
+        int Engaged(Worker w)
+        {
+            if (w.Task != null) return w.Task.StationIndex;
+            return w.TargetStation == null ? -1 : WorkerOps.StationIndex(_sim.Factory, w.TargetStation);
+        }
+
+        /// <summary>담당 공정에 w가 지금 할 수 있는 일(처리 중 아이템, 처리할 투입 아이템)이 있는지. 작업자 자리가 남의 차지면 없음.</summary>
+        bool OwnHasWork(Worker w, int own)
+        {
+            var s = _sim.State;
+            var st = s.Stations[own];
+            bool work = (st.Current >= 0 && st.Progress < 1) || WorkerSystem.WorkCount(s, _sim.Spots, own) > 0;
+            if (!work) return false;
+            var def = _sim.Factory.Stations[own];
+            foreach (var op in def.OperatorSpots)
+            {
+                bool taken = s.Workers.Any(o => o != w && o.HasTargetSpot && o.TargetSpot.Equals(op));
+                if (!taken) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 도우러 간 한 묶음이 끝났는지 (조립·포장은 그 1건, 그 밖에는 맡은 투입 대차가 비었거나 자리를 떠남).
+        /// 스테이션이 막혀 할 수 있는 일이 없거나 작업자 자리가 남의 차지여도 끝난 것으로 본다.
+        /// </summary>
+        bool BundleDone(Worker w, (int index, int cart, int item) h)
+        {
+            var s = _sim.State;
+            var st = s.Stations[h.index];
+            if (h.item >= 0) return st.Current != h.item || (st.Progress >= 1 && Logistics.FreeDropFor(s, _sim.Context, h.index) == null); // 내려놓을 자리가 없어 막혔으면 끝
+            if (!OwnHasWork(w, h.index)) return true;
+            if (h.cart < 0) return true;
+            var c = s.Cart(h.cart);
+            var inSpot = _sim.Spots.StationIn[h.index];
+            return c == null || inSpot == null || c.SpotId != inSpot.Id || c.IsEmpty;
+        }
+
+        /// <summary>네 조건을 확인한다. 어기면 실패.</summary>
         public void Check()
         {
             var s = _sim.State;
-            var ctx = _sim.Context;
             foreach (var it in s.Items)
             {
-                _loc.TryGetValue(it.Id, out var prev);
-                if (!_loc.ContainsKey(it.Id)) { _loc[it.Id] = it.Location; continue; }
+                if (!_loc.TryGetValue(it.Id, out var prev)) { _loc[it.Id] = it.Location; continue; }
                 if (prev != it.Location)
                 {
                     var pair = (Kind(prev), Kind(it.Location));
@@ -266,37 +427,22 @@ namespace SofaSoGood.Tests
                 var here = w.Tile;
                 foreach (var p in w.Path)
                     Assert.IsFalse(!p.Equals(here) && blocked.Contains(p), $"{w.Name}({w.Assignment}) 경로가 세워진 대차 칸 {p}을 지남");
-                CheckRole(s, ctx, w);
-            }
-        }
 
-        void CheckRole(GameState s, StepContext ctx, Worker w)
-        {
-            var t = w.Task;
-            string a = w.Assignment;
-            if (w.State == WorkerState.Working && w.TargetStation != null)
-                Assert.AreEqual(a, w.TargetStation, $"{w.Name}({a})가 다른 공정에서 작업");
-            if (t == null) return;
-            if (a == Worker.LogisticsAssignment)
-            {
-                Assert.IsTrue(t.Kind == HaulKind.Restock || t.Kind == HaulKind.Pull || t.Kind == HaulKind.MoveToOutbound || t.Kind == HaulKind.ReturnEmpty || t.Kind == HaulKind.Tidy,
-                    $"물류 담당이 {t.Kind}");
-                if (t.Kind == HaulKind.Pull) Assert.IsTrue(Logistics.Upstream(ctx, t.StationIndex) < 0, "물류 담당은 자재 쪽만 배달");
-                return;
+                int now = Engaged(w);
+                int own = WorkerOps.StationIndex(_sim.Factory, w.Assignment);
+                _engaged.TryGetValue(w.Id, out int last);
+                if (!_engaged.ContainsKey(w.Id)) last = -1;
+                if (now >= 0 && now != last && last >= 0)
+                {
+                    if (last == own && own >= 0)
+                        Assert.IsFalse(OwnHasWork(w, own), $"{w.Name}({w.Assignment})가 담당에 일이 있는데 {s.Stations[now].Id}로 감\n{SimTestKit.Dump(_sim)}");
+                    if (_help.TryGetValue(w.Id, out var h) && h.index == last)
+                        Assert.IsTrue(BundleDone(w, h), $"{w.Name}({w.Assignment})가 {s.Stations[last].Id} 한 묶음을 끝내기 전에 {s.Stations[now].Id}로 감\n{SimTestKit.Dump(_sim)}");
+                }
+                if (now >= 0) _engaged[w.Id] = now;
+                if (w.HelpIndex >= 0) _help[w.Id] = (w.HelpIndex, w.HelpCartId, w.HelpItem);
+                else if (_help.ContainsKey(w.Id) && (now < 0 || now != _help[w.Id].index)) _help.Remove(w.Id);
             }
-            int own = WorkerOps.StationIndex(ctx.Factory, a);
-            Assert.GreaterOrEqual(own, 0);
-            string inId = ctx.Spots.StationIn[own]?.Id, outId = ctx.Spots.StationOut[own]?.Id;
-            int up = Logistics.Upstream(ctx, own);
-            string upOut = up >= 0 ? ctx.Spots.StationOut[up].Id : null;
-            bool Mine(string id) => id != null && (id == inId || id == outId);
-            bool ok = Mine(t.TargetSpot) || Mine(t.SourceSpot) || (t.ReturnSpot != null && t.ReturnSpot == inId)
-                || ((t.Kind == HaulKind.Carry || t.Kind == HaulKind.CarryOut || t.Kind == HaulKind.PairCarry) && t.StationIndex == own)
-                || (t.Kind == HaulKind.ReturnEmpty && upOut != null && t.TargetSpot == upOut);
-            Assert.IsTrue(ok, $"{w.Name}({a})가 남의 일 {t.Kind} {t.SourceSpot}→{t.TargetSpot}");
-            Assert.AreNotEqual(HaulKind.Tidy, t.Kind, "생산 직원은 정리를 하지 않는다");
-            if (t.Kind == HaulKind.MoveToOutbound || t.Kind == HaulKind.Restock)
-                Assert.IsFalse(Logistics.HasLogisticsWorker(s), $"물류 담당이 있는데 {a}가 {t.Kind}");
         }
     }
 }

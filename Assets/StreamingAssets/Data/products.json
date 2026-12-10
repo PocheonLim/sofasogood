@@ -1,7 +1,7 @@
 [
   {
     "id": "nightstand", "nameKey": "product.nightstand.name", "size": "small",
-    "palletCap": 20, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 6 }, "floorStackCap": 16,
+    "palletCap": 20, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 8 }, "floorStackCap": 16,
     "route": [
       { "process": "cut",      "baseTime": 4.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 3.0, "requiredWorkers": 1 },
@@ -12,7 +12,7 @@
   },
   {
     "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
-    "palletCap": 20, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 5 }, "floorStackCap": 12,
+    "palletCap": 20, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 6 }, "floorStackCap": 12,
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 5.0, "requiredWorkers": 1 },
@@ -23,7 +23,7 @@
   },
   {
     "id": "bed_headboard", "nameKey": "product.bed_headboard.name", "size": "large",
-    "palletCap": 10, "cartCap": { "raw": 2, "cut": 2, "edged": 2, "packed": 3 }, "floorStackCap": 10,
+    "palletCap": 10, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 4 }, "floorStackCap": 10,
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 6.0, "requiredWorkers": 2 },

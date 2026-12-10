@@ -85,7 +85,23 @@ namespace SofaSoGood.Unity.Bootstrap
                 Id = "role_s3",
                 DebugOverlay = true,
                 Setup = DebugScenarios.RoleS3,
-                ShotSeconds = new[] { 5f, 10f, 15f }, // 조립 2명이 작업 · 둘이 함께 들고 이동 · 포장이 들어 옴
+                ShotSeconds = new[] { 5f, 10.5f, 11.8f, 12.62f }, // 조립대 양쪽에서 2명이 작업 · 둘이 물건 양옆에서 함께 들고 이동(2장) · 같은 모양으로 내려놓음
+            });
+            // 담당 우선순위 장면 (M1.10R)
+            Add(new CaptureScenario
+            {
+                Id = "role_s4",
+                SpeedIndex = 3,
+                DebugOverlay = true,
+                Setup = DebugScenarios.RoleS4,
+                ShotSeconds = new[] { 1.75f, 7.5f, 15f, 30f, 43f, 57f }, // 4배속, 게임 7·30·60·120·172·228초: 자재 싣기 · 가공 · 엣지로 대차 운반 · 조립 완료품 내려놓기 · 포장 · 출고로 이동
+            });
+            Add(new CaptureScenario
+            {
+                Id = "role_s5",
+                DebugOverlay = true,
+                Setup = DebugScenarios.RoleS5,
+                ShotSeconds = new[] { 0.3f, 0.8f, 1.3f }, // 엣지는 8로, 포장은 8(물건 위 칸)로 감 · 잡기/집기 · 대차는 8에 놓이고 직원은 9, 포장은 7에서 작업
             });
             Add(new CaptureScenario
             {
@@ -102,13 +118,6 @@ namespace SofaSoGood.Unity.Bootstrap
                 DebugOverlay = true,
                 Setup = DebugScenarios.OutboundFull,
                 ShotSeconds = new[] { 1f, 5f, 40f }, // 1배속: 시작 · 바닥에 내리는 중 · 대차째 두고 포장 막힘
-            });
-            Add(new CaptureScenario
-            {
-                Id = "ui_shipping",
-                Setup = DebugScenarios.AddSampleOrders,
-                ViewSetup = boot => boot.Shipping.Open(),
-                ShotSeconds = new[] { 3f },
             });
             Add(new CaptureScenario
             {

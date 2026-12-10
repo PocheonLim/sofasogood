@@ -15,14 +15,14 @@ namespace SofaSoGood.Tests
         [SetUp]
         public void SetUp() => _data = TestData.Load();
 
-        /// <summary>물류 담당 1명, 겸업 끔, 출고 칸에 세워 둔 빈 대차는 치운다.</summary>
+        /// <summary>포장 담당 1명 (M1.10R: 물류 담당 없음), 겸업 끔, 출고 칸에 세워 둔 빈 대차는 치운다.</summary>
         Simulation NewSim(out Worker shipper)
         {
             var sim = SimTestKit.NewSim(_data);
             sim.State.Multitask = false;
             SimTestKit.RemoveCart(sim, "outbound.3");
             shipper = SimTestKit.PlaceWorker(sim, "st_pack");
-            shipper.Assignment = Worker.LogisticsAssignment;
+            shipper.Assignment = "st_pack";
             shipper.TargetStation = null;
             shipper.State = WorkerState.Idle;
             return sim;
@@ -116,7 +116,7 @@ namespace SofaSoGood.Tests
             var sim = SimTestKit.NewSim(_data);
             sim.State.Multitask = false;
             var shipper = SimTestKit.PlaceWorker(sim, "st_pack");
-            shipper.Assignment = Worker.LogisticsAssignment;
+            shipper.Assignment = "st_pack";
             shipper.TargetStation = null;
             shipper.State = WorkerState.Idle;
             // 세 칸은 다른 품목 더미, 네 번째 칸(outbound.3)에는 처음부터 빈 대차가 서 있다

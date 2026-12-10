@@ -1,3 +1,4 @@
+using SofaSoGood.Core.Data;
 using SofaSoGood.Core.Model;
 using SofaSoGood.Core.Sim;
 using SofaSoGood.Core.Systems;
@@ -136,6 +137,32 @@ namespace SofaSoGood.Unity.Bootstrap
             s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
             s.Rng = rng.State;
             LoadItems(sim, s.CartAt("st_asm.in"), "bed_headboard", "assemble", 1);
+        }
+
+        /// <summary>S4 (role_s4): 가공 담당 1명만, 협탁 자재 8개. 혼자 가공 → 엣지 → 조립 → 포장 → 출고까지.</summary>
+        public static void RoleS4(Simulation sim)
+        {
+            sim.State.Workers.RemoveAll(w => w.Assignment != "st_cut");
+            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, sim.State.TotalDays + 20, -1));
+        }
+
+        /// <summary>
+        /// S5 (role_s5): 키패드 동선 두 장면을 한 화면에. 엣지 담당은 가공 완료 자리(7)의 찬 대차를 엣지 투입 자리(8) 쪽에서 잡아 9로 걸으며 놓고,
+        /// 포장 담당은 내려놓는 자리(5)의 물건을 위 칸(8)에서 집어 포장대(4) 옆 7로 돌아온다. 엣지·포장 담당만 둔다.
+        /// </summary>
+        public static void RoleS5(Simulation sim)
+        {
+            var s = sim.State;
+            s.Multitask = false;
+            s.Workers.RemoveAll(w => w.Assignment != "st_edge" && w.Assignment != "st_pack");
+            var edgeIn = s.CartAt("st_edge.in");
+            if (edgeIn != null) { s.Carts.Remove(edgeIn); }
+            LoadItems(sim, s.CartAt("st_cut.out"), "nightstand", "edge", 2);
+            var table = sim.Factory.Stations[3].Pos;
+            var drop = sim.Spots.At(new GridPos(table.X + 1, table.Y));
+            var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = 3, PickupDay = s.TotalDays + 10, State = ItemState.OnDropSpot, Location = drop.Id };
+            s.Items.Add(it);
+            s.Drop(drop.Id).ItemId = it.Id;
         }
 
         /// <summary>대차에 nextProcess 공정을 기다리는 아이템 n개를 싣는다 (시작 상태 꾸미기용).</summary>

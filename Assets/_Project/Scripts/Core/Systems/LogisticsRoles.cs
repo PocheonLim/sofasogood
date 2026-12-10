@@ -5,16 +5,13 @@ using SofaSoGood.Core.Sim;
 namespace SofaSoGood.Core.Systems
 {
     /// <summary>
-    /// 역할 고정 운반 일 (M1.9R, SPEC 7.3, docs/specs/M1R-logistics.md 9장).
-    /// 가공: 빈 투입 대차를 끌고 가서 자재를 싣고 온다 (물류 담당이 있으면 물류 담당).
-    /// 엣지·조립: 빈 투입 대차를 앞 공정 완료 자리 옆 대기 칸에 세우고 기다렸다가 맞바꿔 가져온다.
-    /// 포장: 완료 대차가 차면 출고로 옮긴다 (물류 담당이 있으면 물류 담당).
+    /// 공정별 운반 일 (M1.9R·M1.10R, SPEC 7.3, docs/specs/M1R-logistics.md 14·15장).
+    /// 가공: 빈 투입 대차를 끌고 가서 자재를 싣고 온다.
+    /// 엣지·조립: 빈 투입 대차를 앞 공정 완료 자리 옆 대기 칸에 세우고 (기다렸다가) 맞바꿔 가져온다.
+    /// 포장: 완료 대차가 차면 출고로 옮긴다.
     /// </summary>
     public static partial class Logistics
     {
-        /// <summary>역할 고정 모드인지 (workers.json fixedRoles).</summary>
-        public static bool FixedRoles(StepContext ctx) => ctx.Data.Workers.FixedRoles;
-
         /// <summary>
         /// 스테이션 index의 투입 대차를 채우는 앞 공정 스테이션 (공정 순서상 바로 앞 공정이면서 완료 대차 자리가 있는 곳).
         /// 첫 공정(자재를 받음)이거나 투입 대차가 없으면 -1.
@@ -155,6 +152,16 @@ namespace SofaSoGood.Core.Systems
                 return new HaulTask { Kind = HaulKind.Fetch, StationIndex = index, CartId = full.Id, SourceSpot = src.Id, TargetSpot = inSpot.Id };
             }
             return new HaulTask { Kind = HaulKind.Fetch, Wait = true, StationIndex = index, SwapCartId = c.Id, SourceSpot = src.Id, TargetSpot = inSpot.Id };
+        }
+
+        /// <summary>
+        /// 지금 당겨 올 것이 있을 때만의 당겨 오기 (M1.10R 담당 우선순위의 "일"): FindFetchWait와 같되 앞 공정 완료 대차가 이미 맞바꿀 때가 됐을 때만.
+        /// </summary>
+        public static HaulTask FindFetchNow(GameState s, StepContext ctx, int index)
+        {
+            var t = FindFetchWait(s, ctx, index);
+            if (t == null || !t.Wait) return t;
+            return FetchReady(s, ctx, new HaulTask { SourceSpot = t.SourceSpot }) != null ? t : null;
         }
 
         /// <summary>

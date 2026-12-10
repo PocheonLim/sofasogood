@@ -89,28 +89,10 @@ namespace SofaSoGood.Core.Systems
         {
             var spots = ctx.Spots;
             var drops = spots.StationDrops[index];
-            if (drops.Count > 0 && Logistics.FixedRoles(ctx))
-            {
-                // 역할 고정 (M1.9R): 완료품은 작업대 위에 남고, 조립 담당이 손으로 들어 내려놓는 자리로 옮긴다 (순간 이동 없음)
-                return Logistics.FreeDropFor(s, ctx, index) == null ? StationBlock.DropFull : StationBlock.AwaitCarry;
-            }
             if (drops.Count > 0)
             {
-                var st = s.Stations[index];
-                var pair = Logistics.TryPairCarry(s, ctx, index, item);
-                if (pair == Logistics.PairResult.Started) { st.PairWait = 0; return null; }
-                if (pair == Logistics.PairResult.Wait) return StationBlock.PairWait;
-                st.PairWait = 0;
-                foreach (var sp in drops)
-                {
-                    var slot = s.Drop(sp.Id);
-                    if (slot.ItemId >= 0) continue;
-                    slot.ItemId = item.Id;
-                    item.State = ItemState.OnDropSpot;
-                    item.Location = sp.Id;
-                    return null;
-                }
-                return StationBlock.DropFull;
+                // M1.9R: 완료품은 작업대 위에 남고, 조립한 직원이 손으로 들어 내려놓는 자리로 옮긴다 (순간 이동 없음)
+                return Logistics.FreeDropFor(s, ctx, index) == null ? StationBlock.DropFull : StationBlock.AwaitCarry;
             }
             if (spots.StationOut[index] == null) return null;
             var cart = ProductionOps.OutputCart(s, spots, index, item);

@@ -27,7 +27,6 @@ namespace SofaSoGood.Unity.View
         const int BoxW = 10, BoxH = 7, RowStepPx = 5, ColStepPx = 9;
         const int DropBoxW = 16, DropBoxH = 12;
         const int BoxBaseRaisePx = 2, LabelGapPx = 1;
-        const float HaulOffsetTiles = 0.55f;
         const float FrontEpsilon = 0.002f;
 
         sealed class Pile
@@ -38,7 +37,6 @@ namespace SofaSoGood.Unity.View
             public Label Count;
             public int ShownCount = -1;
             public bool ShownClosed;
-            public Vector2 HaulDir = new Vector2(1, 0);
         }
 
         readonly Dictionary<int, Pile> _carts = new Dictionary<int, Pile>();
@@ -175,10 +173,11 @@ namespace SofaSoGood.Unity.View
             }
             var w = s.Worker(c.HaulerId);
             if (w == null) return pile.Root.localPosition;
-            var dir = new Vector2((float)(w.X - w.PrevX), (float)(w.Y - w.PrevY));
-            if (dir.sqrMagnitude > 1e-8f) pile.HaulDir = dir.normalized;
-            float gx = Mathf.Lerp((float)w.PrevX, (float)w.X, a) - pile.HaulDir.x * HaulOffsetTiles;
-            float gy = Mathf.Lerp((float)w.PrevY, (float)w.Y, a) - pile.HaulDir.y * HaulOffsetTiles;
+            // M1.10R: 대차는 직원이 지나온 칸을 한 칸 뒤에서 따라온다 (Logistics.HauledCartPos와 같은 식, 화면 보간 위치로)
+            float wx = Mathf.Lerp((float)w.PrevX, (float)w.X, a), wy = Mathf.Lerp((float)w.PrevY, (float)w.Y, a);
+            float p = Mathf.Min(1f, Mathf.Abs(wx - w.TrailTo.X) + Mathf.Abs(wy - w.TrailTo.Y));
+            float gx = w.TrailFrom.X + (w.TrailTo.X - w.TrailFrom.X) * p;
+            float gy = w.TrailFrom.Y + (w.TrailTo.Y - w.TrailFrom.Y) * p;
             return IsoMapper.GridToWorld(gx, gy);
         }
 
