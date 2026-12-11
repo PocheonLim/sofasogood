@@ -104,5 +104,8 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>SavedHaulDest가 유효한지.</summary>
         public bool SavedHasHaulDest;
+
+        /// <summary>제자리에 되돌리지 못해 다른 빈 칸에 세우기로 했는지 (M2).</summary>
+        public bool Rescued;
     }
 }

@@ -1,0 +1,12 @@
+{
+  "rules": {
+    "relationStart": 50, "onTime": 5, "late": -4, "cancel": -10, "cancelAfterDays": 14,
+    "goodAt": 75, "goodInterval": 0.85, "slowBelow": 35, "slowInterval": 1.5,
+    "pauseBelow": 20, "pauseDays": 28, "pauseReturn": 35
+  },
+  "retailers": [
+    { "id": "shop_sunny",  "nameKey": "retailer.shop_sunny.name",  "models": { "bed_basic": 3, "bed_storage": 1 }, "intervalDays": [9, 12], "qty": [1, 2], "leadDays": [12, 16],  "priceMultiplier": 1.0,  "unlockSold": 0 },
+    { "id": "shop_maru",   "nameKey": "retailer.shop_maru.name",   "models": { "bed_basic": 1, "bed_storage": 3, "bed_drawer": 1 }, "intervalDays": [11, 16], "qty": [1, 3], "leadDays": [12, 16],  "priceMultiplier": 1.03, "unlockSold": 3 },
+    { "id": "shop_dalbit", "nameKey": "retailer.shop_dalbit.name", "models": { "bed_basic": 1, "bed_drawer": 3 }, "intervalDays": [13, 18], "qty": [1, 3], "leadDays": [13, 18], "priceMultiplier": 1.06, "unlockSold": 8 }
+  ]
+}

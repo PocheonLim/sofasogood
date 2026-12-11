@@ -23,6 +23,7 @@ namespace SofaSoGood.Core.Systems
             Logistics.RefreshCartBlocks(s, ctx);
             RemoveFired(s);
             CallForTrucks(s, ctx);
+            Rescue(s, ctx);
             for (int i = 0; i < s.Workers.Count; i++)
             {
                 var w = s.Workers[i];
@@ -642,7 +643,14 @@ namespace SofaSoGood.Core.Systems
                     var sp = ctx.Spots.Get(t.StackSpot);
                     string product = c.ProductId ?? s.Item(c.Items[0]).ProductId;
                     if (sp == null || !StackOk(s, ctx, sp, product, t) || !UnstackReady(w.Tile, w.TrailFrom, sp.Pos)) { BeginUnstack(s, ctx, w, t); return; }
-                    if (OtherWorkerOn(s, w, sp.Pos)) { t.Remaining = ctx.Dt; return; } // 지나가는 사람이 비킬 때까지
+                    if (OtherWorkerOn(s, w, sp.Pos))
+                    {
+                        // 지나가는 사람이 비킬 때까지. 그 사람도 나에게 막혀 오래 기다리면 먼저 내리고 자리를 비켜 준다
+                        t.Remaining = ctx.Dt;
+                        t.WaitSeconds += ctx.Dt;
+                        if (t.WaitSeconds < L.ClearStuckSeconds) return;
+                    }
+                    t.WaitSeconds = 0;
                     Logistics.StackOne(s, c, sp);
                     if (c.IsEmpty) { FinishUnstack(s, ctx, w, t); return; }
                     BeginUnstack(s, ctx, w, t);
@@ -845,6 +853,13 @@ namespace SofaSoGood.Core.Systems
             var c = s.Cart(t.Attached);
             if (c.IsEmpty) { FinishUnstack(s, ctx, w, t); return; }
             var sp = Logistics.StackSpotFor(s, ctx, c.ProductId ?? s.Item(c.Items[0]).ProductId);
+            if (sp == null && t.TargetSpot != null && ctx.Spots.Get(t.TargetSpot).Stock)
+            {
+                t.Phase = HaulPhase.WaitPlace;
+                t.Remaining = ctx.Data.Workers.DecisionInterval;
+                w.State = WorkerState.Hauling;
+                return;
+            }
             if (sp == null)
             {
                 // 바닥 자리가 모자라다: 남은 것은 대차째 목표 칸에 둔다
@@ -875,6 +890,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>정한 출고 칸에 아직 내릴 수 있는지 (같은 품목 덜 찬 더미, 또는 비어 있고 다른 일이 예약하지 않은 칸).</summary>
         static bool StackOk(GameState s, StepContext ctx, Spot sp, string product, HaulTask t)
         {
+            if (sp.Stock || Stock.SpotFor(s, ctx, product) != null) return Stock.Accepts(s, ctx, sp, product);
             if (s.CartAt(sp.Id) != null) return false;
             var f = s.FloorAt(sp.Id);
             if (f != null) return f.ProductId == product && f.Items.Count < ctx.Data.Product(product).FloorStackCap;
@@ -1128,6 +1144,8 @@ namespace SofaSoGood.Core.Systems
         /// <summary>목표 칸(또는 세울 바닥 칸)으로 끌고 간다 (대차가 그 칸에 들어가도록 한 칸 더 간다).</summary>
         void HaulToTarget(GameState s, StepContext ctx, Worker w, HaulTask t)
         {
+            // 재고 칸에는 대차를 세우지 않는다: 옆으로 가서 바로 내린다 (M2)
+            if (t.TargetSpot != null && t.Attached >= 0 && ctx.Spots.Get(t.TargetSpot).Stock && !s.Cart(t.Attached).IsEmpty) { BeginUnstack(s, ctx, w, t); return; }
             HaulTo(s, ctx, w, HaulTargetPos(ctx, t));
         }
 
@@ -1509,7 +1527,8 @@ namespace SofaSoGood.Core.Systems
                 {
                     // 길이 바뀌었다: 잠깐 기다려 보고, 그래도 막혀 있으면 대열을 돌리거나 돌아가는 길을 찾는다
                     w.TowWait += ctx.Dt;
-                    if (w.TowWait < ctx.Data.Balance.Logistics.TowWaitSeconds * 0.5 || !Detour(s, ctx, w)) return;
+                    if (w.TowWait < ctx.Data.Balance.Logistics.TowWaitSeconds * 0.5) return;
+                    if (!Detour(s, ctx, w) && (w.TowWait < ctx.Data.Balance.Logistics.TowWaitSeconds * 2 || !ReroutePair(s, ctx, w))) return;
                 }
             }
             else if (!follower && w.HasTargetSpot && !AtSpot(w) && (w.Path.Count == 0 || !PathClear(ctx, w))) Replan(s, ctx, w);

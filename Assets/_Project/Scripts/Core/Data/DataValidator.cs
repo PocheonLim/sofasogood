@@ -20,6 +20,8 @@ namespace SofaSoGood.Core.Data
             ValidateOffers(d, e);
             ValidateEvents(d, e);
             ValidateBalance(d, e);
+            ValidateModels(d, e);
+            ValidateRetailers(d, e);
             return e;
         }
 
@@ -248,6 +250,8 @@ namespace SofaSoGood.Core.Data
                             if (System.Math.Max(dx, dy) < 2) e.Add(new DataError(DataErrorCodes.BadRange, F, $"{w}.outbound.cells[{k}]", $"{cell} too close to {st.Id}"));
                         }
                     }
+                if (f.Outbound?.StockCells != null)
+                    for (int k = 0; k < f.Outbound.StockCells.Length; k++) Place($"{w}.outbound.stockCells[{k}]", f.Outbound.StockCells[k], false);
                 if (f.DockOut == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".dockOut"));
                 else OutsideGrid(e, F, f, w + ".dockOut.truckPos", f.DockOut.TruckPos);
 
@@ -533,6 +537,7 @@ namespace SofaSoGood.Core.Data
             Positive(e, F, "logistics.towYieldSeconds", l.TowYieldSeconds);
             Positive(e, F, "logistics.clearRetrySeconds", l.ClearRetrySeconds);
             Positive(e, F, "logistics.clearStuckSeconds", l.ClearStuckSeconds);
+            Positive(e, F, "logistics.rescueSeconds", l.RescueSeconds);
             NonNegative(e, F, "logistics.regripSeconds", l.RegripSeconds);
             NonNegative(e, F, "logistics.directCarryMaxTiles", l.DirectCarryMaxTiles);
             NonNegative(e, F, "logistics.handCarryTrips", l.HandCarryTrips);
@@ -557,6 +562,98 @@ namespace SofaSoGood.Core.Data
             if (bands == null || bands.Length != 3 || bands[0] > bands[1] || bands[1] > bands[2])
                 e.Add(new DataError(DataErrorCodes.OutOfRange, F, "money.clerkMarginBands", bands == null ? "null" : string.Join(",", bands)));
             Positive(e, F, "money.clerkVariants", money.ClerkVariants);
+        }
+
+        static void ValidateModels(DataSet d, List<DataError> e)
+        {
+            const string F = DataLoader.ModelsFile;
+            var b = d.Business;
+            if (b == null) return;
+            if (b.Models == null || b.Models.Length == 0) e.Add(new DataError(DataErrorCodes.Empty, F, "models"));
+            else
+            {
+                var ids = new HashSet<string>();
+                foreach (var p in d.Products) if (p?.Id != null) ids.Add(p.Id); // 제품 ID와도 겹치면 안 된다
+                for (int i = 0; i < b.Models.Length; i++)
+                {
+                    var m = b.Models[i];
+                    if (!CheckId(e, F, $"models[{i}]", m?.Id, ids)) continue;
+                    string w = $"models[{m.Id}]";
+                    RequireKey(e, F, w + ".nameKey", m.NameKey);
+                    Positive(e, F, w + ".materialCost", m.MaterialCost);
+                    Positive(e, F, w + ".price", m.Price);
+                    NonNegative(e, F, w + ".unlockSold", m.UnlockSold);
+                    ProductDef bp = null;
+                    foreach (var p in d.Products) if (p?.Id == m.BaseProduct) bp = p;
+                    if (bp == null) { e.Add(new DataError(DataErrorCodes.UnknownRef, F, w + ".baseProduct", m.BaseProduct)); continue; }
+                    if (m.Times != null)
+                        foreach (var kv in m.Times)
+                        {
+                            if (d.Process(kv.Key) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, w + ".times", kv.Key));
+                            Positive(e, F, $"{w}.times[{kv.Key}]", kv.Value);
+                        }
+                    if (b.Stock != null && b.Stock.MaxPerModel > bp.FloorStackCap) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "stock.maxPerModel", $"{b.Stock.MaxPerModel} > {m.Id} floor {bp.FloorStackCap}"));
+                }
+            }
+            if (b.LineupSlots == null) e.Add(new DataError(DataErrorCodes.Empty, F, "lineupSlots"));
+            else
+                foreach (var f in d.Factories)
+                {
+                    // 슬롯마다 재고 칸이 하나씩 있어야 한다
+                    if (f?.Id == null || !b.LineupSlots.TryGetValue(f.Id, out int n)) continue;
+                    if (n < 0 || n > (f.Outbound?.StockCells?.Length ?? 0)) e.Add(new DataError(DataErrorCodes.OutOfRange, F, $"lineupSlots[{f.Id}]", n.ToString()));
+                }
+            if (b.Unlock == null) e.Add(new DataError(DataErrorCodes.Empty, F, "unlock"));
+            else { NonNegative(e, F, "unlock.deliveredSubcontract", b.Unlock.DeliveredSubcontract); NonNegative(e, F, "unlock.cash", b.Unlock.Cash); }
+            if (b.Freshness == null) e.Add(new DataError(DataErrorCodes.Empty, F, "freshness"));
+            else { Probability(e, F, "freshness.monthlyDecay", b.Freshness.MonthlyDecay); Probability(e, F, "freshness.min", b.Freshness.Min); Probability(e, F, "freshness.monthlyRest", b.Freshness.MonthlyRest); }
+            if (b.Stock == null) { e.Add(new DataError(DataErrorCodes.Empty, F, "stock")); return; }
+            Positive(e, F, "stock.coverDays", b.Stock.CoverDays);
+            Positive(e, F, "stock.trendDays", b.Stock.TrendDays);
+            Positive(e, F, "stock.maxPerModel", b.Stock.MaxPerModel);
+            Positive(e, F, "stock.minBatch", b.Stock.MinBatch);
+            NonNegative(e, F, "stock.materialDelayDays", b.Stock.MaterialDelayDays);
+            NonNegative(e, F, "stock.cashReserve", b.Stock.CashReserve);
+        }
+
+        static void ValidateRetailers(DataSet d, List<DataError> e)
+        {
+            const string F = DataLoader.RetailersFile;
+            var r = d.Retail;
+            if (r == null) return;
+            var u = r.Rules;
+            if (u == null) e.Add(new DataError(DataErrorCodes.Empty, F, "rules"));
+            else
+            {
+                if (u.RelationStart < 0 || u.RelationStart > 100) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "rules.relationStart", u.RelationStart.ToString()));
+                NonNegative(e, F, "rules.cancelAfterDays", u.CancelAfterDays);
+                Positive(e, F, "rules.goodInterval", u.GoodInterval);
+                Positive(e, F, "rules.slowInterval", u.SlowInterval);
+                Positive(e, F, "rules.pauseDays", u.PauseDays);
+                if (u.PauseReturn < u.PauseBelow) e.Add(new DataError(DataErrorCodes.BadRange, F, "rules.pauseReturn", u.PauseReturn.ToString()));
+            }
+            if (r.Retailers == null || r.Retailers.Length == 0) { e.Add(new DataError(DataErrorCodes.Empty, F, "retailers")); return; }
+            var ids = new HashSet<string>();
+            for (int i = 0; i < r.Retailers.Length; i++)
+            {
+                var x = r.Retailers[i];
+                if (!CheckId(e, F, $"retailers[{i}]", x?.Id, ids)) continue;
+                string w = $"retailers[{x.Id}]";
+                RequireKey(e, F, w + ".nameKey", x.NameKey);
+                CheckRange(e, F, w + ".intervalDays", x.IntervalDays, 1);
+                CheckRange(e, F, w + ".qty", x.Qty, 1);
+                CheckRange(e, F, w + ".leadDays", x.LeadDays, 1);
+                Positive(e, F, w + ".priceMultiplier", x.PriceMultiplier);
+                NonNegative(e, F, w + ".unlockSold", x.UnlockSold);
+                // 주문 하나는 재고 칸에 다 모여야 실어 보낼 수 있다
+                if (d.Business?.Stock != null && x.Qty.Max > d.Business.Stock.MaxPerModel) e.Add(new DataError(DataErrorCodes.OutOfRange, F, w + ".qty", x.Qty.Max.ToString()));
+                if (x.Models == null || x.Models.Count == 0) { e.Add(new DataError(DataErrorCodes.Empty, F, w + ".models")); continue; }
+                foreach (var kv in x.Models)
+                {
+                    if (d.Business != null && d.Business.Model(kv.Key) == null) e.Add(new DataError(DataErrorCodes.UnknownRef, F, w + ".models", kv.Key));
+                    NonNegative(e, F, $"{w}.models[{kv.Key}]", kv.Value);
+                }
+            }
         }
 
         // ---- 공통 검사 ----

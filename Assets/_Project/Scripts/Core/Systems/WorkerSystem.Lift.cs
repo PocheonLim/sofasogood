@@ -189,6 +189,7 @@ namespace SofaSoGood.Core.Systems
                         goal = direct.Pos;
                         return true;
                     }
+                    if (c != null && c.ReservedBy >= 0 && Stock.SpotFor(s, ctx, item.ProductId) != null) return false; // 곧 떠날 대차에는 들고 가지 않는다 (M2)
                     if (o == null || c == null || c.SpotId != o.Id || !CartTakes(s, ctx, c, item)) return false;
                     t.StackSpot = o.Id;
                     goal = o.Pos;
@@ -203,6 +204,9 @@ namespace SofaSoGood.Core.Systems
             var at = TableAnchor(ctx.Factory.Stations[pack]);
             Spot best = null;
             int bestD = int.MaxValue;
+            // 자사 모델은 완료 대차에 모아 재고 칸으로 간다. 이미 들고 왔는데 대차가 없어졌을 때만 재고 칸에 바로 놓는다 (M2)
+            var own = Stock.SpotFor(s, ctx, item.ProductId);
+            if (own != null) return t != null && t.Phase == HaulPhase.LiftCarry && Stock.Accepts(s, ctx, own, item.ProductId) && CanCarry(s, ctx, at, own.Pos) ? own : null;
             foreach (var sp in ctx.Spots.Outbound)
             {
                 int d = Far(at, sp.Pos);
@@ -274,6 +278,7 @@ namespace SofaSoGood.Core.Systems
                 case HaulPhase.LiftCarry:
                 {
                     if (t.Solo ? !Arrived(w) : w.Path.Count > 0) return;
+                    if (t.Retreating) { ResumeLift(s, ctx, w, t); return; }
                     var partner = t.Solo ? null : s.Worker(t.PartnerId);
                     var item = s.Item(t.ItemId);
                     var goal = t.Solo ? SoloGoal(ctx, t) : t.Pose.Item;

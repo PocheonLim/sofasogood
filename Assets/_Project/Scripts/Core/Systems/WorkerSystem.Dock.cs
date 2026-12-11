@@ -122,7 +122,7 @@ namespace SofaSoGood.Core.Systems
             best = null;
             item = -1;
             int bestD = int.MaxValue;
-            foreach (var sp in ctx.Spots.Outbound)
+            foreach (var sp in ctx.Spots.Finished)
             {
                 var c = s.CartAt(sp.Id);
                 if (c != null && c.ReservedBy >= 0) continue;

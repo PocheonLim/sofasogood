@@ -108,6 +108,12 @@ namespace SofaSoGood.Core.Systems
             }
             if (FollowsPair(o)) o = s.Worker(o.Task.PartnerId) ?? o;
             var L = ctx.Data.Balance.Logistics;
+            if (LeadsPair(w) && LeadsPair(o))
+            {
+                // 두 팀이 마주 섰다: 트럭에 싣는 팀이 먼저 물러나고, 그래도 안 풀리면 다른 팀이 물러난다
+                double patience = L.TowWaitSeconds * (w.Task.LiftStep == HandlingStep.LoadTruck ? 3 : 8);
+                if (w.TowWait >= patience && Math.Floor(w.TowWait) != Math.Floor(w.TowWait - ctx.Dt) && !o.Task.Retreating && TryRetreat(s, ctx, w, o)) return;
+            }
             bool idle = o.Path.Count == 0 && o.State == WorkerState.Idle && Pushable(o);
             w.TowRetry -= ctx.Dt;
             if (w.TowRetry > 1e-9 || (!idle && w.TowWait < L.TowWaitSeconds * 0.5)) return;
@@ -129,6 +135,98 @@ namespace SofaSoGood.Core.Systems
                 if (w.TowCart >= 0) { if (o.TowWait > 0 || o.Path.Count > 0 || stuck) TryYield(s, ctx, w, o); }
                 else if (Pushable(w) && (facing || stuck)) Push(s, ctx, w, o, 0);
             }
+        }
+
+        /// <summary>
+        /// 둘이 든 물건의 정한 길이 막혔고(세운 대차 등) 사람을 피해 가는 길도 없을 때, 사람이 선 칸을 지나는 길이라도 다시 정한다.
+        /// 그 사람은 ResolveBlocked가 비키게 한다 (M2).
+        /// </summary>
+        bool ReroutePair(GameState s, StepContext ctx, Worker w)
+        {
+            var task = w.Task;
+            if (!Centered(w) || task.Poses.Count == 0) return false;
+            if (!FormationRoute(s, ctx, w, s.Worker(task.PartnerId), task, task.Pose, task.Poses[task.Poses.Count - 1].Item) || _liftRoute.Count == 0) return false;
+            SetLiftRoute(w, task, task.Pose);
+            w.TowWait = 0;
+            return true;
+        }
+
+        /// <summary>
+        /// 공장이 RescueSeconds 동안 멈췄으면(서로 기다리는 중) 빈손으로 기다리는 일을 모두 놓고 잠깐 쉬게 한다: 물건을 든 사람에게 길이 난다.
+        /// 혼자 상차하다 갇힌 사람은 옆 재고 칸에 물건을 되돌린다. 풀릴 때까지 되풀이한다 (M2).
+        /// </summary>
+        void Rescue(GameState s, StepContext ctx)
+        {
+            double r = ctx.Data.Balance.Logistics.RescueSeconds;
+            if (s.SinceProgress < r || Math.Floor(s.SinceProgress / r) == Math.Floor((s.SinceProgress - ctx.Dt) / r) || !Logistics.HasUnfinished(s, ctx)) return;
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var w = s.Workers[i];
+                var t = w.Task;
+                if (t == null || w.Clear != null || w.TowCart >= 0 || w.State == WorkerState.Working) continue;
+                if (t.Kind == HaulKind.Lift && t.Solo && t.Phase == HaulPhase.LiftCarry)
+                {
+                    var sp = t.LiftStep == HandlingStep.LoadTruck && t.SourceSpot != null ? ctx.Spots.Get(t.SourceSpot) : null;
+                    var it = s.Item(t.ItemId);
+                    if (sp == null || !sp.Stock || w.Path.Count > 0 || !Centered(w) || !Logistics.Adjacent(w.Tile, sp.Pos) || OtherWorkerOn(s, w, sp.Pos) || !Stock.Accepts(s, ctx, sp, it.ProductId)) continue;
+                    Logistics.PutOnFloor(s, sp, it);
+                    CancelTask(s, w);
+                }
+                else if (HandsFull(t)) continue;
+                else if (t.Kind == HaulKind.Lift) CancelLift(s, w);
+                else CancelTask(s, w);
+                w.DecisionTimer = ctx.Data.Balance.Logistics.TowWaitSeconds * 2;
+            }
+        }
+
+        bool _retreating;
+
+        /// <summary>둘이 든 물건을 든 채 다른 팀 o의 길 밖으로 물러난다. 물러날 곳이 없으면 false.</summary>
+        bool TryRetreat(GameState s, StepContext ctx, Worker w, Worker o)
+        {
+            var t = w.Task;
+            if (!Centered(w) || t.Retreating || t.Poses.Count == 0) return false;
+            var map = ctx.Map;
+            var pose = t.Pose;
+            var mate = s.Worker(t.PartnerId);
+            var best = new List<LiftPose>();
+            _retreating = true;
+            MarkOthers(s, ctx, w, false, w.Tile);
+            _retreating = false;
+            for (int y = 0; y < map.Height; y++)
+                for (int x = 0; x < map.Width; x++)
+                {
+                    var p = new GridPos(x, y);
+                    if (p.Equals(pose.Item) || !map.IsWalkable(p) || OnWayOf(o, p)) continue;
+                    if (best.Count > 0 && Math.Abs(x - pose.Item.X) + Math.Abs(y - pose.Item.Y) >= best.Count) continue;
+                    if (!FormationRoute(s, ctx, w, mate, t, pose, p) || _liftRoute.Count == 0 || (best.Count > 0 && _liftRoute.Count >= best.Count)) continue;
+                    var end = _liftRoute[_liftRoute.Count - 1];
+                    if (OnWayOf(o, end.Lead) || OnWayOf(o, end.Mate) || PoseBlocker(s, w, _liftRoute[0]) != null) continue;
+                    best.Clear();
+                    best.AddRange(_liftRoute);
+                }
+            Unmark(ctx);
+            if (best.Count == 0) return false;
+            t.RetreatGoal = t.Poses[t.Poses.Count - 1].Item;
+            t.Retreating = true;
+            t.WaitSeconds = ctx.Data.Balance.Logistics.TowYieldSeconds;
+            _liftRoute.Clear();
+            _liftRoute.AddRange(best);
+            SetLiftRoute(w, t, pose);
+            w.TowWait = 0;
+            return true;
+        }
+
+        /// <summary>물러나 있던 팀: 잠깐 기다린 뒤 가던 곳으로 다시 간다.</summary>
+        void ResumeLift(GameState s, StepContext ctx, Worker w, HaulTask t)
+        {
+            t.WaitSeconds -= ctx.Dt;
+            if (t.WaitSeconds > 1e-9) return;
+            t.WaitSeconds = ctx.Data.Balance.Logistics.TowWaitSeconds;
+            if (!FormationRoute(s, ctx, w, s.Worker(t.PartnerId), t, t.Pose, t.RetreatGoal) || _liftRoute.Count == 0) return;
+            t.Retreating = false;
+            t.WaitSeconds = 0;
+            SetLiftRoute(w, t, t.Pose);
         }
 
         /// <summary>다른 직원들이 있는 칸을 피해 다시 길을 찾는다. 찾으면 그 길로 간다.</summary>
@@ -192,7 +290,8 @@ namespace SofaSoGood.Core.Systems
                 if (LeadsPair(o))
                 {
                     MarkPose(map, o.Task.Pose, keep);
-                    if (o.Task.Poses.Count > 0) MarkPose(map, o.Task.Poses[0], keep);
+                    // 물러날 때는 서서 기다리는 상대의 다음 칸은 비어 있는 것으로 본다
+                    if (o.Task.Poses.Count > 0 && !(_retreating && PoseProgress(o) < 1e-9)) MarkPose(map, o.Task.Poses[0], keep);
                 }
                 for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) Mark(map, new GridPos(x, y), keep);
             }

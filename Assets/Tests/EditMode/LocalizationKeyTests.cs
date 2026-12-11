@@ -35,6 +35,8 @@ namespace SofaSoGood.Tests
             void Check(string k) { if (!keys.Contains(k)) missing.Add(k); }
             foreach (var p in d.Processes) Check(p.NameKey);
             foreach (var p in d.Products) Check(p.NameKey);
+            foreach (var m in d.Business.Models) Check(m.NameKey);
+            foreach (var r in d.Retail.Retailers) Check(r.NameKey);
             foreach (var f in d.Factories) Check(f.NameKey);
             foreach (var c in d.Clients) Check(c.NameKey);
             Check(d.Config.CurrencySymbolKey);

@@ -301,6 +301,110 @@ namespace SofaSoGood.Core.Sim
         public GameOverWarning(int months) { Months = months; }
     }
 
+    /// <summary>자사 모델 사업이 열렸다 (M2).</summary>
+    public sealed class OwnModelsOpened : SimEvent
+    {
+    }
+
+    /// <summary>새 자사 모델을 출시할 수 있다 (M2).</summary>
+    public sealed class ModelUnlocked : SimEvent
+    {
+        /// <summary>모델 ID.</summary>
+        public readonly string ModelId;
+
+        /// <summary>값으로 만든다.</summary>
+        public ModelUnlocked(string modelId) { ModelId = modelId; }
+    }
+
+    /// <summary>단종한 모델이 라인업에서 빠졌다 (M2).</summary>
+    public sealed class ModelRetired : SimEvent
+    {
+        /// <summary>모델 ID.</summary>
+        public readonly string ModelId;
+
+        /// <summary>값으로 만든다.</summary>
+        public ModelRetired(string modelId) { ModelId = modelId; }
+    }
+
+    /// <summary>매장과 거래를 시작했다 (M2).</summary>
+    public sealed class RetailerOpened : SimEvent
+    {
+        /// <summary>매장 ID.</summary>
+        public readonly string RetailerId;
+
+        /// <summary>값으로 만든다.</summary>
+        public RetailerOpened(string retailerId) { RetailerId = retailerId; }
+    }
+
+    /// <summary>매장이 거래를 쉰다 (관계도 낮음) (M2).</summary>
+    public sealed class RetailerPaused : SimEvent
+    {
+        /// <summary>매장 ID.</summary>
+        public readonly string RetailerId;
+
+        /// <summary>값으로 만든다.</summary>
+        public RetailerPaused(string retailerId) { RetailerId = retailerId; }
+    }
+
+    /// <summary>재고 보충 작업을 만들고 자재를 샀다 (M2).</summary>
+    public sealed class RestockCreated : SimEvent
+    {
+        /// <summary>작업 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>자재비.</summary>
+        public readonly long Cost;
+
+        /// <summary>값으로 만든다.</summary>
+        public RestockCreated(int orderId, long cost) { OrderId = orderId; Cost = cost; }
+    }
+
+    /// <summary>현금이 모자라 자재를 못 샀다 (M2).</summary>
+    public sealed class RestockNoCash : SimEvent
+    {
+        /// <summary>모델 ID.</summary>
+        public readonly string ModelId;
+
+        /// <summary>값으로 만든다.</summary>
+        public RestockNoCash(string modelId) { ModelId = modelId; }
+    }
+
+    /// <summary>매장 주문이 밀려 보충 작업이 급해졌다 (M2).</summary>
+    public sealed class StockShort : SimEvent
+    {
+        /// <summary>작업 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>값으로 만든다.</summary>
+        public StockShort(int orderId) { OrderId = orderId; }
+    }
+
+    /// <summary>매장이 주문했다 (M2).</summary>
+    public sealed class RetailOrderCreated : SimEvent
+    {
+        /// <summary>주문 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>값으로 만든다.</summary>
+        public RetailOrderCreated(int orderId) { OrderId = orderId; }
+    }
+
+    /// <summary>너무 늦어 매장이 주문을 취소했다 (M2).</summary>
+    public sealed class RetailOrderCancelled : SimEvent
+    {
+        /// <summary>매장 ID.</summary>
+        public readonly string RetailerId;
+
+        /// <summary>모델 ID.</summary>
+        public readonly string ModelId;
+
+        /// <summary>수량.</summary>
+        public readonly int Qty;
+
+        /// <summary>값으로 만든다.</summary>
+        public RetailOrderCancelled(string retailerId, string modelId, int qty) { RetailerId = retailerId; ModelId = modelId; Qty = qty; }
+    }
+
     /// <summary>정체 경고 사유 (Loc 키 ui.debug.stall.{reason}).</summary>
     public static class StallReasons
     {

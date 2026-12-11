@@ -248,7 +248,7 @@ namespace SofaSoGood.Core.Systems
                 string next = ProductionOps.NextProcess(ctx.Data, s.Item(c.Items[0]));
                 if (next == null && final)
                 {
-                    var o = FreeOutbound(s, ctx);
+                    var o = FreeOutbound(s, ctx, s.Item(c.Items[0]).ProductId);
                     if (o != null) return new HaulTask { Kind = HaulKind.MoveToOutbound, StationIndex = index, CartId = c.Id, TargetSpot = o.Id };
                 }
                 else if (next == s.Stations[index].Process && inSpot != null && !SpotTargeted(s, inSpot.Id))

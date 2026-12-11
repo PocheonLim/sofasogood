@@ -122,6 +122,27 @@ namespace SofaSoGood.Core.Sim
         /// <summary>이번 달 이미 낸 월급 (해고한 직원의 일할 월급). 정산 때 월급에 더하고 0으로.</summary>
         public long MonthSalaryPaid;
 
+        /// <summary>이번 달 자사 모델 자재비 (살 때 바로 낸다, M2).</summary>
+        public long MonthMaterials;
+
+        /// <summary>이번 달 자사 모델 판매액 (MonthRevenue에 들어 있다, M2).</summary>
+        public long MonthOwnRevenue;
+
+        /// <summary>자사 모델 사업을 열었는지 (M2).</summary>
+        public bool OwnModelsOpen;
+
+        /// <summary>하청 누적 납품 수 (M2).</summary>
+        public int DeliveredSubcontract;
+
+        /// <summary>자사 모델 누적 판매 수 (M2).</summary>
+        public int OwnSold;
+
+        /// <summary>자사 모델 상태 (models.json 순서, M2).</summary>
+        public List<ModelState> Models = new List<ModelState>();
+
+        /// <summary>매장 상태 (retailers.json 순서, M2).</summary>
+        public List<RetailerState> Retailers = new List<RetailerState>();
+
         /// <summary>현금이 음수로 월말을 맞은 연속 달 수.</summary>
         public int NegativeMonths;
 
@@ -145,11 +166,11 @@ namespace SofaSoGood.Core.Sim
             return null;
         }
 
-        /// <summary>끝나지 않은 주문 수.</summary>
+        /// <summary>끝나지 않은 하청 주문 수 (진행 한도는 하청만 센다).</summary>
         public int OpenOrderCount()
         {
             int n = 0;
-            for (int i = 0; i < Orders.Count; i++) if (Orders[i].State != OrderState.Done) n++;
+            for (int i = 0; i < Orders.Count; i++) if (Orders[i].Kind == OrderKind.Subcontract && Orders[i].State != OrderState.Done) n++;
             return n;
         }
 

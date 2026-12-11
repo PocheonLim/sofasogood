@@ -29,6 +29,8 @@ namespace SofaSoGood.Core.Data
         public const string OffersFile = "offers.json";
         public const string EventsFile = "events.json";
         public const string BalanceFile = "balance.json";
+        public const string ModelsFile = "models.json";
+        public const string RetailersFile = "retailers.json";
 
         static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
         {
@@ -53,6 +55,9 @@ namespace SofaSoGood.Core.Data
             d.Offers = Read<OffersDef>(source, OffersFile, r.Errors);
             d.Events = Read<EventsDef>(source, EventsFile, r.Errors);
             d.Balance = Read<BalanceDef>(source, BalanceFile, r.Errors);
+            d.Business = Read<BusinessDef>(source, ModelsFile, r.Errors);
+            d.Retail = Read<RetailDef>(source, RetailersFile, r.Errors);
+            d.BuildModelProducts();
             if (d.Workers != null && !string.IsNullOrEmpty(d.Workers.NamePoolKey))
             {
                 d.NamesLocale = locale;

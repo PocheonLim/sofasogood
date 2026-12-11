@@ -53,7 +53,7 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < s.Orders.Count; i++)
             {
                 var o = s.Orders[i];
-                if (o.State == OrderState.Done || Rank(s, o.Id) != int.MaxValue) continue;
+                if (o.Kind == OrderKind.Retail || o.State == OrderState.Done || Rank(s, o.Id) != int.MaxValue) continue;
                 int at = q.Count;
                 for (int k = q.Count - 1; k >= 0 && PickupOf(s, q[k]) > o.PickupDay; k--) at = k;
                 q.Insert(at, new List<int> { o.Id });

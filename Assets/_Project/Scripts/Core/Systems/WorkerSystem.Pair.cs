@@ -168,6 +168,8 @@ namespace SofaSoGood.Core.Systems
             var go = Leaver(s, a, b, asm, pack);
             if (!NearestFreeSpot(s, ctx, ctx.Factory.Stations[asm], go, out var spot)) return;
             var freed = go.TargetSpot;
+            // 포장대 작업 자리가 아닌 칸에 남았으면(내려놓은 자리) 그 칸을 이어받게 하지 않는다
+            if (!go.HasTargetSpot || !IsOperatorSpot(ctx.Factory.Stations[pack], freed)) return;
             EndHelp(go);
             go.CommitItem = -1;
             GoTo(s, ctx, go, s.Stations[asm].Id, spot, go.Assignment != s.Stations[asm].Id);

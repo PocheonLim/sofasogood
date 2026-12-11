@@ -58,6 +58,9 @@ namespace SofaSoGood.Core.Data
     [Serializable]
     public sealed class ProductDef
     {
+        /// <summary>얕은 복사 (자사 모델 제품을 만들 때, M2).</summary>
+        public ProductDef Clone() => (ProductDef)MemberwiseClone();
+
         public string Id;
         public string NameKey;
         public string Size;
@@ -171,6 +174,9 @@ namespace SofaSoGood.Core.Data
     public sealed class OutboundDef
     {
         public GridPos[] Cells;
+
+        /// <summary>자사 모델 재고 칸 (라인업 슬롯마다 하나, M2).</summary>
+        public GridPos[] StockCells;
         public GridPos[] WorkSpots;
     }
 
@@ -442,6 +448,9 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>막는 대차 치우기가 이 시간(초) 동안 나아가지 못하면 그만둔다.</summary>
         public double ClearStuckSeconds;
+
+        /// <summary>공장이 이만큼(초) 멈춰 있으면 서로 기다리는 일들을 놓게 한다 (M2).</summary>
+        public double RescueSeconds;
 
         /// <summary>대차를 잡은 방향(밀기·당기기)을 바꾸는 시간(초).</summary>
         public double RegripSeconds;

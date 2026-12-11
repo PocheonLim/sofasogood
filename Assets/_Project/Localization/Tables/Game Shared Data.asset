@@ -87,6 +87,30 @@ MonoBehaviour:
     m_Key: product.bed.name
     m_Metadata:
       m_Items: []
+  - m_Id: 1226863061258240
+    m_Key: product.bed_basic.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1226863107395584
+    m_Key: product.bed_storage.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1226863107395585
+    m_Key: product.bed_drawer.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1226863107395586
+    m_Key: retailer.shop_sunny.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1226863107395587
+    m_Key: retailer.shop_maru.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1226863111589888
+    m_Key: retailer.shop_dalbit.name
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

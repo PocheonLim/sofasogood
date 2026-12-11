@@ -282,6 +282,12 @@ namespace SofaSoGood.Core.Model
         /// <summary>2인 들기를 혼자 하는지 (짝이 없어 느리게 든다).</summary>
         public bool Solo;
 
+        /// <summary>마주 온 다른 팀에게 길을 내주려고 물러나 있는지 (2인 들기, M2).</summary>
+        public bool Retreating;
+
+        /// <summary>물러나기 전에 가던 물건 칸.</summary>
+        public GridPos RetreatGoal;
+
         /// <summary>2인 들기: 내려놓을 곳이나 길을 기다린 시간(초).</summary>
         public double WaitSeconds;
 

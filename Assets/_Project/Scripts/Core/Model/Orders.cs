@@ -45,12 +45,26 @@ namespace SofaSoGood.Core.Model
         Done,
     }
 
+    /// <summary>주문 종류 (M2).</summary>
+    public enum OrderKind
+    {
+        /// <summary>하청: 거래처가 자재를 준다.</summary>
+        Subcontract,
+        /// <summary>매장 주문: 재고에서 나간다.</summary>
+        Retail,
+        /// <summary>재고 보충 작업: 자재를 사서 자사 모델을 만든다.</summary>
+        Restock,
+    }
+
     /// <summary>수락한 주문 (SPEC 7.4).</summary>
     [Serializable]
     public sealed class Order
     {
         /// <summary>고유 ID (양수. 디버그 자재는 음수 주문 ID를 쓴다).</summary>
         public int Id;
+
+        /// <summary>종류 (M2). 매장 주문의 ClientId는 매장 ID, 보충 작업은 null.</summary>
+        public OrderKind Kind;
 
         /// <summary>거래처 ID.</summary>
         public string ClientId;
@@ -70,7 +84,7 @@ namespace SofaSoGood.Core.Model
         /// <summary>픽업일 (누적 일수, 그날 시작에 트럭이 온다).</summary>
         public int PickupDay;
 
-        /// <summary>상차한 수.</summary>
+        /// <summary>상차한 수 (보충 작업은 재고 칸에 놓은 수).</summary>
         public int Delivered;
 
         /// <summary>상태.</summary>
@@ -142,6 +156,12 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>퇴직금 (M1.9).</summary>
         public long Severance;
+
+        /// <summary>자사 모델 자재비 (M2).</summary>
+        public long Materials;
+
+        /// <summary>매출 중 자사 모델 판매 (M2).</summary>
+        public long OwnRevenue;
 
         /// <summary>이익 = 매출 - 지출 합계.</summary>
         public long Profit;

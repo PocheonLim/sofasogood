@@ -22,6 +22,7 @@
     "towYieldSeconds": 6.0,
     "clearRetrySeconds": 0.5,
     "clearStuckSeconds": 15.0,
+    "rescueSeconds": 10.0,
     "regripSeconds": 0.3,
     "directCarryMaxTiles": 3,
     "handCarryTrips": 4,

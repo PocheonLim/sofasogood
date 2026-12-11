@@ -7,7 +7,7 @@ namespace SofaSoGood.Core.Sim
     [Serializable]
     public sealed class SaveFile
     {
-        /// <summary>세이브 형식 버전. M1은 1.</summary>
+        /// <summary>세이브 형식 버전. M1은 1, M2(자사 모델)는 2.</summary>
         public int Version;
 
         /// <summary>저장한 게임 시각 (누적 일수).</summary>
@@ -24,7 +24,7 @@ namespace SofaSoGood.Core.Sim
     public static class SaveCodec
     {
         /// <summary>지금 세이브 형식 버전.</summary>
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
 
         static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
         {
@@ -56,9 +56,15 @@ namespace SofaSoGood.Core.Sim
             return file;
         }
 
-        /// <summary>옛 버전 세이브를 지금 형식으로 고친다 (M1은 version 1뿐이라 할 일 없음).</summary>
+        /// <summary>옛 버전 세이브를 지금 형식으로 고친다. 없던 모델·매장 상태는 Simulation이 채운다.</summary>
         static void Migrate(SaveFile file)
         {
+            if (file.Version < 2)
+            {
+                // M1 → M2: 주문은 모두 하청(Kind 기본값)이었다. 누적 납품을 끝난 주문에서 센다
+                file.State.DeliveredSubcontract = 0;
+                foreach (var o in file.State.Orders) if (o.State == Model.OrderState.Done) file.State.DeliveredSubcontract += o.Qty;
+            }
             file.Version = CurrentVersion;
         }
 

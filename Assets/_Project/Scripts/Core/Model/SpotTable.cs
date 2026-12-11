@@ -38,8 +38,11 @@ namespace SofaSoGood.Core.Model
         /// <summary>같은 종류 안의 순번.</summary>
         public int Index;
 
+        /// <summary>자사 모델 재고 칸인지 (종류는 Outbound, 대차를 세우지 않는다, M2).</summary>
+        public bool Stock;
+
         /// <summary>대차를 놓을 수 있는 자리인지.</summary>
-        public bool HoldsCart => Kind == SpotKind.StationIn || Kind == SpotKind.StationOut || Kind == SpotKind.Stage || Kind == SpotKind.Outbound;
+        public bool HoldsCart => !Stock && (Kind == SpotKind.StationIn || Kind == SpotKind.StationOut || Kind == SpotKind.Stage || Kind == SpotKind.Outbound);
     }
 
     /// <summary>factories.json에서 만든 자리 목록과 스테이션별 자리 (게임 중 바뀌지 않는다).</summary>
@@ -80,6 +83,12 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>출고 영역 칸.</summary>
         public readonly List<Spot> Outbound = new List<Spot>();
+
+        /// <summary>자사 모델 재고 칸 (라인업 슬롯 순서, M2).</summary>
+        public readonly List<Spot> Stock = new List<Spot>();
+
+        /// <summary>완성품을 두는 모든 칸: 출고 칸 + 재고 칸.</summary>
+        public readonly List<Spot> Finished = new List<Spot>();
 
         /// <summary>공장 정의로 만든다.</summary>
         public SpotTable(FactoryDef f)
@@ -128,6 +137,15 @@ namespace SofaSoGood.Core.Model
                 Pallets.Add(Add("pallet." + k, SpotKind.Pallet, f.MaterialIn.PalletSpots[k], -1, k));
             for (int k = 0; k < f.Outbound.Cells.Length; k++)
                 Outbound.Add(Add("outbound." + k, SpotKind.Outbound, f.Outbound.Cells[k], -1, k));
+            if (f.Outbound.StockCells != null)
+                for (int k = 0; k < f.Outbound.StockCells.Length; k++)
+                {
+                    var sp = Add("stock." + k, SpotKind.Outbound, f.Outbound.StockCells[k], -1, k);
+                    sp.Stock = true;
+                    Stock.Add(sp);
+                }
+            Finished.AddRange(Outbound);
+            Finished.AddRange(Stock);
         }
 
         Spot Add(string id, SpotKind kind, GridPos pos, int station, int index)

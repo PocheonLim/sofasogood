@@ -211,7 +211,8 @@ namespace SofaSoGood.Core.Systems
                     if (!ClearHaul(ctx, w, j.Home, j.Far)) AbortClear(s, ctx, w);
                     return;
                 case ClearPhase.HaulHome:
-                    if (!ClearHauled(s, ctx, w, j.Home, j.Far)) return;
+                    if (!j.Rescued && j.Stuck > ctx.Data.Balance.Logistics.TowWaitSeconds && w.Path.Count == 0 && w.TrailFrom.Equals(j.Home)) { AbortClear(s, ctx, w); return; } // 되돌렸지만 안쪽에 갇혔다
+                    if (!ClearHauled(s, ctx, w, j.Home, j.Rescued ? (GridPos?)null : j.Far)) return;
                     if (j.HomeSpot != null && s.CartAt(j.HomeSpot) == null) Logistics.Detach(s, ctx, c, j.HomeSpot);
                     else Logistics.ParkCart(s, ctx, c, j.Home);
                     j.Attached = -1;
@@ -309,6 +310,14 @@ namespace SofaSoGood.Core.Systems
             if (j.Attached >= 0)
             {
                 if (!Centered(w) || OtherWorkerOn(s, w, w.TrailFrom)) { StopAtNearestTile(w); return; }
+                // 되돌려 놓으면 자기가 갇히는 자리다: 가던 쪽의 빈 칸에 세운다 (세웠다 치웠다를 되풀이하지 않게, M2)
+                if (j.Phase == ClearPhase.HaulHome && j.OwnCart < 0 && !j.Rescued && j.SavedHasTarget && Logistics.ParkTileNear(s, ctx, j.SavedTarget, w.Tile) is GridPos free && ClearHaul(ctx, w, free, null))
+                {
+                    j.Rescued = true;
+                    j.Home = free;
+                    j.HomeSpot = null;
+                    return;
+                }
                 if (j.Attached == j.OwnCart) { EndClear(s, ctx, w); return; }
                 Logistics.ParkCart(s, ctx, s.Cart(j.Attached), w.TrailFrom);
                 j.Attached = -1;

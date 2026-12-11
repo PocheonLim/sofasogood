@@ -99,7 +99,7 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < s.Orders.Count; i++)
             {
                 var o = s.Orders[i];
-                if (o.State != OrderState.Active || s.TotalDays + 1e-9 < o.PickupDay + ev.Truck.PickupWaitDays) continue;
+                if (o.Kind == OrderKind.Restock || o.State != OrderState.Active || s.TotalDays + 1e-9 < o.PickupDay + ev.Truck.PickupWaitDays) continue;
                 o.State = OrderState.Late;
                 ctx.Events.Emit(new OrderLate(o.Id));
             }
@@ -145,7 +145,7 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < s.Orders.Count; i++)
             {
                 var o = s.Orders[i];
-                if (o.State != OrderState.Active || o.ReadyDay >= 0 || today + 1 >= o.PickupDay) continue;
+                if (o.Kind == OrderKind.Restock || o.State != OrderState.Active || o.ReadyDay >= 0 || today + 1 >= o.PickupDay) continue;
                 if (CountInOutbound(s, ctx, o) < o.Qty - o.Delivered) continue;
                 o.ReadyDay = today;
                 int truckDay = today + 1;
@@ -217,13 +217,14 @@ namespace SofaSoGood.Core.Systems
         {
             var late = ctx.Data.Events.Late;
             int lateDays = order.State == OrderState.Late ? Math.Max(1, (int)Math.Floor(s.TotalDays + 1e-9) - order.PickupDay) : 0;
-            double penalty = Math.Min(late.MaxPenalty, late.PenaltyPerDay * lateDays);
+            double penalty = order.Kind == OrderKind.Retail ? 0 : Math.Min(late.MaxPenalty, late.PenaltyPerDay * lateDays);
             long paid = (long)Math.Round(order.UnitFee * (double)order.Qty * (1 - penalty));
             order.State = OrderState.Done;
             order.Paid = paid;
             order.LateDays = lateDays;
             s.Cash += paid;
             s.MonthRevenue += paid;
+            RetailSystem.OnCompleted(s, ctx, order);
             s.Items.RemoveAll(it => it.OrderId == order.Id && it.State == ItemState.Loaded);
             ctx.Events.Emit(new OrderCompleted(order.Id, paid, lateDays));
         }
@@ -244,18 +245,20 @@ namespace SofaSoGood.Core.Systems
             long salaries = s.MonthSalaryPaid;
             foreach (var w in s.Workers) if (!w.Fired) salaries += ProratedSalary(w, d, s.TotalDays);
             long rent = cfg.RentPerMonth != null && cfg.RentPerMonth.TryGetValue(s.FactoryId, out int r) ? r : 0;
-            long cost = salaries + rent + s.MonthRepairs + s.MonthSeverance;
+            long cost = salaries + rent + s.MonthRepairs + s.MonthSeverance + s.MonthMaterials;
             s.Cash -= salaries - s.MonthSalaryPaid + rent; // 수리비·퇴직금·해고 직원 월급은 낼 때 이미 뺐다 (M1.8·M1.9)
             var rep = new MonthReport
             {
                 Year = prev.Year, Month = prev.Month, Revenue = s.MonthRevenue, Salaries = salaries, Rent = rent,
-                Repairs = s.MonthRepairs, Severance = s.MonthSeverance, Profit = s.MonthRevenue - cost, CashEnd = s.Cash,
+                Repairs = s.MonthRepairs, Severance = s.MonthSeverance, Materials = s.MonthMaterials, OwnRevenue = s.MonthOwnRevenue, Profit = s.MonthRevenue - cost, CashEnd = s.Cash,
             };
             rep.ClerkKey = ClerkKey(d.Balance.Money, rep, ctx.Rng);
             s.Reports.Add(rep);
             s.MonthRevenue = 0;
             s.MonthRepairs = 0;
             s.MonthSeverance = 0;
+            s.MonthMaterials = 0;
+            s.MonthOwnRevenue = 0;
             s.MonthSalaryPaid = 0;
             ctx.Events.Emit(new MonthSettled(rep));
             s.NegativeMonths = s.Cash < 0 ? s.NegativeMonths + 1 : 0;
