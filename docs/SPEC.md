@@ -99,6 +99,8 @@ Game.Unity (MonoBehaviour)
 | `SetMultitask` | bool | 전체 겸업 허용 토글 (기본 true) |
 | `HireCandidate` | candidateId | 고용 (한도 확인) |
 | `FireWorker` | workerId | 해고, 퇴직금 지출 |
+| `LaunchModel` · `RetireModel` | modelId | (M2) 빈 슬롯에 출시(단종 예정이면 취소) · 단종 예정 |
+| `SetTargetStock` | modelId, target | (M2) 목표 재고. 음수면 자동 추천 |
 | `Debug*` | 다양 | 디버그 빌드 전용 (돈 추가, 주문 생성, 16배속) |
 
 ### SimEvent (View·UI 알림용, M1)
@@ -322,7 +324,8 @@ docs/
     },
     "outbound": {
       "cells": [[4, 6], [3, 6], [2, 6], [1, 6]],
-      "workSpots": [[0, 4], [0, 5], [0, 6], [0, 8]]
+      "workSpots": [[0, 4], [0, 5], [0, 6], [0, 8]],
+      "stockCells": [[4, 4], [7, 4], [9, 4]]
     },
     "dockOut": { "truckPos": [-1, 7], "workSpots": [[0, 7]] },
     "stations": [
@@ -357,7 +360,7 @@ docs/
 - M1.9R: 엣지 기계를 한 칸 왼쪽으로 옮겼다 (`pos` [7,1], 작업자 [7,2]·[9,2], 투입 [6,2], 완료 [10,1]). 완료 자리가 구석(11,1)이면 맞바꾸러 기계를 돌아가야 해서 길었다. 자재 적재 대차는 없앴다 (`carts`에서 [0,1] 제거): 가공이 자기 빈 투입 대차를 끌고 가서 싣는다. `materialIn.cartSpot`은 싣는 동안 대차를 세우는 자리로만 쓴다.
 - 스테이션: `operatorSpots`(작업자 자리, 개수 = 인원 한도), 투입은 `inputCart`(대차 자리) 또는 `inputFrom`(그 스테이션의 `dropSpots`에서 받음) 중 하나, 완료는 `outputCart`(대차 자리) 또는 `dropSpots`(완료품을 하나씩 내려놓는 바닥 칸) 중 하나. `outputCart2`(선택, M1.8R)는 두 번째 완료 대차 자리다: 채우던 대차 → 빈 대차 순으로 싣고, 한 대차를 당겨 가는 동안 다른 대차에 계속 쌓는다. 기본 데이터에는 넣지 않았다 (시험 결과는 PROGRESS M1.8R). `autoOutput`은 기계 끝에 자동으로 쌓이는 표시용 플래그(엣지).
 - `materialIn`: `palletSpots`(파렛트 자리), `cartSpot`(자재 적재 대차 자리), `workSpots`(하역·싣기 자리).
-- `outbound`: 출고 대기 영역 `cells`, 출고 작업 자리 `workSpots`. 창고 건물은 없다.
+- `outbound`: 출고 대기 영역 `cells`, 출고 작업 자리 `workSpots`. 창고 건물은 없다. `stockCells`(M2)는 자사 모델 재고 칸으로, 라인업 슬롯 번호와 짝이다 (슬롯 하나 = 칸 하나).
 - M1.7R: 조립 `dropSpots`를 포장대(3,6) 옆으로 옮겼다 (전 [7,6],[6,6],[6,7]). 포장 작업자가 들어 오는 거리가 짧아진다. 조립품은 조립이 끝나면 내려놓는 칸에 바로 놓이므로 조립 쪽 걸음은 늘지 않는다.
 - `carts`: 대차 시작 자리. 길이가 공장의 대차 수다.
 - 검증(M1.9R, 테스트 `Layout_AllWorkSpotsConnected_WithCartsAtSpotsAndWaitTiles`): 모든 대차 자리와 대기 칸에 대차가 서 있어도 모든 작업 자리끼리 길이 있다. 빈 대차를 세울 칸을 고를 때도 그 칸에 세우면 길이 끊기는 칸은 고르지 않는다.
@@ -471,6 +474,7 @@ docs/
 - `money.clerkMarginBands` (M1.7, 오름차순 3개): 이익률(이익 / 매출, 매출 0이면 이익 부호) 경계. 첫 값 미만 `loss`, 둘째 미만 `thin`, 셋째 미만 `ok`, 이상 `great`.
 - `money.clerkVariants` (M1.7, ≥ 1): 구간마다 문구 수. 키 `clerk.month.{구간}.{1..n}`을 시뮬레이션 난수로 고른다.
 
+- `logistics.rescueSeconds` (M2, 10): 공장이 이 시간 동안 멈추면 빈손으로 기다리는 운반 일을 모두 놓고 다시 고른다 (14.5).
 - `logistics.soloLargeCarrySpeedMultiplier` (M1.10R 후속): 큰 가구를 짝 없이 혼자 들고 걷는 속도 배율 (`pairWaitTimeout` 뒤 혼자 들 때). 2인 운반(`pairCarrySpeedMultiplier`)보다 확실히 느리게 둔다.
 - `logistics.pullMinItems`는 없앴다 (7.3 "이송 묶음"이 대신한다). `pullMinLoad`·`prestageMaxItems`는 역할 고정에서 쓰지 않는다 (M1 비활성).
 
@@ -692,7 +696,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 
 - 시작 자금 `startCash`.
 - 월말 정산: 월급 합계 + 임대료(`rentPerMonth[factory]`) 지출. `MonthReport { revenue, salaries, rent, repairs, severance, profit, cashEnd }`를 이벤트로 보낸다.
-  - (M1.7) 매출은 그 달 입금 합계. 수리비·퇴직금은 낼 때 현금에서 빠지고 정산 표에는 합계만 적는다 (M1.8·M1.9). 이익 = 매출 − 월급 − 임대료 − 수리비 − 퇴직금. 월 경계(다음 달 첫 스텝)에서 처리하고 보고서의 달은 지난달이다. 보고서는 `GameState.Reports`에 쌓인다.
+  - (M1.7) 매출은 그 달 입금 합계. 수리비·퇴직금은 낼 때 현금에서 빠지고 정산 표에는 합계만 적는다 (M1.8·M1.9). 이익 = 매출 − 월급 − 임대료 − 수리비 − 퇴직금 (M2: − 자재비). 월 경계(다음 달 첫 스텝)에서 처리하고 보고서의 달은 지난달이다. 보고서는 `GameState.Reports`에 쌓인다.
 - 정산 팝업에는 경리 실장의 한 줄 코멘트를 띄운다. 이익률 구간(`money.clerkMarginBands`)별 `loss`·`thin`·`ok`·`great` × `clerkVariants`개 (`clerk.month.loss.1` 등).
 - (M1.7) 팝업이 떠 있는 동안 일시정지(배속 0)하고, 확인하면 원래 배속으로 돌아간다.
 - 현금이 음수로 월말을 맞은 달이 `bankruptcyMonths` 연속이면 `GameOverWarning`. M1에서는 경고만 하고 게임은 계속된다.
@@ -722,7 +726,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 ### 7.9 세이브
 
 - `SaveFile { version, savedAtGameDay, rngState, state: GameState }`를 JSON으로 `Application.persistentDataPath/saves/`에 저장한다.
-- 자동 저장: 매월 1일. 수동 저장 슬롯 3개. 로드 시 `version`이 다르면 마이그레이션 함수를 거친다 (M1은 version 1).
+- 자동 저장: 매월 1일. 수동 저장 슬롯 3개. 로드 시 `version`이 다르면 마이그레이션 함수를 거친다 (M1은 version 1, M2부터 version 2. 14.6).
 - (M1.10 구현) Core `SaveCodec`(Newtonsoft, `ObjectCreationHandling.Replace`): `Serialize(state)`, `Deserialize(json, out error)`(깨진 파일·더 새 버전은 null), `Fingerprint(state)`(결정론 비교용). 시스템 안에 따로 들고 있는 상태는 없다(경로 캐시뿐)라 `GameState`만 저장하면 이어서 똑같이 돈다.
 - Unity `SaveService`: `saves/auto.json`, `saves/slot1~3.json`. 배치 모드(테스트·캡처)는 `saves_batch/`. 임시 파일에 쓰고 바꿔치기. 자동 저장은 월말 정산(`MonthSettled`) 직후, 캡처 시나리오는 안 함.
 - 불러오기: `Boot.LoadGame(file)` → 씬을 다시 읽고 새 Boot가 그 상태로 시작한다 (뷰를 전부 코드로 만들므로). 배속은 기본 배속으로 (저장 창이 일시정지한 상태를 가져오지 않게).
@@ -738,6 +742,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | 파렛트 자리 | 바닥 칸 나무색 마름모 표시 | `tile_pallet` |
 | 내려놓는 자리 | 바닥 칸 밝은 테두리 마름모 | `tile_drop` |
 | 출고 영역 | 바닥 칸 초록 반투명 + "출고" 라벨(영역 앞쪽 가장자리 바깥. "자재" 라벨은 자재 구역 바깥 x− 쪽) | `tile_outbound` |
+| 재고 칸 (M2) | 바닥 칸 보라 반투명 + 칸마다 "재고" 라벨 | `tile_stock` |
 | 대차 | 작은 회청색 아이소 블록(36px) + 적재물 상자 최대 6개 + 개수 (맨 위 상자 1px 위, 닫히면 주황 글자) | `obj_cart` |
 | 파렛트 | 나무색 납작 블록(44px) + 자재 상자 최대 8개 + 개수 | `obj_pallet` |
 | 아이템 | 작은 사각형, 단계별 색: 자재 베이지, 가공 연한 나무색, 엣지 테두리 있는 나무색, 조립 갈색, 포장 골판지색 | `item_{productId}_{stage}` |
@@ -845,7 +850,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 
 ### M2 — 자사 모델과 재고 (선제조 후주문)
 
-범위: 하청과 별개로 자사 모델 판매. 모델별 목표 재고량(판매 추세 기반 자동 추천 + 플레이어 조정), 재고 부족 시 재고 담당 알림과 우선 생산(느낌표 연출), 판매 라인업 슬롯(1단계 3개)과 신선도 감소, 단종 선택, 소매 거래처 기본(주문 발생만), 자재 구매비. 상세: GDD "주문·판매 시스템".
+범위: 하청과 별개로 자사 모델 판매. 모델별 목표 재고량(판매 추세 기반 자동 추천 + 플레이어 조정), 재고 부족 시 알림과 우선 생산(느낌표 연출은 아트 단계), 판매 라인업 슬롯(1단계 3개)과 신선도 감소, 단종 선택, 소매 거래처 기본(주문 발생만), 자재 구매비. 상세: 14장, `docs/specs/M2.md`, GDD "주문·판매 시스템".
 
 ### M3 — 가구 개발
 
@@ -899,3 +904,62 @@ Claude Code는 MCP 없이 배치 모드로 Unity를 다룬다. 공통 인자: `"
 - M0 시나리오: `factory_idle`, `factory_zoomout`(축소 줌), `data_error`(데이터를 일부러 깨뜨려 오류 화면 확인).
 
 M1 기본 시나리오: `factory_idle`(시작 직후), `factory_busy`(주문 3개 진행 중, 디버그 오버레이), `bottleneck_edge`(엣지에 1명만 배치), `logistics_flow`(M1.5R: 시작 직원 + 조립 1명, 주문 3개, 4배속, 시작·중간·막힘 3장 — 시나리오의 `ShotSeconds`가 찍을 시각을 정한다), `ui_orders`, `ui_workers`, `settlement`(월말 팝업).
+
+M2 시나리오: `model_list`, `retailer_order`, `restock_job`, `priority_mixed`, `material_purchase`, `unlock_notice`, `save_migration` (`CaptureScenario.SavePath`로 v1 세이브를 불러온다).
+
+---
+
+## 14. 자사 모델과 재고 (M2)
+
+설계와 이유는 `docs/specs/M2.md`. 여기는 구현 기준이다. Core `RetailSystem`(해금·매장·보충·신선도)과 `Stock`(재고 계산)이 맡고, 시스템 순서는 Clock → Offer → **Retail** → Truck → Money → … 이다.
+
+### 14.1 `models.json`
+
+| 필드 | 뜻 |
+| --- | --- |
+| `models[].id` · `nameKey` | 모델 ID(곧 제품 ID)와 이름 키 |
+| `models[].baseProduct` · `times` | 복사할 기준 제품과 덮어쓸 공정 시간(초). 공정 순서·크기·적재 규칙은 기준 제품과 같다 |
+| `models[].materialCost` · `price` | 1개 자재비 · 기본 출고가. 실제 출고가 = `price` × 신선도 × 매장 `priceMultiplier` (10 단위 반올림) |
+| `models[].unlockSold` | 자사 모델을 이만큼 팔면 열린다 (0 = 사업 시작과 함께) |
+| `lineupSlots` | 공장별 라인업 슬롯 수. 공장의 `stockCells` 수를 넘지 않는다 |
+| `unlock` | 사업을 여는 조건: `deliveredSubcontract`(하청 납품 누적) **또는** `cash` |
+| `freshness` | `monthlyDecay`(판매 중 달마다 줄어듦), `min`(바닥), `monthlyRest`(쉬는 동안 달마다 회복) |
+| `stock` | `coverDays`(추천 목표 재고가 덮는 날), `trendDays`(수요를 보는 기간), `maxPerModel`(공장 안 최대 수), `minBatch`(보충 최소 묶음), `materialDelayDays`(자재 트럭 지연), `cashReserve`(자재를 살 때 남겨 둘 현금) |
+
+### 14.2 `retailers.json`
+
+| 필드 | 뜻 |
+| --- | --- |
+| `retailers[].models` | 고르는 모델과 가중치. 판매 중인 것 중에서만 고른다 |
+| `intervalDays` · `qty` · `leadDays` | 주문 간격 · 수량 · 납기의 [최소, 최대] |
+| `priceMultiplier` · `unlockSold` | 출고가 배율 · 거래가 열리는 자사 판매 수 |
+| `rules` | 관계도: `relationStart`, `onTime`, `late`, `cancel`, `cancelAfterDays`, `goodAt`·`goodInterval`, `slowBelow`·`slowInterval`, `pauseBelow`·`pauseDays`·`pauseReturn` |
+
+### 14.3 재고·보충·매장 주문
+
+- 재고 = 재고 칸에 있고 `Item.OrderId == 0`인 완성품. 하청 완성품은 출고 칸, 자사 모델은 자기 슬롯의 재고 칸만 쓴다. 재고 칸에는 대차를 세우지 않는다.
+- 보충 작업 = `OrderKind.Restock` 주문. 모델마다 하나, 하루 시작에 판단. 필요량 = 못 채운 매장 주문 + 목표 − (재고 + 만드는 중 + 오는 자재). 자재비는 만드는 순간 내고 자재 트럭이 `materialDelayDays`일 뒤 온다.
+- 매장 주문 = `OrderKind.Retail` 주문. 재고를 납기 순으로 배정하고, 다 배정되면 하청과 같은 픽업 흐름(7.5)으로 나간다. 늦어도 대금은 그대로고 관계도만 깎인다. 납기 + `cancelAfterDays`가 지나면 취소된다.
+
+### 14.4 우선순위
+
+- 하청과 보충 작업이 같은 `OrderQueue`에 있다. 보충 작업의 납기는 `Stock.NoDue`라 자동 정렬이면 하청 아래에 선다. 품절이면 매장 주문의 납기를 받아 올라간다 (수동 정렬이어도 품절되는 순간 한 번 옮긴다). 매장 주문은 목록에 넣지 않는다. 진행 주문 한도는 하청만 센다.
+
+### 14.5 현장 규칙에 더한 것
+
+재고 칸 때문에 길이 겹치는 곳이 늘어 생긴 멈춤을 푸는 규칙이다. 멈추지 않으면 하청만 할 때의 동작은 M1과 같다.
+
+- 마주 선 두 팀은 한 팀이 든 채 물러난다 (`TryRetreat`·`ResumeLift`, 트럭에 싣는 팀 먼저).
+- 세운 대차로 정한 길이 막혔으면 사람이 선 칸을 지나는 길로 다시 잡는다 (`ReroutePair`).
+- `rescueSeconds` 동안 공장이 멈추면 빈손으로 기다리는 일을 놓는다. 되돌리면 스스로 갇히는 대차는 다른 빈 칸에 세운다.
+- 곧 떠날(예약된) 완료 대차로는 자사 모델을 들고 가지 않는다. 재고 칸에 내리다 15초 막히면 먼저 내린다.
+
+### 14.6 세이브 v2
+
+v1을 불러오면: 누적 하청 납품 = 끝난 주문 수량의 합, 모델·매장 상태는 새로 만든다. 재고 칸에 서 있던 대차는 가까운 빈 칸으로 옮긴다. 실제 v1 파일(`Assets/Tests/EditMode/Fixtures/save_v1.json`)로 검사한다.
+
+### 14.7 UI
+
+- HUD "모델" → 오른쪽 패널(`ModelsPanel`): 묶인 자재비, 모델(재고/목표, 출고가, 신선도, 목표 −/+/자동, 출시·단종), 매장(관계도, 최근 주문). 주문·직원 패널과 서로 닫는다.
+- 주문 패널: 보충 작업은 순위 목록에 함께, 매장 주문은 아래 따로. 정산 팝업: 자사 모델 매출(매출 중)과 자재비 줄.
+- 사업 시작·모델 해금은 경리 실장 팝업(`NoticePopup`, 일시정지), 나머지는 토스트.
