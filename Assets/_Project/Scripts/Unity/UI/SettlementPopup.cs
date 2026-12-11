@@ -52,6 +52,8 @@ namespace SofaSoGood.Unity.UI
             _title.text = Loc.Get("ui.settlement.title", r.Year, r.Month);
             _table.Clear();
             AddRow("ui.settlement.revenue", MoneyFormat.Format(r.Revenue, sym), false);
+            if (r.OwnRevenue != 0) AddRow("ui.settlement.own_revenue", MoneyFormat.Format(r.OwnRevenue, sym), false);
+            if (r.Materials != 0) AddRow("ui.settlement.materials", MoneyFormat.Format(-r.Materials, sym), false);
             AddRow("ui.settlement.salaries", MoneyFormat.Format(-r.Salaries, sym), false);
             AddRow("ui.settlement.rent", MoneyFormat.Format(-r.Rent, sym), false);
             if (r.Repairs != 0) AddRow("ui.settlement.repairs", MoneyFormat.Format(-r.Repairs, sym), false);

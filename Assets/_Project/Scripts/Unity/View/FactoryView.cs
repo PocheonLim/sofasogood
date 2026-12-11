@@ -33,6 +33,8 @@ namespace SofaSoGood.Unity.View
         static readonly Color DropLine = new Color32(0xE8, 0xD8, 0xB0, 0x90);
         static readonly Color OutboundFill = new Color32(0x5B, 0x9B, 0x6B, 0x50);
         static readonly Color OutboundLine = new Color32(0x5B, 0x9B, 0x6B, 0xC0);
+        static readonly Color StockFill = new Color32(0x8A, 0x6B, 0xC8, 0x60);
+        static readonly Color StockLine = new Color32(0x8A, 0x6B, 0xC8, 0xE0);
 
         readonly Dictionary<string, Transform> _stations = new Dictionary<string, Transform>();
         readonly Dictionary<string, int> _heights = new Dictionary<string, int>();
@@ -108,6 +110,9 @@ namespace SofaSoGood.Unity.View
                 var below = new Vector3(0, -AreaLabelDropPx / PlaceholderSprites.PixelsPerUnit, 0);
                 labels.Add(Anchor("label_material", OuterEdge(materialCells) + MaterialLabelShift()), below, Loc.Get("ui.factory.material_in"), "area-label");
                 labels.Add(Anchor("label_outbound", FrontEdge(factory.Outbound.Cells)), below, Loc.Get("ui.factory.outbound"), "area-label");
+                // 자사 모델 재고 칸 (M2): 칸마다
+                if (factory.Outbound.StockCells != null)
+                    foreach (var c in factory.Outbound.StockCells) labels.Add(Anchor("label_stock", FrontEdge(new[] { c })), below, Loc.Get("ui.factory.stock"), "area-label");
             }
         }
 
@@ -153,6 +158,8 @@ namespace SofaSoGood.Unity.View
             var drop = PlaceholderSprites.FloorMark("drop_spot", DropFill, DropLine, 8);
             var outbound = PlaceholderSprites.FloorMark("outbound_cell", OutboundFill, OutboundLine, 1);
             foreach (var p in f.Outbound.Cells) Mark(root, SpriteCatalog.Get("tile_outbound", () => outbound), p);
+            var stock = PlaceholderSprites.FloorMark("stock_cell", StockFill, StockLine, 1);
+            if (f.Outbound.StockCells != null) foreach (var p in f.Outbound.StockCells) Mark(root, SpriteCatalog.Get("tile_stock", () => stock), p);
             foreach (var p in f.MaterialIn.PalletSpots) Mark(root, SpriteCatalog.Get("tile_pallet", () => pallet), p);
             if (f.MaterialIn.StageCells != null) foreach (var p in f.MaterialIn.StageCells) Mark(root, SpriteCatalog.Get("tile_cart_spot", () => cart), p);
             foreach (var st in f.Stations)

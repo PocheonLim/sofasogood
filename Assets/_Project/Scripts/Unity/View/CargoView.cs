@@ -81,9 +81,9 @@ namespace SofaSoGood.Unity.View
                 p.Root.localPosition = IsoMapper.GridToWorld(sp.Pos.X, sp.Pos.Y);
                 _pallets[sp.Id] = p;
             }
-            foreach (var sp in _sim.Spots.Outbound)
+            foreach (var sp in _sim.Spots.Finished)
             {
-                var p = NewPile("floor_" + sp.Index, null, FloorBoxes, 0);
+                var p = NewPile("floor_" + sp.Id, null, FloorBoxes, 0);
                 p.Base.enabled = false; // 바닥에 바로 쌓는다
                 p.Root.localPosition = IsoMapper.GridToWorld(sp.Pos.X, sp.Pos.Y);
                 _floors[sp.Id] = p;

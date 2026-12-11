@@ -18,6 +18,8 @@ namespace SofaSoGood.Unity.UI
         readonly VisualElement _panel;
         readonly VisualElement _offers;
         readonly VisualElement _orders;
+        readonly Label _retailHead;
+        readonly VisualElement _retail;
         readonly Button _toggle;
         readonly StringBuilder _sb = new StringBuilder(128);
         string _sig;
@@ -57,6 +59,11 @@ namespace SofaSoGood.Unity.UI
             list.Add(ordersHead);
             _orders = new VisualElement();
             list.Add(_orders);
+            _retailHead = new Label(Loc.Get("ui.orders.retail"));
+            _retailHead.AddToClassList("panel-section");
+            list.Add(_retailHead);
+            _retail = new VisualElement();
+            list.Add(_retail);
             _panel.style.display = DisplayStyle.None;
             ui.Root.Add(_panel);
         }
@@ -82,7 +89,7 @@ namespace SofaSoGood.Unity.UI
             _sb.Append(today).Append('|');
             foreach (var o in s.Offers) _sb.Append(o.Id).Append(',');
             _sb.Append('|');
-            foreach (var o in s.Orders) _sb.Append(o.Id).Append(':').Append((int)o.State).Append(':').Append(o.Delivered).Append(':').Append(o.ReadyDay).Append(',');
+            foreach (var o in s.Orders) _sb.Append(o.Id).Append(':').Append((int)o.State).Append(':').Append(o.Delivered).Append(':').Append(o.ReadyDay).Append(':').Append(o.PickupDay).Append(':').Append(o.Kind == OrderKind.Retail ? Stock.Unfilled(s, o) : 0).Append(',');
             _sb.Append(s.OrderQueueManual ? 'M' : 'A');
             foreach (var g in s.OrderQueue)
             {
@@ -139,11 +146,17 @@ namespace SofaSoGood.Unity.UI
             foreach (var o in s.Orders)
             {
                 // 끝난 주문은 7일 동안만 보여 준다
-                if (o.State != OrderState.Done || today - o.PickupDay - o.LateDays > 7) continue;
+                if (o.Kind == OrderKind.Retail || o.State != OrderState.Done || today - o.PickupDay - o.LateDays > 7) continue;
                 shown++;
                 _orders.Add(OrderRow(o, today, sym, -1));
             }
             if (shown == 0) _orders.Add(Muted(Loc.Get("ui.orders.no_orders")));
+
+            // 매장 주문 (M2): 만드는 일이 아니라 재고에서 내보내는 일이라 순위가 없다
+            _retail.Clear();
+            foreach (var o in s.Orders)
+                if (o.Kind == OrderKind.Retail && (o.State != OrderState.Done || today - o.PickupDay - o.LateDays <= 7)) _retail.Add(OrderRow(o, today, sym, -1));
+            _retailHead.style.display = _retail.childCount > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         /// <summary>주문 한 줄. rank가 0 이상이면 순위와 순위 버튼을 붙인다.</summary>
@@ -152,17 +165,27 @@ namespace SofaSoGood.Unity.UI
             var s = _sim.State;
             var row = Row();
             if (rank >= 0) row.Add(Sub(Loc.Get(s.OrderQueue[rank].Count > 1 ? "ui.orders.rank.group" : "ui.orders.rank", rank + 1)));
-            row.Add(Text(Loc.Get("ui.orders.order.line1", ClientName(o.ClientId), ProductName(o.ProductId), o.Delivered, o.Qty)));
+            bool retail = o.Kind == OrderKind.Retail, restock = o.Kind == OrderKind.Restock;
+            int missing = retail && o.State != OrderState.Done ? Stock.Unfilled(s, o) : 0;
+            row.Add(Text(restock ? Loc.Get("ui.orders.restock.line1", ProductName(o.ProductId), o.Delivered, o.Qty) : Loc.Get("ui.orders.order.line1", ClientName(o.ClientId), ProductName(o.ProductId), o.Delivered, o.Qty)));
             string sub;
             switch (o.State)
             {
+                case OrderState.Active when restock && o.PickupDay >= Stock.NoDue:
+                    sub = Loc.Get("ui.orders.restock.normal", MoneyFormat.Format((long)o.Qty * _sim.Data.Business.Model(o.ProductId).MaterialCost, sym));
+                    break;
+                case OrderState.Active when restock:
+                    sub = o.PickupDay >= today ? Loc.Get("ui.orders.restock.short", o.PickupDay - today) : Loc.Get("ui.orders.restock.overdue", today - o.PickupDay);
+                    break;
+                case OrderState.Active when missing > 0: sub = Loc.Get("ui.orders.retail.short", missing, Math.Max(0, o.PickupDay - today)); break;
+                case OrderState.Late when missing > 0: sub = Loc.Get("ui.orders.retail.late", missing, Math.Max(1, today - o.PickupDay)); break;
                 case OrderState.Done: sub = Loc.Get("ui.orders.order.done", MoneyFormat.Format(o.Paid, sym), o.LateDays); break;
                 case OrderState.Late: sub = Loc.Get("ui.orders.order.late", Math.Max(1, today - o.PickupDay)); break;
                 case OrderState.Active when o.ReadyDay >= 0: sub = Loc.Get("ui.orders.order.ready", MoneyFormat.Format((long)o.UnitFee * o.Qty, sym)); break;
                 default: sub = Loc.Get("ui.orders.order.active", Math.Max(0, o.PickupDay - today), MoneyFormat.Format((long)o.UnitFee * o.Qty, sym)); break;
             }
             var l = Sub(sub);
-            if (o.State == OrderState.Late) l.AddToClassList("row-warn");
+            if (o.State == OrderState.Late || missing > 0 || (restock && o.PickupDay < Stock.NoDue)) l.AddToClassList("row-warn");
             row.Add(l);
             if (rank < 0 || s.OrderQueue.Count < 2 && s.OrderQueue[rank].Count < 2) return row;
             var buttons = new VisualElement();
@@ -195,6 +218,8 @@ namespace SofaSoGood.Unity.UI
         string ClientName(string id)
         {
             foreach (var c in _sim.Data.Clients) if (c.Id == id) return Loc.Get(c.NameKey);
+            var r = _sim.Data.Retail.Retailer(id);
+            if (r != null) return Loc.Get(r.NameKey);
             return id;
         }
 

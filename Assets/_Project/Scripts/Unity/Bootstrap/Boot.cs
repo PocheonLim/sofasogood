@@ -63,6 +63,12 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>직원 패널 (M1.9).</summary>
         public WorkersPanel Staff { get; private set; }
 
+        /// <summary>모델·매장 패널 (M2).</summary>
+        public ModelsPanel Models { get; private set; }
+
+        /// <summary>경리 실장 소식 팝업 (M2).</summary>
+        public NoticePopup News { get; private set; }
+
         /// <summary>월말 정산 팝업 (M1.7).</summary>
         public SettlementPopup Settlement { get; private set; }
 
@@ -124,6 +130,7 @@ namespace SofaSoGood.Unity.Bootstrap
         {
             ulong entropy = Scenario != null ? Scenario.Seed : (ulong)DateTime.UtcNow.Ticks;
             GameState state;
+            if (Scenario?.SavePath != null) _pendingLoad = SaveCodec.Deserialize(System.IO.File.ReadAllText(Scenario.SavePath), out _);
             bool loaded = _pendingLoad != null;
             if (loaded)
             {
@@ -153,11 +160,14 @@ namespace SofaSoGood.Unity.Bootstrap
             Hud = new HudController(UI, Simulation, CameraController);
             Orders = new OrdersPanel(UI, Simulation, Hud.Root);
             Staff = new WorkersPanel(UI, Simulation, Hud.Root);
-            Orders.Opened += () => Staff.SetVisible(false);
-            Staff.Opened += () => Orders.SetVisible(false);
+            Models = new ModelsPanel(UI, Simulation, Hud.Root);
+            Orders.Opened += () => { Staff.SetVisible(false); Models.SetVisible(false); };
+            Staff.Opened += () => { Orders.SetVisible(false); Models.SetVisible(false); };
+            Models.Opened += () => { Orders.SetVisible(false); Staff.SetVisible(false); };
             Saves = new SavePanel(UI, Simulation, Hud.Root, LoadGame) { Toast = Hud.ShowText };
             if (loaded) Hud.ShowText(Loc.Get("notice.loaded"));
             Settlement = new SettlementPopup(UI, Simulation);
+            News = new NoticePopup(UI, Simulation);
             if (Simulation.AllowDebug)
             {
                 Overlay = new DebugOverlay(UI, Simulation);
@@ -193,6 +203,8 @@ namespace SofaSoGood.Unity.Bootstrap
             Hud.Refresh(frameDelta);
             Orders.Refresh();
             Staff.Refresh();
+            Models.Refresh();
+            News.Refresh(Settlement.Visible);
             Overlay?.Refresh(frameDelta);
         }
 
@@ -263,6 +275,45 @@ namespace SofaSoGood.Unity.Bootstrap
                 case StationRepaired sr:
                     Hud.ShowText(Loc.Get("notice.station_repaired", StationName(sr.StationId)));
                     break;
+                case OwnModelsOpened _:
+                    News.Enqueue(Loc.Get("ui.news.own_models.title"), Loc.Get("ui.news.own_models.text"));
+                    break;
+                case ModelUnlocked mu:
+                    News.Enqueue(Loc.Get("ui.news.model.title"), Loc.Get("ui.news.model.text", ProductName(mu.ModelId)));
+                    break;
+                case ModelRetired mr:
+                    Hud.ShowText(Loc.Get("notice.model_retired", ProductName(mr.ModelId)));
+                    break;
+                case RetailerOpened rt:
+                    Hud.ShowText(Loc.Get("notice.retailer_open", ClientName(rt.RetailerId)));
+                    break;
+                case RetailerPaused rp:
+                    Hud.ShowText(Loc.Get("notice.retailer_paused", ClientName(rp.RetailerId)));
+                    break;
+                case RestockCreated rc:
+                {
+                    var o = s.Order(rc.OrderId);
+                    if (o != null) Hud.ShowText(Loc.Get("notice.restock_created", ProductName(o.ProductId), o.Qty, MoneyFormat.Format(rc.Cost, Simulation.Data.Config.CurrencySymbolKey)));
+                    break;
+                }
+                case RestockNoCash nc:
+                    Hud.ShowText(Loc.Get("notice.restock_no_cash", ProductName(nc.ModelId)));
+                    break;
+                case StockShort ss:
+                {
+                    var o = s.Order(ss.OrderId);
+                    if (o != null) Hud.ShowText(Loc.Get("notice.stock_short", ProductName(o.ProductId)));
+                    break;
+                }
+                case RetailOrderCreated rn:
+                {
+                    var o = s.Order(rn.OrderId);
+                    if (o != null) Hud.ShowText(Loc.Get("notice.retail_order", ClientName(o.ClientId), ProductName(o.ProductId), o.Qty));
+                    break;
+                }
+                case RetailOrderCancelled rx:
+                    Hud.ShowText(Loc.Get("notice.retail_cancelled", ClientName(rx.RetailerId), ProductName(rx.ModelId), rx.Qty));
+                    break;
                 case GameOverWarning gw:
                     Hud.ShowText(Loc.Get("notice.bankruptcy_warning", gw.Months));
                     break;
@@ -272,6 +323,8 @@ namespace SofaSoGood.Unity.Bootstrap
         string ClientName(string id)
         {
             foreach (var c in Simulation.Data.Clients) if (c.Id == id) return Loc.Get(c.NameKey);
+            var r = Simulation.Data.Retail.Retailer(id);
+            if (r != null) return Loc.Get(r.NameKey);
             return id;
         }
 

@@ -39,6 +39,9 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>정해진 시각(캡처 초)에 할 화면 조작 (시각 순서).</summary>
         public ScriptStep[] Script;
 
+        /// <summary>새 게임 대신 불러올 세이브 파일 경로 (저장소 루트 기준). 없으면 null.</summary>
+        public string SavePath;
+
         /// <summary>디버그 오버레이(F1)를 켠 채 찍는다.</summary>
         public bool DebugOverlay;
 
@@ -316,6 +319,7 @@ namespace SofaSoGood.Unity.Bootstrap
                 Setup = DebugScenarios.OutboundFull,
                 ShotSeconds = new[] { 1f, 5f, 40f }, // 1배속: 시작 · 바닥에 내리는 중 · 대차째 두고 포장 막힘
             });
+            OwnModelScenarios.Register(Add);
             Add(new CaptureScenario
             {
                 Id = "data_error",
