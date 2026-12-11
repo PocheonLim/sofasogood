@@ -20,7 +20,7 @@ namespace SofaSoGood.Core.Systems
         static readonly int[] FormA, FormB;
         static readonly List<int>[] FormTurns;
 
-        const int StepCost = 10, TurnCost = 14, OffFormCost = 2, BusyCellCost = 40, AwayFromTableCost = 40, OffFormStartCost = 30;
+        const int StepCost = 10, TurnCost = 14, OffFormCost = 2, BusyCellCost = 40, AwayFromTableCost = 40, OffFormStartCost = 30, CrossedStartCost = 300;
 
         static WorkerSystem()
         {
@@ -48,6 +48,9 @@ namespace SofaSoGood.Core.Systems
 
         /// <summary>위·아래(8·2) 대열인지.</summary>
         static bool IsSides(int f) => FormA[f] % 4 == 0 && FormB[f] % 4 == 0;
+
+        /// <summary>마주 본 모서리(7·3, 9·1) 대열인지. 돌려 설 때만 거치고, 처음부터 이렇게 서지는 않는다.</summary>
+        static bool IsCrossed(int f) => FormA[f] % 2 == 1 && (FormB[f] - FormA[f] + 8) % 8 == 4;
 
         static GridPos RingTile(GridPos item, int r) => new GridPos(item.X + RX[r], item.Y + RY[r]);
 
@@ -233,7 +236,7 @@ namespace SofaSoGood.Core.Systems
                 if (fixedFirst && !a.Equals(first.Tile)) continue;
                 int da = _planDist[a.Y * mw + a.X], db = _mateDist[b.Y * mw + b.X];
                 if (da == int.MaxValue || db == int.MaxValue) continue;
-                long cost = (long)(da + db) * StepCost + (IsSides(f) ? 0 : OffFormStartCost);
+                long cost = (long)(da + db) * StepCost + (IsSides(f) ? 0 : OffFormStartCost) + (IsCrossed(f) ? CrossedStartCost : 0);
                 if (hasGoal)
                 {
                     int carry = _formCost[(anchor.Y * mw + anchor.X) * nf + f];

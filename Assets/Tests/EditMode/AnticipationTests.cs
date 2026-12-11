@@ -330,6 +330,7 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(1, Math.Abs(q.Lead.Y - 6));
             Assert.AreEqual(1, Math.Abs(q.Mate.X - 2));
             Assert.AreEqual(1, Math.Abs(q.Mate.Y - 6));
+            Assert.IsTrue(q.Lead.Y == q.Mate.Y || q.Lead.X == q.Mate.X, "한쪽에 나란히 (7·9, 1·3)");
             Assert.Greater(SimTestKit.RunUntil(sim, () => { CheckSpace(sim); return order.State == OrderState.Done; }, 3000), 0, "싣는다\n" + SimTestKit.Dump(sim));
         }
 
