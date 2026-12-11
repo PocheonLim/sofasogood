@@ -219,6 +219,33 @@ namespace SofaSoGood.Core.Systems
             return new HaulTask { Kind = HaulKind.Pull, StationIndex = index, CartId = best.Id, SwapCartId = inCart?.Id ?? -1, SourceSpot = bestSpot.Id, TargetSpot = inSpot.Id };
         }
 
+        /// <summary>
+        /// 바닥에 세워 둔 채 남은 실은 대차(트럭이 와서 내려놓고 간 것 등)를 스테이션 index의 투입 자리로, 완성품이면(마지막 공정) 출고로 가져가는 일. 없으면 null.
+        /// </summary>
+        public static HaulTask FindParkedFull(GameState s, StepContext ctx, int index)
+        {
+            var inSpot = ctx.Spots.StationIn[index];
+            bool final = IsFinalStation(ctx, index);
+            for (int i = 0; i < s.Carts.Count; i++)
+            {
+                var c = s.Carts[i];
+                if (!c.Parked || c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0 || s.CartOrderFor(c.Id) != null) continue;
+                string next = ProductionOps.NextProcess(ctx.Data, s.Item(c.Items[0]));
+                if (next == null && final)
+                {
+                    var o = FreeOutbound(s, ctx);
+                    if (o != null) return new HaulTask { Kind = HaulKind.MoveToOutbound, StationIndex = index, CartId = c.Id, TargetSpot = o.Id };
+                }
+                else if (next == s.Stations[index].Process && inSpot != null && !SpotTargeted(s, inSpot.Id))
+                {
+                    var here = s.CartAt(inSpot.Id);
+                    if (here != null && (!here.IsEmpty || here.ReservedBy >= 0)) continue;
+                    return new HaulTask { Kind = HaulKind.Pull, StationIndex = index, CartId = c.Id, SwapCartId = here?.Id ?? -1, TargetSpot = inSpot.Id };
+                }
+            }
+            return null;
+        }
+
         // ───────────── 미리 싣기 ─────────────
 
         /// <summary>대기 칸에 자재를 실어 세워 둔 대차 수 + 미리 싣는 중인 일 수.</summary>
@@ -249,6 +276,10 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < ctx.Factory.Stations.Length && first < 0; i++)
                 if (ctx.Spots.StationIn[i] != null && Upstream(ctx, i) < 0) first = i;
             if (first < 0 || !PalletItemsFor(s, ctx, s.Stations[first].Process)) return null;
+            // 손으로 나르는 중이거나 손으로 나를 만큼만 남았으면 대차에 미리 싣지 않는다
+            for (int i = 0; i < s.Workers.Count; i++)
+                if (s.Workers[i].Task != null && s.Workers[i].Task.Kind == HaulKind.HandCarry && s.Workers[i].Task.StationIndex == first) return null;
+            if (PalletCount(s, ctx, s.Stations[first].Process) <= ctx.Data.Product(EarliestPalletProduct(s)).HandCarryMaxFor("raw")) return null;
             // 실을 자재가 이미 다른 대차(가공 투입·싣는 중)로 다 갈 예정이면 하지 않는다
             if (PalletCount(s, ctx, s.Stations[first].Process) <= LoadingCapacityPending(s, ctx)) return null;
             Cart pick = null;

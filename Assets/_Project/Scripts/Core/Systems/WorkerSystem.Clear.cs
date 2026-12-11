@@ -64,7 +64,7 @@ namespace SofaSoGood.Core.Systems
                     if (_route[i].Equals(w.TrailFrom))
                     {
                         // 끌던 대차가 막는 대차 쪽에 있다: 먼저 대차와 엇갈려 막는 대차 앞까지 간다 (거기서 다시 찾는다)
-                        w.Path.Clear();
+                        w.ClearPath();
                         for (int k = 0; k < idx; k++) w.Path.Add(_route[k]);
                         w.State = WorkerState.Hauling;
                         return true;
@@ -245,7 +245,7 @@ namespace SofaSoGood.Core.Systems
         }
 
         /// <summary>대차 칸 obj 옆 칸(next로 가기 좋은 쪽)으로 걸어가기 시작한다.</summary>
-        void ClearGrab(GameState s, StepContext ctx, Worker w, GridPos obj, GridPos next) => PathTo(ctx, w, Logistics.GrabTile(s, ctx, w.Tile, obj, next));
+        void ClearGrab(GameState s, StepContext ctx, Worker w, GridPos obj, GridPos next) => WalkTo(s, ctx, w, obj, next);
 
         /// <summary>대차 칸 obj 옆 칸에 닿았으면 true. 아니면 계속 걸어간다.</summary>
         bool ClearAt(GameState s, StepContext ctx, Worker w, GridPos obj, GridPos next)
@@ -282,40 +282,6 @@ namespace SofaSoGood.Core.Systems
             Logistics.Attach(s, ctx, c, w);
             j.Attached = c.Id;
             return true;
-        }
-
-        /// <summary>끄는 대차를 dest 칸에 넣는 길을 만든다. end가 있으면 직원은 넣은 뒤 그 칸(dest의 이웃)에 선다 (필요하면 대차와 엇갈려 돌아 나온다).</summary>
-        bool ClearHaul(StepContext ctx, Worker w, GridPos dest, GridPos? end)
-        {
-            if (!ctx.Map.IsWalkable(dest)) return false;
-            var from = w.Tile;
-            var cart = w.TrailFrom;
-            bool tmp = !cart.Equals(dest) && ctx.Map.IsWalkable(cart);
-            if (tmp) ctx.Map.SetCart(cart, true);
-            bool ok = ctx.PathFinder.FindPath(from, dest, _path);
-            if (tmp) ctx.Map.SetCart(cart, false);
-            if (!ok && !ctx.PathFinder.FindPath(from, dest, _path)) return false;
-            var prev = _path.Count >= 2 ? _path[_path.Count - 2] : _path.Count == 1 ? from : cart;
-            var stand = end ?? PickClearEnd(ctx, dest, prev);
-            w.Path.Clear();
-            w.Path.AddRange(_path);
-            w.Path.Add(stand);
-            w.TargetSpot = stand;
-            w.HasTargetSpot = true;
-            w.HasHaulDest = false;
-            w.State = WorkerState.Hauling;
-            return true;
-        }
-
-        /// <summary>대차를 dest에 넣고 설 칸: 곧장 나아간 칸에서 들어온 칸으로 (dest가 막혀도) 돌아갈 수 있으면 그 칸, 아니면 들어온 칸.</summary>
-        GridPos PickClearEnd(StepContext ctx, GridPos dest, GridPos prev)
-        {
-            var straight = new GridPos(dest.X * 2 - prev.X, dest.Y * 2 - prev.Y);
-            if (!ctx.Map.IsWalkable(straight)) return prev;
-            ctx.Map.SetCart(dest, true);
-            bool back = ctx.PathFinder.FindPath(straight, prev, _probe);
-            ctx.Map.SetCart(dest, false);
-            return back ? straight : prev;
         }
 
         /// <summary>끄는 대차가 dest 칸에 들어갔고 놓아도 되면 true. 길이 끊겼으면 다시 찾는다.</summary>
@@ -364,7 +330,7 @@ namespace SofaSoGood.Core.Systems
             var c = s.Cart(j.CartId);
             if (c != null && c.ReservedBy == j.Id) c.ReservedBy = -1;
             w.Clear = null;
-            w.Path.Clear();
+            w.ClearPath();
             w.TowHold = 0;
             if (w.Task == null)
             {

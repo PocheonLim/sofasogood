@@ -7,9 +7,9 @@ namespace SofaSoGood.Core.Systems
     /// <summary>끌려가는 대차의 칸 차지와 대차 옮기기 지시 규칙 (M1 침대 공장 2차 피드백, SPEC 7.3).</summary>
     public static partial class Logistics
     {
-        /// <summary>직원 o가 끄는 대차가 p 칸을 차지하는지: 대차가 있는 칸, 대차가 들어갈 칸(직원 칸), 직원이 예약한 다음 칸.</summary>
+        /// <summary>직원 o가 끄는 대차가 p 칸을 차지하는지: 대차가 있는 칸, 대차가 들어갈 칸(직원 칸), 직원과 대차가 예약한 다음 칸.</summary>
         public static bool TowOccupies(Worker o, GridPos p)
-            => o.TowCart >= 0 && (o.TrailFrom.Equals(p) || o.TrailTo.Equals(p) || (o.HasTowNext && o.TowNext.Equals(p)));
+            => o.TowCart >= 0 && (o.TrailFrom.Equals(p) || o.TrailTo.Equals(p) || (o.HasTowNext && (o.TowNext.Equals(p) || o.CartNext.Equals(p))));
 
         /// <summary>except가 아닌 직원 중 끄는 대차가 p 칸을 차지한 직원. 없으면 null.</summary>
         public static Worker TowerOn(GameState s, Worker except, GridPos p)

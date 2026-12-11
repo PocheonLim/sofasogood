@@ -12,6 +12,7 @@ namespace SofaSoGood.Core.Systems
     public sealed partial class WorkerSystem
     {
         readonly List<GridPos> _savedPath = new List<GridPos>();
+        readonly List<GridPos> _savedCart = new List<GridPos>();
         readonly List<GridPos> _towMarks = new List<GridPos>();
         readonly List<GridPos> _probe = new List<GridPos>();
         readonly Queue<int> _yieldQueue = new Queue<int>();
@@ -19,11 +20,12 @@ namespace SofaSoGood.Core.Systems
         bool _noClear;
 
         /// <summary>끄는 직원이 다음 칸으로 들어가도 되는지. 되면 그 칸을 예약한다.</summary>
-        static bool ReserveNext(GameState s, Worker w, GridPos next)
+        static bool ReserveNext(GameState s, Worker w, GridPos next, GridPos cartNext)
         {
             if (next.Equals(w.TrailTo) || (w.HasTowNext && w.TowNext.Equals(next))) return true;
-            if (Logistics.TowerOn(s, w, next) != null) return false;
+            if (Logistics.TowerOn(s, w, next) != null || Logistics.TowerOn(s, w, cartNext) != null) return false;
             w.TowNext = next;
+            w.CartNext = cartNext;
             w.HasTowNext = true;
             w.TowWait = 0;
             w.TowRetry = 0;
@@ -39,6 +41,7 @@ namespace SofaSoGood.Core.Systems
             if (w.TowRetry > 1e-9) return;
             w.TowRetry = L.TowWaitSeconds * 0.5;
             var o = Logistics.TowerOn(s, w, w.Path[0]);
+            if (o == null && w.CartPath.Count == w.Path.Count) o = Logistics.TowerOn(s, w, w.CartPath[0]);
             if (o == null) return;
             if (TryDetour(s, ctx, w)) return;
             bool myTurn = w.Id > o.Id || w.TowWait >= L.TowWaitSeconds * 3;
@@ -50,6 +53,8 @@ namespace SofaSoGood.Core.Systems
         {
             _savedPath.Clear();
             _savedPath.AddRange(w.Path);
+            _savedCart.Clear();
+            _savedCart.AddRange(w.CartPath);
             var target = w.TargetSpot;
             bool hasTarget = w.HasTargetSpot, hasDest = w.HasHaulDest;
             var dest = w.HaulDest;
@@ -61,16 +66,19 @@ namespace SofaSoGood.Core.Systems
                 if (o == w || o.TowCart < 0) continue;
                 MarkTow(ctx, o.TrailFrom);
                 MarkTow(ctx, o.TrailTo);
-                if (o.HasTowNext) MarkTow(ctx, o.TowNext);
+                if (!o.HasTowNext) continue;
+                MarkTow(ctx, o.TowNext);
+                MarkTow(ctx, o.CartNext);
             }
             _noClear = true;
             var goal = hasDest ? dest : target;
             bool ok = ctx.Map.IsWalkable(goal) && (hasDest ? HaulTo(s, ctx, w, goal) : HaulStand(s, ctx, w, goal)) && w.Path.Count > 0;
             _noClear = false;
             foreach (var p in _towMarks) ctx.Map.SetCart(p, false);
-            if (ok && Logistics.TowerOn(s, w, w.Path[0]) == null) { w.TowWait = 0; return true; }
-            w.Path.Clear();
+            if (ok && Logistics.TowerOn(s, w, w.Path[0]) == null && (w.CartPath.Count == 0 || Logistics.TowerOn(s, w, w.CartPath[0]) == null)) { w.TowWait = 0; return true; }
+            w.ClearPath();
             w.Path.AddRange(_savedPath);
+            w.CartPath.AddRange(_savedCart);
             w.TargetSpot = target;
             w.HasTargetSpot = hasTarget;
             w.HaulDest = dest;
@@ -90,6 +98,7 @@ namespace SofaSoGood.Core.Systems
         {
             if (Logistics.TowOccupies(o, p)) return true;
             for (int i = 0; i < o.Path.Count; i++) if (o.Path[i].Equals(p)) return true;
+            for (int i = 0; i < o.CartPath.Count; i++) if (o.CartPath[i].Equals(p)) return true;
             return false;
         }
 
@@ -125,7 +134,7 @@ namespace SofaSoGood.Core.Systems
                 }
             }
             if (found < 0) return false;
-            w.Path.Clear();
+            w.ClearPath();
             for (int i = found; i != s0; i = _yieldParent[i]) w.Path.Add(new GridPos(i % mw, i / mw));
             w.Path.Reverse();
             w.TowHold = ctx.Data.Balance.Logistics.TowYieldSeconds;
@@ -205,6 +214,7 @@ namespace SofaSoGood.Core.Systems
                 case HaulPhase.FetchAttachEmpty: go = HaulPhase.FetchGoToEmpty; break;
                 case HaulPhase.FetchAttachFull: go = HaulPhase.FetchGoToFull; break;
                 case HaulPhase.FetchAttachEmptyParked: go = HaulPhase.FetchGoToEmptyParked; break;
+                case HaulPhase.PlanAttach: go = HaulPhase.PlanGo; break;
                 default: return false;
             }
             if (t.Attached >= 0 || t.Remaining - ctx.Dt > 1e-9 || Logistics.TowerOn(s, w, w.Tile) == null) { w.AttachWait = 0; return false; }
@@ -212,7 +222,7 @@ namespace SofaSoGood.Core.Systems
             if (w.AttachWait < ctx.Data.Balance.Logistics.TowWaitSeconds) return true;
             w.AttachWait = 0;
             bool first = t.Phase == HaulPhase.AttachFirst || t.Phase == HaulPhase.AttachParked || t.Phase == HaulPhase.FetchAttachFull;
-            var c = s.Cart(first ? t.CartId : t.SwapCartId);
+            var c = s.Cart(t.Phase == HaulPhase.PlanAttach ? t.Plan[0].CartId : first ? t.CartId : t.SwapCartId);
             var pos = c == null ? null : Logistics.CartPos(ctx, c);
             if (pos == null) return false;
             for (int d = 0; d < 4; d++)

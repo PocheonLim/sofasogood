@@ -193,11 +193,31 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void PickupTruck_WaitsWhileNothingReady_ThenLeavesAfterPickupWaitDays()
+        public void PickupTruck_NothingPacked_DoesNotCome_ComesDayAfterFirstPacked_LateRuleUnchanged()
+        {
+            var sim = NewGame();
+            var s = sim.State;
+            s.Workers.Clear();
+            var order = Accept(sim, "nightstand", 4, 2);
+            double day = _data.Config.SecondsPerDay, wait = _data.Events.Truck.PickupWaitDays;
+            Assert.IsFalse(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, day * (2 + wait) - 1), "실을 것이 없으면 오지 않는다");
+            Assert.AreEqual(OrderState.Active, order.State);
+            Assert.IsFalse(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, 2));
+            Assert.AreEqual(OrderState.Late, order.State, "늦는 때는 트럭이 와서 기다리다 떠나는 때와 같다");
+            Assert.IsFalse(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, day * 1.5));
+            PutFinishedOnFloor(sim, order, 1);
+            double made = s.TotalDays;
+            Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, day * 1.2));
+            Assert.AreEqual(System.Math.Floor(made) + 1, s.TotalDays, 0.02, "생기면 다음 날 온다");
+        }
+
+        [Test]
+        public void PickupTruck_WaitsWhileNotAllReady_ThenLeavesAfterPickupWaitDays()
         {
             var sim = NewGame();
             var s = sim.State;
             var order = Accept(sim, "nightstand", 4, 1);
+            PutFinishedOnFloor(sim, order, 1);
             Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, _data.Config.SecondsPerDay * 1.5));
             double arrived = s.TotalDays;
             Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) == null, _data.Config.SecondsPerDay * 3));

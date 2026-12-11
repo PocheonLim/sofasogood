@@ -100,9 +100,16 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
+        public void OutboundCell_TooCloseToPackTable()
+        {
+            _d.Factory("tier1").Outbound.Cells[0] = new GridPos(5, 5); // 포장대 대각선 옆
+            AssertHas(DataErrorCodes.BadRange, DataLoader.FactoriesFile, "outbound.cells[0]");
+        }
+
+        [Test]
         public void PlacementSpotsOverlap()
         {
-            _d.Factory("tier1").Outbound.Cells[0] = new GridPos(4, 6); // 포장 완료 대차 자리
+            _d.Factory("tier1").Outbound.Cells[0] = new GridPos(5, 6); // 포장 완료 대차 자리
             // 출고 칸을 먼저 놓으므로 나중에 놓는 포장 완료 대차 자리에서 겹침이 보고된다
             AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "st_pack].outputCart");
         }

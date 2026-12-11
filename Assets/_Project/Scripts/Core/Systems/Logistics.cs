@@ -91,19 +91,24 @@ namespace SofaSoGood.Core.Systems
         {
             var best = target;
             int bestCost = int.MaxValue;
+            var map = ctx.Map;
+            int cells = map.Width * map.Height;
+            if (_distA.Length < cells) { _distA = new int[cells]; _distB = new int[cells]; }
+            DistanceMap(map, from, _distA);
             for (int d = 0; d < 4; d++)
             {
                 var n = new GridPos(target.X + DX[d], target.Y + DY[d]);
-                if (!ctx.Map.IsWalkable(n)) continue;
-                // 빈 대차 자리·출고 칸 같은 물건 자리는 서는 칸으로 덜 고른다 (곧 대차가 놓이면 길을 막는다)
-                int cost = System.Math.Abs(from.X - n.X) + System.Math.Abs(from.Y - n.Y) + (TileBusy(s, ctx, n) ? 100 : 0) + (ctx.Spots.At(n) != null ? 50 : 0);
+                if (!map.IsWalkable(n)) continue;
+                // 걸음 수로 고른다 (직선 거리로 고르면 기계 반대편 칸을 골라 돌아간다). 물건 자리·작업 자리는 두어 걸음 차이까지만 피한다
+                int far = _distA[n.Y * map.Width + n.X];
+                int cost = (far == int.MaxValue ? 1000 + System.Math.Abs(from.X - n.X) + System.Math.Abs(from.Y - n.Y) : far) + (TileBusy(s, ctx, n) ? 2 : 0) + (ctx.Spots.At(n) != null ? 1 : 0);
                 if (cost < bestCost) { bestCost = cost; best = n; }
             }
             return best;
         }
 
-        /// <summary>대차를 잠시 세울 수 있는 바닥 칸인지: 걸을 수 있고, 자리·작업자 자리·하역/출고 작업 칸이 아니고, 세운 대차·예약이 없다.</summary>
-        public static bool IsFreeFloor(GameState s, StepContext ctx, GridPos p)
+        /// <summary>대차를 잠시 세울 수 있는 바닥 칸인지 (except 직원은 보지 않는다): 걸을 수 있고, 자리·작업자 자리·하역/출고 작업 칸이 아니고, 세운 대차·예약이 없다.</summary>
+        public static bool IsFreeFloor(GameState s, StepContext ctx, GridPos p, Worker except = null)
         {
             if (!ctx.Map.IsWalkable(p) || ctx.Spots.At(p) != null || IsKeepClear(ctx, p)) return false;
             if (s.CartParkedAt(p) != null) return false;
@@ -111,9 +116,12 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < s.Workers.Count; i++)
             {
                 var o = s.Workers[i];
+                if (o == except) continue;
                 var t = o.Task;
                 if (TowOccupies(o, p) || (o.Clear != null && (o.Clear.Dest.Equals(p) || o.Clear.Home.Equals(p)))) return false;
                 if (t != null && ((t.HasPark && t.ParkPos.Equals(p)) || (t.HasReturnPark && t.ReturnPark.Equals(p)))) return false;
+                if (t != null)
+                    for (int k = 0; k < t.Plan.Count; k++) if (t.Plan[k].To.Equals(p)) return false;
                 // 사람이 서 있거나 가려는 칸에는 세우지 않는다 (M1.9R: 세운 대차는 걷기 불가 칸)
                 if (o.Tile.Equals(p) || (o.HasTargetSpot && o.TargetSpot.Equals(p))) return false;
             }
@@ -255,6 +263,9 @@ namespace SofaSoGood.Core.Systems
             w.HasTowNext = false;
             w.TowWait = 0;
             w.TowHold = 0;
+            w.Grip = 0;
+            w.Regrip = 0;
+            w.CartPath.Clear();
             SetCartTile(ctx, c, false);
             c.SpotId = null;
             c.Parked = false;
@@ -394,7 +405,7 @@ namespace SofaSoGood.Core.Systems
         {
             w.TargetStation = null;
             w.Helping = false;
-            w.Path.Clear();
+            w.ClearPath();
         }
 
         // ───────────── 당겨 오기 ─────────────
@@ -572,18 +583,23 @@ namespace SofaSoGood.Core.Systems
             int k = ProductionOps.PickEarliest(s, c.Items);
             int id = c.Items[k];
             c.Items.RemoveAt(k);
-            var it = s.Item(id);
+            PutOnFloor(s, sp, s.Item(id));
+            c.ResetIfEmpty();
+            ProductionOps.NoteProgress(s);
+        }
+
+        /// <summary>포장품 하나를 그 칸의 바닥 더미에 놓는다 (없으면 더미를 만든다).</summary>
+        public static void PutOnFloor(GameState s, Spot sp, Item it)
+        {
             var f = s.FloorAt(sp.Id);
             if (f == null)
             {
                 f = new FloorStack { SpotId = sp.Id, ProductId = it.ProductId };
                 s.FloorStacks.Add(f);
             }
-            f.Items.Add(id);
+            f.Items.Add(it.Id);
             it.State = ItemState.OnFloor;
             it.Location = sp.Id;
-            c.ResetIfEmpty();
-            ProductionOps.NoteProgress(s);
         }
 
         /// <summary>대차째 둔 것 정리: 출고 칸에 세워 둔 포장품 대차가 있고 바닥에 내릴 자리가 생겼으면 그 대차로 가서 내린다.</summary>
@@ -621,6 +637,9 @@ namespace SofaSoGood.Core.Systems
                     case HaulPhase.Park:
                     case HaulPhase.GoToEmpty:
                     case HaulPhase.AttachEmpty:
+                    case HaulPhase.PlanGo:
+                    case HaulPhase.PlanAttach:
+                    case HaulPhase.PlanHaul:
                         return true;
                 }
             }

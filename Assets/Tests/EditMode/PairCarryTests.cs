@@ -53,7 +53,7 @@ namespace SofaSoGood.Tests
             SimTestKit.PlaceWorker(sim, "st_pack");
             var it = SimTestKit.PutOnInput(sim, "st_asm", 1, "bed")[0];
             bool pair = false;
-            Assert.Greater(SimTestKit.RunUntil(sim, () => { pair |= AnyPair(sim); return it.Location == "st_pack.out" || sim.State.CartAt("st_pack.out").Items.Contains(it.Id); }, 3000), 0, SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => { pair |= AnyPair(sim); return it.State == ItemState.OnFloor || sim.State.CartAt("st_pack.out").Items.Contains(it.Id); }, 3000), 0, SimTestKit.Dump(sim));
             Assert.IsFalse(pair);
         }
 

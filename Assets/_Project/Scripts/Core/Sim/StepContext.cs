@@ -30,6 +30,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>경로 탐색기 (버퍼 재사용).</summary>
         public AStar PathFinder;
 
+        /// <summary>대차 밀기·당기기 탐색기 (버퍼 재사용).</summary>
+        public CartPlanner CartPlanner;
+
         /// <summary>물건 자리 목록.</summary>
         public Model.SpotTable Spots;
 

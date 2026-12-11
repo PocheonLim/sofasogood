@@ -133,13 +133,13 @@ namespace SofaSoGood.Tests
         [Test]
         public void WalkSpeed_MatchesFormula()
         {
-            // (1,0) → (1,6): 장애물 없는 열을 6칸 이동. stamina 50 → 1.6 + 0.6 = 2.2 타일/초
+            // (3,4) → (9,4): 장애물 없는 줄을 6칸 이동. stamina 50 → 1.6 + 0.6 = 2.2 타일/초
             var sim = SimTestKit.NewSim(_data);
-            var w = AddIdle(sim, null, new GridPos(1, 0), stamina: 50);
-            w.TargetSpot = new GridPos(1, 6);
-            Assert.IsTrue(sim.Map.IsWalkable(1, 6) && sim.Map.IsWalkable(1, 3));
+            var w = AddIdle(sim, null, new GridPos(3, 4), stamina: 50);
+            w.TargetSpot = new GridPos(9, 4);
+            Assert.IsTrue(sim.Map.IsWalkable(9, 4) && sim.Map.IsWalkable(6, 4));
             var path = new System.Collections.Generic.List<GridPos>();
-            Assert.IsTrue(sim.PathFinder.FindPath(new GridPos(1, 0), new GridPos(1, 6), path));
+            Assert.IsTrue(sim.PathFinder.FindPath(new GridPos(3, 4), new GridPos(9, 4), path));
             Assert.AreEqual(6, path.Count);
             w.Path.AddRange(path);
             w.HasTargetSpot = true;

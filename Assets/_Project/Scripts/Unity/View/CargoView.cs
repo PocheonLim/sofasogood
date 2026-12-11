@@ -196,8 +196,9 @@ namespace SofaSoGood.Unity.View
             // M1.10R: 대차는 직원이 지나온 칸을 한 칸 뒤에서 따라온다 (Logistics.HauledCartPos와 같은 식, 화면 보간 위치로)
             float wx = Mathf.Lerp((float)w.PrevX, (float)w.X, a), wy = Mathf.Lerp((float)w.PrevY, (float)w.Y, a);
             float p = Mathf.Min(1f, Mathf.Abs(wx - w.TrailTo.X) + Mathf.Abs(wy - w.TrailTo.Y));
-            float gx = w.TrailFrom.X + (w.TrailTo.X - w.TrailFrom.X) * p;
-            float gy = w.TrailFrom.Y + (w.TrailTo.Y - w.TrailFrom.Y) * p;
+            var to = Logistics.CartStepTo(w);
+            float gx = w.TrailFrom.X + (to.X - w.TrailFrom.X) * p;
+            float gy = w.TrailFrom.Y + (to.Y - w.TrailFrom.Y) * p;
             return IsoMapper.GridToWorld(gx, gy);
         }
 

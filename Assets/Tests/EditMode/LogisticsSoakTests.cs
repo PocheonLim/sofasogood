@@ -118,6 +118,8 @@ namespace SofaSoGood.Tests
             foreach (var w in s.Workers)
             {
                 var t = w.Task;
+                if (t != null && t.Kind == HaulKind.HandCarry) // 손에 든 자재·부품
+                    foreach (int id in t.Load) { Add(id); Assert.AreEqual(ItemState.Carried, s.Item(id).State); }
                 if (t == null || (!t.IsCarry && t.Kind != HaulKind.CarryOut && t.Kind != HaulKind.Lift) || t.ItemId < 0 || s.Item(t.ItemId).State != ItemState.Carried) continue;
                 if (t.Phase == HaulPhase.PairFollow) continue; // 리더 쪽에서 센다
                 Add(t.ItemId);

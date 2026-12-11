@@ -47,8 +47,8 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(3, asm.DropSpots.Length, "내려놓는 자리는 한 줄 3칸");
             Assert.AreEqual(new GridPos(asm.Pos.X - 1, asm.Pos.Y), asm.DropSpots[0], "첫 내려놓는 자리는 조립대 끝 바로 옆 (키패드 4)");
             Assert.IsTrue(asm.DropSpots.All(p => p.Y == asm.Pos.Y));
-            Assert.AreEqual(new GridPos(pack.Pos.X + 1, pack.Pos.Y), pack.OutputCart.Value, "포장 완료 대차는 카메라에서 보이는 쪽 변 (키패드 6)");
-            Assert.AreEqual(new GridPos(pack.Pos.X + 2, pack.Pos.Y), asm.DropSpots[asm.DropSpots.Length - 1], "포장 전 물건 자리는 그다음 칸");
+            Assert.AreEqual(new GridPos(pack.Pos.X - 1, pack.Pos.Y), pack.OutputCart.Value, "포장 완료 대차는 포장대의 출고 쪽 변 (키패드 4)");
+            Assert.AreEqual(new GridPos(pack.Pos.X + 1, pack.Pos.Y), asm.DropSpots[asm.DropSpots.Length - 1], "포장 전 물건 자리는 반대쪽 변 (키패드 6)");
             var cut = f.Stations.First(x => x.Id == "st_cut");
             var edge = f.Stations.First(x => x.Id == "st_edge");
             Assert.GreaterOrEqual(edge.Pos.X - (cut.Pos.X + cut.Footprint.X), 4, "가공기와 엣지기 사이는 한 칸 이상 더 띄운다");
@@ -108,7 +108,7 @@ namespace SofaSoGood.Tests
             var bed = _data.Product("bed");
             var pallets = sim.Spots.Pallets.Select(p => p.Pos).ToList();
             var liftsSeen = new HashSet<HandlingStep>();
-            bool loadedTouching = false, prevLifted = false;
+            bool handSeen = false, loadedTouching = false, prevLifted = false;
             int maxSteps = (int)(_data.Config.SecondsPerDay * 25 / _data.Config.SimStep);
             int n = 0;
             for (; n < maxSteps && order.State != OrderState.Done; n++)
@@ -143,6 +143,18 @@ namespace SofaSoGood.Tests
                 foreach (var it in s.Items)
                 {
                     if (it.State != ItemState.Carried) continue;
+                    if (it.StepIndex < 3)
+                    {
+                        // 자재·부품 1개는 한 명이 손으로 나른다
+                        var hand = s.Workers.Single(w => w.Task != null && w.Task.Kind == HaulKind.HandCarry && w.Task.Load.Contains(it.Id));
+                        if (it.StepIndex == 0 && !handSeen)
+                        {
+                            handSeen = true;
+                            Assert.IsTrue(pallets.Any(p => Logistics.Touching(hand.Tile, p)), $"자재 집기: 직원 {hand.Tile}가 파렛트에 붙어 있지 않다" + at);
+                            loadedTouching = true;
+                        }
+                        continue;
+                    }
                     var lifters = s.Workers.Where(w => w.Task != null && w.Task.Kind == HaulKind.Lift && w.Task.ItemId == it.Id).ToList();
                     bool truck = s.Workers.Any(w => w.Task != null && w.Task.Kind == HaulKind.TruckLoad && w.Task.Load.Contains(it.Id));
                     Assert.IsFalse(truck, "침대 상차도 혼자 들지 않는다" + at);

@@ -166,6 +166,26 @@ namespace SofaSoGood.Tests
             AssertAt(sim, 1, 19, 4);
         }
 
+        [Test]
+        public void PullOutOfDeadEnd_ThenPushIntoOther_SwitchesGripAtPocket()
+        {
+            // 양 끝이 막힌 한 줄(x 16~20, y 4) 가운데에 옆 칸(18, 5) 하나: 당겨 나오다가 옆 칸에서 돌려 잡고 밀어 넣는다
+            var sim = Arena((x, y) => (x >= 16 && x <= 20 && y == 4) || (x == 18 && y == 5), new[] { (16, 4) }, new[] { (17, 4) });
+            var w = sim.State.Workers[0];
+            Order(sim, 0, 20, 4);
+            var grips = new List<int>();
+            int n = 0;
+            for (; n < 60 / _data.Config.SimStep; n++)
+            {
+                sim.Step(_data.Config.SimStep);
+                SimTestKit.AssertNoCartOverlap(sim);
+                if (w.TowCart >= 0 && w.Grip != 0 && (grips.Count == 0 || grips[grips.Count - 1] != w.Grip)) grips.Add(w.Grip);
+                if (n > 2 && sim.State.CartOrders.Count == 0 && w.Task == null) break;
+            }
+            AssertAt(sim, 0, 20, 4);
+            CollectionAssert.AreEqual(new[] { 1, 2 }, grips, "당기기 → 밀기");
+        }
+
         // ---- 지시 규칙 (실제 공장) ----
 
         /// <summary>시작 배치에서 바닥에 세워 둔 빈 대차.</summary>

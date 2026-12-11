@@ -34,12 +34,13 @@ namespace SofaSoGood.Tests
             var full = SimTestKit.PutCart(sim, "st_cut.out", 4, "edge", closed: true);
             var empty = sim.State.CartAt("st_edge.in");
             double v = WorkerOps.WalkSpeed(w, _data.Workers);
-            double handling = 0, walked = 0, hauled = 0;
+            double handling = 0, walked = 0, hauled = 0, regrip = 0;
             int steps = SimTestKit.RunUntil(sim, () =>
             {
                 if (w.Task != null)
                 {
                     double d = System.Math.Abs(w.X - w.PrevX) + System.Math.Abs(w.Y - w.PrevY);
+                    if (w.Regrip > 0) regrip += Dt; // 밀기·당기기 바꿔 잡기
                     if (w.State == WorkerState.Handling) handling += Dt;
                     else if (w.Task.Attached >= 0) hauled += d;
                     else walked += d;
@@ -49,7 +50,7 @@ namespace SofaSoGood.Tests
             Assert.Greater(steps, 0);
             Assert.AreEqual("st_cut.out", empty.SpotId, "M1.8R 당겨 오기: 빈 투입 대차는 앞 공정 완료 자리로");
             Assert.AreEqual(4 * Attach, handling, 6 * Dt, "붙이기 4번 (역할 고정 맞바꿈): 빈 대차, 대기 칸에 세우기, 찬 대차 빼기, 빈 대차 밀어 넣기 (도착마다 한 스텝 지연 포함)");
-            Assert.AreEqual(handling + walked / v + hauled / (v * Haul), steps * Dt, 6 * Dt, "시간 = 붙이기 + 걷기 ÷ 속도 + 끌기 ÷ (속도 × haul 배율)");
+            Assert.AreEqual(handling + walked / v + hauled / (v * Haul) + regrip, steps * Dt, 8 * Dt, "시간 = 붙이기 + 바꿔 잡기 + 걷기 ÷ 속도 + 끌기 ÷ (속도 × haul 배율)");
             Assert.Greater(hauled, 0);
             Assert.AreEqual(-1, full.ReservedBy);
             Assert.AreEqual(-1, empty.ReservedBy);

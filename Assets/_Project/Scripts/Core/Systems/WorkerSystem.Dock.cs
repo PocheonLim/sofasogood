@@ -7,55 +7,19 @@ namespace SofaSoGood.Core.Systems
 {
     /// <summary>
     /// 도크 일 (M1.6, SPEC 7.3·7.5): 자재 트럭 하역과 픽업 트럭 상차.
-    /// 하역은 첫 공정(가공) 담당이 1순위, 상차는 마지막 공정(포장) 담당이 1순위다. 1순위 담당은 자기 공정 일보다 먼저 한다
-    /// (하던 물건·운반은 끝낸 뒤). 1순위 담당이 없거나 다른 운반 중이면 일 없는 직원(공정 순서로 돕기까지 찾아도 할 일이 없는 직원)이 한다.
-    /// 트럭 한 대에 도크 일은 한 명. 상차는 손으로 loadCarryMax개까지 들고 도크로 간다. 개당 loadSecondsPerUnit를 집기·싣기에 반씩 나눈다.
+    /// 트럭이 오면 최우선이다: 누가 갈지는 WorkerSystem.Truck이 정한다. 트럭 한 대에 하역·상차는 한 명 (둘이 드는 품목의 상차는 두 명). 상차는 손으로 loadCarryMax개까지 들고 도크로 간다. 개당 loadSecondsPerUnit를 집기·싣기에 반씩 나눈다.
     /// </summary>
     public sealed partial class WorkerSystem
     {
-        /// <summary>도크 일을 찾아 시작하면 true. ownOnly면 1순위 담당 몫만, 아니면 일 없는 직원 몫만 본다.</summary>
-        bool TryDockDuty(GameState s, StepContext ctx, Worker w, bool ownOnly)
-        {
-            var order = ProcessOrder(ctx);
-            if (order.Length == 0) return false;
-            string first = ctx.Factory.Stations[order[0]].Id;
-            string last = ctx.Factory.Stations[order[order.Length - 1]].Id;
-            return TryUnload(s, ctx, w, first, ownOnly) || TryTruckLoad(s, ctx, w, last, ownOnly);
-        }
-
-        /// <summary>
-        /// priority 담당이 이 도크 일을 맡을 차례인지 (ownOnly) 또는 다른 직원이 맡아도 되는지 (!ownOnly).
-        /// 다른 직원은 1순위 담당이 없거나 모두 다른 운반 일 중일 때만 맡는다.
-        /// </summary>
-        static bool MayTakeDock(GameState s, Worker w, string priority, bool ownOnly)
-        {
-            if (ownOnly) return w.Assignment == priority;
-            if (w.Assignment == priority) return false;
-            for (int i = 0; i < s.Workers.Count; i++)
-            {
-                var o = s.Workers[i];
-                if (o != w && o.Assignment == priority && o.Task == null) return false;
-            }
-            return true;
-        }
-
         // ───────────── 하역 ─────────────
 
-        bool TryUnload(GameState s, StepContext ctx, Worker w, string priority, bool ownOnly)
+        void StartUnload(GameState s, StepContext ctx, Worker w, Truck truck)
         {
-            var truck = TruckSystem.DockedTruck(s, TruckKind.Material);
-            if (truck == null || truck.Remaining <= 0 || TruckSystem.LoaderActive(s, truck.Id)) return false;
-            if (!MayTakeDock(s, w, priority, ownOnly)) return false;
-            var order = s.Order(truck.OrderId);
-            if (order == null || PalletFor(s, ctx, order, false) == null) return false;
-            var spots = ctx.Factory.MaterialIn.WorkSpots;
-            if (spots == null || spots.Length == 0) return false;
             var t = new HaulTask { Kind = HaulKind.Unload, TruckId = truck.Id };
             Logistics.Claim(s, w, t);
             t.Phase = HaulPhase.UnloadWalk;
             w.CommitItem = -1;
-            if (!PathTo(ctx, w, spots[0])) CancelTask(s, w);
-            return w.Task != null;
+            if (!PathTo(ctx, w, ctx.Factory.MaterialIn.WorkSpots[0])) CancelTask(s, w);
         }
 
         /// <summary>
@@ -124,14 +88,11 @@ namespace SofaSoGood.Core.Systems
 
         // ───────────── 상차 ─────────────
 
-        bool TryTruckLoad(GameState s, StepContext ctx, Worker w, string priority, bool ownOnly)
+        bool StartTruckLoad(GameState s, StepContext ctx, Worker w)
         {
             var truck = TruckSystem.DockedTruck(s, TruckKind.Pickup);
-            if (truck == null || TruckSystem.LoaderActive(s, truck.Id)) return false;
-            if (!MayTakeDock(s, w, priority, ownOnly)) return false;
-            var order = s.Order(truck.OrderId);
+            var order = truck == null ? null : s.Order(truck.OrderId);
             if (order == null || order.Delivered >= order.Qty) return false;
-            if (NeedsPair(s, ctx, order.ProductId, HandlingStep.LoadTruck)) return StartPairLoad(s, ctx, w);
             var dock = DockSpot(ctx);
             if (!FindLoadSource(s, ctx, order, dock, out var cart, out var stack, out var pos)) return false;
             var t = new HaulTask { Kind = HaulKind.TruckLoad, TruckId = truck.Id, CartId = cart?.Id ?? -1, StackSpot = stack?.SpotId };
@@ -151,9 +112,16 @@ namespace SofaSoGood.Core.Systems
             var truck = TruckSystem.DockedTruck(s, TruckKind.Pickup);
             var order = truck == null ? null : s.Order(truck.OrderId);
             if (order == null || order.Delivered >= order.Qty || OpenLift(s, w) != null) return false;
+            return PairLoadSource(s, ctx, order, out var from, out int item) && TryStartLift(s, ctx, w, -1, HandlingStep.LoadTruck, item, from.Id, truck.Id);
+        }
+
+        /// <summary>둘이 실을 물건이 있는 출고 칸 중 도크에서 가장 가깝고 들고 갈 길이 있는 곳. 없으면 false.</summary>
+        bool PairLoadSource(GameState s, StepContext ctx, Order order, out Spot best, out int item)
+        {
             var dock = DockSpot(ctx);
-            Spot best = null;
-            int bestD = int.MaxValue, item = -1;
+            best = null;
+            item = -1;
+            int bestD = int.MaxValue;
             foreach (var sp in ctx.Spots.Outbound)
             {
                 var c = s.CartAt(sp.Id);
@@ -166,7 +134,7 @@ namespace SofaSoGood.Core.Systems
                 bestD = d;
                 for (int i = 0; i < list.Count; i++) if (Ready(ctx, s.Item(list[i]), order.Id)) { item = list[i]; break; }
             }
-            return best != null && TryStartLift(s, ctx, w, -1, HandlingStep.LoadTruck, item, best.Id, truck.Id);
+            return best != null;
         }
 
         /// <summary>출고 칸에 있는 물건 목록 (바닥 더미 또는 세워 둔 대차). 없으면 null.</summary>

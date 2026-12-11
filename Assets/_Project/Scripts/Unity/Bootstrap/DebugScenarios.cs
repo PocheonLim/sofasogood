@@ -226,6 +226,118 @@ namespace SofaSoGood.Unity.Bootstrap
             f.Walls = walls.ToArray();
         }
 
+        /// <summary>push_pull: 양 끝이 막힌 한 칸 폭 길(x 16~20, y 4)에 옆 칸(18, 5) 하나.</summary>
+        public static void PocketData(DataSet d)
+        {
+            var f = d.Factory("tier1");
+            f.GridW = 22;
+            var walls = new System.Collections.Generic.List<GridPos>();
+            for (int y = 0; y < f.GridH; y++)
+                for (int x = 14; x < f.GridW; x++)
+                    if (!(y == 4 && x >= 16 && x <= 20) && !(x == 18 && y == 5)) walls.Add(new GridPos(x, y));
+            f.Walls = walls.ToArray();
+        }
+
+        static Worker Only(Simulation sim, string stationId)
+        {
+            sim.State.FirstOfferDone = true;
+            sim.State.Workers.RemoveAll(w => w.Assignment != stationId);
+            return sim.State.Workers[0];
+        }
+
+        static void StandAt(Worker w, int x, int y)
+        {
+            w.X = w.PrevX = x;
+            w.Y = w.PrevY = y;
+        }
+
+        /// <summary>swap_plan_a: 엣지 기계 5, 완료 대차 6(찬), 빈 대차 3, 조립 담당은 2 (키패드).</summary>
+        public static void SwapPlanA(Simulation sim)
+        {
+            var s = sim.State;
+            var w = Only(sim, "st_asm");
+            var full = s.CartAt("st_edge.out");
+            var empty = s.CartAt("st_asm.in");
+            LoadItems(sim, full, "bed", "assemble", 3);
+            full.Closed = true;
+            var park = new GridPos(13, 2);
+            Logistics.ParkCart(s, sim.Context, empty, park);
+            StandAt(w, 12, 2);
+            w.Task = new HaulTask { Id = s.NextTaskId++, Kind = HaulKind.Fetch, Wait = true, StationIndex = 2, SwapCartId = empty.Id, SourceSpot = "st_edge.out", TargetSpot = "st_asm.in", Phase = HaulPhase.FetchWait, ReturnPark = park, HasReturnPark = true };
+            empty.ReservedBy = w.Task.Id;
+        }
+
+        /// <summary>batch_no_edge_worker: 가공 담당 1명만, 침대 자재 4개.</summary>
+        public static void BatchNoEdge(Simulation sim)
+        {
+            Only(sim, "st_cut");
+            sim.Enqueue(new DebugAddMaterialCommand("bed", 4, sim.State.TotalDays + 20));
+            sim.ApplyCommands();
+        }
+
+        /// <summary>hand_carry_one: 가공 담당 1명만, 침대 자재 1개.</summary>
+        public static void HandCarryOne(Simulation sim)
+        {
+            Only(sim, "st_cut");
+            sim.Enqueue(new DebugAddMaterialCommand("bed", 1, sim.State.TotalDays + 20));
+            sim.ApplyCommands();
+        }
+
+        /// <summary>hand_carry_few: 엣지 담당 1명만, 가공 완료 대차에 침대 부품 2개.</summary>
+        public static void HandCarryFew(Simulation sim)
+        {
+            Only(sim, "st_edge");
+            LoadItems(sim, sim.State.CartAt("st_cut.out"), "bed", "edge", 2);
+        }
+
+        /// <summary>pack_to_outbound: 포장 담당 2명, 포장이 막 끝나는 침대 1개.</summary>
+        public static void PackToOutbound(Simulation sim)
+        {
+            var s = sim.State;
+            s.FirstOfferDone = true;
+            s.Multitask = false;
+            s.Workers.RemoveAll(x => x.Assignment != "st_pack" && x.Assignment != "st_asm");
+            var ops = sim.Factory.Stations[3].OperatorSpots;
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                s.Workers[i].Assignment = "st_pack";
+                StandAt(s.Workers[i], ops[i].X, ops[i].Y);
+            }
+            var st = s.Stations[3];
+            var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "bed", StepIndex = 3, PickupDay = s.TotalDays + 10, State = ItemState.InProcess, Location = st.Id };
+            s.Items.Add(it);
+            st.Current = it.Id;
+            st.Progress = 0.9;
+        }
+
+        /// <summary>truck_priority: 4명이 침대를 만들며 나르는 중에 (자재 6개) 다음 날 픽업 트럭이 온다.</summary>
+        public static void TruckPriority(Simulation sim)
+        {
+            TruckLoadPair(sim);
+            sim.Enqueue(new DebugAddMaterialCommand("bed", 6, sim.State.TotalDays + 20));
+            sim.ApplyCommands();
+        }
+
+        /// <summary>detour_fix: 포장대에 협탁이 있고 포장 담당은 포장대 오른쪽 아래에 서 있다.</summary>
+        public static void Detour(Simulation sim)
+        {
+            var s = sim.State;
+            var w = Only(sim, "st_pack");
+            s.Multitask = false;
+            StandAt(w, 9, 7);
+            var st = s.Stations[3];
+            var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = 3, PickupDay = s.TotalDays + 10, State = ItemState.InProcess, Location = st.Id };
+            s.Items.Add(it);
+            st.Current = it.Id;
+            foreach (var drop in sim.Spots.StationDrops[2])
+            {
+                // 내려놓는 자리에 완성품이 놓여 있어 가운데로는 못 지나간다
+                var d = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = 3, PickupDay = s.TotalDays + 10, State = ItemState.OnDropSpot, Location = drop.Id };
+                s.Items.Add(d);
+                s.Drop(drop.Id).Items.Add(d.Id);
+            }
+        }
+
         /// <summary>시험장에 대차(ID 100부터)와 직원만 둔다.</summary>
         public static void Corridor(Simulation sim, GridPos[] carts, GridPos[] workers)
         {
@@ -373,7 +485,7 @@ namespace SofaSoGood.Unity.Bootstrap
             if (edgeIn != null) { s.Carts.Remove(edgeIn); }
             LoadItems(sim, s.CartAt("st_cut.out"), "nightstand", "edge", 2);
             var table = sim.Factory.Stations[3].Pos;
-            var drop = sim.Spots.At(new GridPos(table.X + 2, table.Y));
+            var drop = sim.Spots.At(new GridPos(table.X + 1, table.Y));
             var it = new Item { Id = s.NextItemId++, OrderId = -1, ProductId = "nightstand", StepIndex = 3, PickupDay = s.TotalDays + 10, State = ItemState.OnDropSpot, Location = drop.Id };
             s.Items.Add(it);
             s.Drop(drop.Id).Items.Add(it.Id);

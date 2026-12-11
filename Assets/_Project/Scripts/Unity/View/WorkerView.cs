@@ -177,7 +177,7 @@ namespace SofaSoGood.Unity.View
             var t = w.Task;
             bool on = t != null && (t.Phase == HaulPhase.CarryToTable || t.Phase == HaulPhase.CarryOutWalk) && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
             int itemId = on ? t.ItemId : -1;
-            if (!on && t != null && t.Kind == HaulKind.TruckLoad && t.Load.Count > 0) { on = true; itemId = t.Load[0]; } // 상차: 손에 든 포장품 (M1.6)
+            if (!on && t != null && (t.Kind == HaulKind.TruckLoad || t.Kind == HaulKind.HandCarry) && t.Load.Count > 0) { on = true; itemId = t.Load[0]; } // 상차: 손에 든 포장품 (M1.6)
             // 2인 들기 (M1 침대 공장): 앞사람(위 칸) 쪽에서 두 사람 사이 칸(아래로 한 칸)에 물건을 그린다. 짝은 그리지 않는다
             bool lift = t != null && t.Kind == HaulKind.Lift && t.Leader && t.Phase == HaulPhase.LiftCarry && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
             if (lift) { on = true; itemId = t.ItemId; }

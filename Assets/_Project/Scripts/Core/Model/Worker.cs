@@ -133,6 +133,18 @@ namespace SofaSoGood.Core.Model
         /// <summary>대차를 끌고 들어가려고 예약한 다음 칸 (HasTowNext일 때만).</summary>
         public GridPos TowNext;
 
+        /// <summary>그 걸음에서 대차가 들어갈 칸 (당기면 직원이 있던 칸, 밀면 대차 앞 칸. HasTowNext일 때만).</summary>
+        public GridPos CartNext;
+
+        /// <summary>대차를 잡고 갈 때 Path의 걸음마다 대차가 들어갈 칸 (Path와 길이가 같을 때만 쓴다. 아니면 모두 당기기로 본다).</summary>
+        public List<GridPos> CartPath = new List<GridPos>();
+
+        /// <summary>대차를 잡은 방향: 0 아직 없음, 1 당기기, 2 밀기.</summary>
+        public int Grip;
+
+        /// <summary>잡은 방향을 바꾸는 중 남은 시간(초).</summary>
+        public double Regrip;
+
         /// <summary>TowNext가 유효한지.</summary>
         public bool HasTowNext;
 
@@ -162,6 +174,13 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>지금 끌고 있는 대차 ID. 없으면 -1.</summary>
         public int TowCart => Clear != null ? Clear.Attached : Task != null ? Task.Attached : -1;
+
+        /// <summary>경로를 지운다 (대차 경로도).</summary>
+        public void ClearPath()
+        {
+            Path.Clear();
+            CartPath.Clear();
+        }
 
         /// <summary>지금 서 있는 칸 (반올림).</summary>
         public GridPos Tile => new GridPos((int)Math.Round(X), (int)Math.Round(Y));

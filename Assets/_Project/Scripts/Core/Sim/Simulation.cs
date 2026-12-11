@@ -49,7 +49,7 @@ namespace SofaSoGood.Core.Sim
             State = state ?? throw new ArgumentNullException(nameof(state));
             var factory = data.Factory(state.FactoryId) ?? throw new ArgumentException("unknown factory " + state.FactoryId);
             var map = Path.GridMap.Build(factory);
-            _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events, Factory = factory, Map = map, PathFinder = new Path.AStar(map), Spots = new SpotTable(factory) };
+            _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events, Factory = factory, Map = map, PathFinder = new Path.AStar(map), CartPlanner = new Path.CartPlanner(map), Spots = new SpotTable(factory) };
             // Step 순서는 SPEC 3장
             _systems.Add(new ClockSystem());
             _systems.Add(new OfferSystem());

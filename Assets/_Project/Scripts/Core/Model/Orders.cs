@@ -119,6 +119,9 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>픽업 트럭: 이 시각(누적 일수)이 지나면 실은 만큼 가지고 떠난다.</summary>
         public double LeaveDay;
+
+        /// <summary>픽업일이 됐는데 실을 것이 없어 오지 않은 적이 있는지.</summary>
+        public bool Skipped;
     }
 
     /// <summary>월말 정산 결과 (SPEC 7.6).</summary>

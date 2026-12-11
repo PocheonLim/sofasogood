@@ -80,7 +80,10 @@ namespace SofaSoGood.Core.Systems
             var top = LiftTile(anchor, true);
             var bot = LiftTile(anchor, false);
             var here = w.Tile;
-            bool mineTop = Math.Abs(here.X - top.X) + Math.Abs(here.Y - top.Y) <= Math.Abs(here.X - bot.X) + Math.Abs(here.Y - bot.Y);
+            EnsurePlanDist(ctx.Map);
+            Logistics.DistanceMap(ctx.Map, here, _planDist); // 걸어서 가까운 쪽 (작업대·물건을 돌아가지 않게)
+            int mw = ctx.Map.Width;
+            bool mineTop = !ctx.Map.InBounds(bot.X, bot.Y) || (ctx.Map.InBounds(top.X, top.Y) && _planDist[top.Y * mw + top.X] <= _planDist[bot.Y * mw + bot.X]);
             if (!ctx.Map.IsWalkable(mineTop ? top : bot) && !here.Equals(mineTop ? top : bot)) mineTop = !mineTop;
             t.Leader = mineTop;
             t.ParkPos = mineTop ? top : bot;
@@ -178,7 +181,7 @@ namespace SofaSoGood.Core.Systems
         /// 내려놓을 곳이 준비됐는지 확인하고 물건 칸 목표를 정한다 (조립 완료품: 받을 수 있는 내려놓는 자리, 포장대: 비어 있음,
         /// 포장 완료품: 받을 수 있는 완료 대차). 아니면 false (들지 않고 기다린다).
         /// </summary>
-        static bool LiftTarget(GameState s, StepContext ctx, HaulTask t, out GridPos goal)
+        bool LiftTarget(GameState s, StepContext ctx, HaulTask t, out GridPos goal)
         {
             goal = default;
             var item = s.Item(t.ItemId);
@@ -211,6 +214,13 @@ namespace SofaSoGood.Core.Systems
                 default:
                 {
                     var o = ctx.Spots.StationOut[t.StationIndex];
+                    var direct = DirectOutbound(s, ctx, t, item);
+                    if (direct != null)
+                    {
+                        t.StackSpot = direct.Id;
+                        goal = direct.Pos;
+                        return true;
+                    }
                     var c = ProductionOps.OutputCart(s, ctx.Spots, t.StationIndex, item);
                     if (o == null || c == null || c.SpotId != o.Id || !CartTakes(s, ctx, c, item)) return false;
                     t.StackSpot = o.Id;
@@ -218,6 +228,36 @@ namespace SofaSoGood.Core.Systems
                     return true;
                 }
             }
+        }
+
+        /// <summary>
+        /// 포장 완료품을 손으로 바로 놓을 출고 칸 (SPEC 7.3 "포장 → 출고"): directCarryMaxTiles 안의 놓을 수 있는 칸 중 가장 가까운 곳.
+        /// 완료 대차에 쌓았다가 한 번에 옮기는 편이 하나당 더 빠르면 null.
+        /// </summary>
+        Spot DirectOutbound(GameState s, StepContext ctx, HaulTask t, Item item)
+        {
+            var L = ctx.Data.Balance.Logistics;
+            var at = TableAnchor(ctx.Factory.Stations[t.StationIndex]);
+            Spot best = null;
+            int bestD = int.MaxValue;
+            foreach (var sp in ctx.Spots.Outbound)
+            {
+                int d = Far(at, sp.Pos);
+                if (d > L.DirectCarryMaxTiles || d >= bestD || !StackOk(s, ctx, sp, item.ProductId, t) || !FormationPath(s, ctx, at, sp.Pos, _liftPath)) continue;
+                best = sp;
+                bestD = d;
+            }
+            var o = ctx.Spots.StationOut[t.StationIndex];
+            var c = o == null ? null : s.CartAt(o.Id);
+            if (best == null || c == null || !CartTakes(s, ctx, c, item)) return best;
+            // 비용(빈손 걸음 수로 환산): 손으로 바로 = 들고 가기. 대차 = 대차까지 들고 가기 + (잡기·끌고 가기·내리기·되돌리기) ÷ 한 번에 옮길 개수
+            double speed = WorkerOps.WalkSpeed(s.Workers[0], ctx.Data.Workers);
+            int cap = ctx.Data.Product(item.ProductId).CartCapFor(ProductionOps.Stage(ctx.Data, item));
+            int n = Math.Max(1, Math.Min(cap, 1 + c.Items.Count + Logistics.CountHeadingTo(s, ctx, s.Stations[t.StationIndex].Process, item.ProductId)));
+            double trip = L.CartAttachSeconds * speed + (2 * Far(o.Pos, best.Pos) + 2) / L.HaulSpeedMultiplier + n * L.FloorStackSecondsPerUnit * speed;
+            double byHand = bestD / L.PairCarrySpeedMultiplier;
+            double byCart = Far(at, o.Pos) / L.PairCarrySpeedMultiplier + trip / n;
+            return byHand <= byCart ? best : null;
         }
 
         /// <summary>대차가 아이템을 받을 수 있는지 (상태를 바꾸지 않는다).</summary>
@@ -290,10 +330,10 @@ namespace SofaSoGood.Core.Systems
                     ProductionOps.NoteProgress(s);
                     partner.Task.StackSpot = t.StackSpot;
                     partner.Task.Phase = HaulPhase.PairFollow;
-                    partner.Path.Clear();
+                    partner.ClearPath();
                     partner.HasTargetSpot = false;
                     t.Phase = HaulPhase.LiftCarry;
-                    w.Path.Clear();
+                    w.ClearPath();
                     w.Path.AddRange(_liftPath);
                     w.TargetSpot = _liftPath.Count > 0 ? _liftPath[_liftPath.Count - 1] : w.Tile;
                     w.HasTargetSpot = true;
@@ -310,7 +350,20 @@ namespace SofaSoGood.Core.Systems
                     var goal = new GridPos(w.Tile.X, w.Tile.Y + 1);
                     Face(w, goal);
                     w.State = WorkerState.Handling;
-                    if (!PutDown(s, ctx, t, item)) return; // 내려놓을 곳이 막혔으면 든 채 기다린다
+                    if (!PutDown(s, ctx, t, item))
+                    {
+                        // 내려놓을 곳이 막혔으면 든 채 기다린다. 다른 놓을 곳이 생겼으면 그리로 간다
+                        var old = t.StackSpot;
+                        if (t.LiftStep == HandlingStep.DropPacked && LiftTarget(s, ctx, t, out var other) && t.StackSpot != old && FormationPath(s, ctx, goal, other, _liftPath))
+                        {
+                            w.ClearPath();
+                            w.Path.AddRange(_liftPath);
+                            w.TargetSpot = _liftPath[_liftPath.Count - 1];
+                            UpdateArrivedState(w);
+                        }
+                        else t.StackSpot = old;
+                        return;
+                    }
                     ProductionOps.NoteProgress(s);
                     ctx.Events.Emit(new ItemPlaced(item.Id, item.Location ?? "truck"));
                     bool toTable = t.LiftStep == HandlingStep.LoadPack;
@@ -363,6 +416,13 @@ namespace SofaSoGood.Core.Systems
                 }
                 default:
                 {
+                    var sp = ctx.Spots.Get(t.StackSpot);
+                    if (sp.Kind == SpotKind.Outbound)
+                    {
+                        if (OtherWorkerOn(s, null, sp.Pos) || !StackOk(s, ctx, sp, item.ProductId, t)) return false;
+                        Logistics.PutOnFloor(s, sp, item);
+                        return true;
+                    }
                     var c = s.CartAt(t.StackSpot);
                     if (c == null || !CartTakes(s, ctx, c, item)) return false;
                     ProductionOps.LoadOnto(s, ctx.Data, c, item);
@@ -375,7 +435,7 @@ namespace SofaSoGood.Core.Systems
         void FinishLiftWorker(GameState s, StepContext ctx, Worker w, int table, int itemId)
         {
             Logistics.Release(s, w);
-            w.Path.Clear();
+            w.ClearPath();
             if (table >= 0)
             {
                 var def = ctx.Factory.Stations[table];

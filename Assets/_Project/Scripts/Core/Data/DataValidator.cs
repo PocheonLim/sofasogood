@@ -141,6 +141,8 @@ namespace SofaSoGood.Core.Data
                 }
                 if (p.CartCap != null)
                     foreach (var kv in p.CartCap) Positive(e, F, $"[{p.Id}].cartCap[{kv.Key}]", kv.Value);
+                if (p.HandCarryMax != null)
+                    foreach (var kv in p.HandCarryMax) NonNegative(e, F, $"[{p.Id}].handCarryMax[{kv.Key}]", kv.Value);
             }
         }
 
@@ -227,7 +229,19 @@ namespace SofaSoGood.Core.Data
                     e.Add(new DataError(DataErrorCodes.Empty, F, w + ".outbound.cells"));
                 else
                     for (int k = 0; k < f.Outbound.Cells.Length; k++)
-                        Place($"{w}.outbound.cells[{k}]", f.Outbound.Cells[k], true);
+                    {
+                        var cell = f.Outbound.Cells[k];
+                        Place($"{w}.outbound.cells[{k}]", cell, true);
+                        // 출고 칸은 손으로 들어 오는 작업대(포장대)와 한 칸 이상 떨어져 있어야 한다
+                        if (f.Stations == null) continue;
+                        foreach (var st in f.Stations)
+                        {
+                            if (st == null || string.IsNullOrEmpty(st.InputFrom)) continue;
+                            int dx = System.Math.Max(0, System.Math.Max(st.Pos.X - cell.X, cell.X - (st.Pos.X + System.Math.Max(1, st.Footprint.X) - 1)));
+                            int dy = System.Math.Max(0, System.Math.Max(st.Pos.Y - cell.Y, cell.Y - (st.Pos.Y + System.Math.Max(1, st.Footprint.Y) - 1)));
+                            if (System.Math.Max(dx, dy) < 2) e.Add(new DataError(DataErrorCodes.BadRange, F, $"{w}.outbound.cells[{k}]", $"{cell} too close to {st.Id}"));
+                        }
+                    }
                 if (f.DockOut == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".dockOut"));
                 else OutsideGrid(e, F, f, w + ".dockOut.truckPos", f.DockOut.TruckPos);
 
@@ -496,6 +510,9 @@ namespace SofaSoGood.Core.Data
             Positive(e, F, "logistics.towYieldSeconds", l.TowYieldSeconds);
             Positive(e, F, "logistics.clearRetrySeconds", l.ClearRetrySeconds);
             Positive(e, F, "logistics.clearStuckSeconds", l.ClearStuckSeconds);
+            NonNegative(e, F, "logistics.regripSeconds", l.RegripSeconds);
+            NonNegative(e, F, "logistics.directCarryMaxTiles", l.DirectCarryMaxTiles);
+            NonNegative(e, F, "logistics.handCarryTrips", l.HandCarryTrips);
             NonNegative(e, F, "logistics.pairWaitTimeout", l.PairWaitTimeout);
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
             NonNegative(e, F, "logistics.prestageMaxItems", l.PrestageMaxItems);

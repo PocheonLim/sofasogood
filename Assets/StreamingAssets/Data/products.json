@@ -25,7 +25,7 @@
   },
   {
     "id": "bed", "nameKey": "product.bed.name", "size": "large",
-    "palletCap": 10, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 4 }, "floorStackCap": 10, "assembledStackCap": 3,
+    "palletCap": 10, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 4 }, "handCarryMax": { "raw": 1, "cut": 1, "edged": 1 }, "floorStackCap": 10, "assembledStackCap": 3,
     "handling": { "loadAssemble": 1, "dropAssembled": 2, "loadPack": 2, "dropPacked": 2, "loadTruck": 2 },
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },

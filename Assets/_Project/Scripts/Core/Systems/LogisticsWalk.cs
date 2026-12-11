@@ -64,7 +64,7 @@ namespace SofaSoGood.Core.Systems
                 int a = _distA[i], b = p.Equals(next) ? 0 : _distB[i];
                 if (a == int.MaxValue || b == int.MaxValue) continue;
                 long cost = ((long)(a + b) * 1000 + a) * 2 + (TileBusy(s, ctx, p) ? 1 : 0);
-                if (ClaimedByOther(s, p, from)) cost += 1L << 40; // 다른 직원이 가려는 칸은 다른 칸이 없을 때만 (두 사람이 한 칸에 서지 않게)
+                if (ClaimedByOther(s, p, from)) cost += 8000; // 다른 직원이 가려는 칸은 네 걸음 안의 다른 칸이 있을 때만 피한다 (멀리 돌아가지 않게)
                 if (cost < bestCost) { bestCost = cost; best = p; found = true; }
             }
             return found ? best : Approach(s, ctx, from, obj);
@@ -79,27 +79,6 @@ namespace SofaSoGood.Core.Systems
                 if (o.HasTargetSpot && o.TargetSpot.Equals(p) && !o.Tile.Equals(from)) return true;
             }
             return false;
-        }
-
-        /// <summary>
-        /// 대차를 dest 칸에 넣으려고 dest를 지나 한 칸 더 갈 칸: prev(dest 직전 칸)에서 곧장 나아가는 칸이 먼저,
-        /// 그다음 걸을 수 있는 다른 이웃(물건 자리·작업자 자리가 아닌 칸 먼저). 갈 데가 없으면 prev (대차와 엇갈려 돌아 나온다).
-        /// </summary>
-        public static GridPos BeyondTile(GameState s, StepContext ctx, GridPos dest, GridPos prev)
-        {
-            var map = ctx.Map;
-            var straight = new GridPos(dest.X + (dest.X - prev.X), dest.Y + (dest.Y - prev.Y));
-            if (!straight.Equals(dest) && map.IsWalkable(straight)) return straight;
-            GridPos best = prev;
-            int bestCost = int.MaxValue;
-            for (int d = 0; d < 4; d++)
-            {
-                var p = new GridPos(dest.X + DX[d], dest.Y + DY[d]);
-                if (p.Equals(prev) || !map.IsWalkable(p)) continue;
-                int cost = (TileBusy(s, ctx, p) ? 2 : 0) + (ctx.Spots.At(p) != null ? 1 : 0);
-                if (cost < bestCost) { bestCost = cost; best = p; }
-            }
-            return best;
         }
 
         /// <summary>
@@ -129,13 +108,17 @@ namespace SofaSoGood.Core.Systems
             return best;
         }
 
-        /// <summary>끌려가는 대차의 그림 위치 (타일 좌표): 직원이 TrailTo에서 멀어진 만큼 TrailFrom → TrailTo로.</summary>
+        /// <summary>지금 걸음에서 잡은 대차가 들어가는 칸 (당기면 직원이 있던 칸, 밀면 대차 앞 칸).</summary>
+        public static GridPos CartStepTo(Worker w) => w.HasTowNext ? w.CartNext : w.TrailTo;
+
+        /// <summary>잡은 대차의 그림 위치 (타일 좌표): 직원이 TrailTo에서 멀어진 만큼 TrailFrom → 다음 칸(CartStepTo)으로.</summary>
         public static void HauledCartPos(Worker w, out double x, out double y)
         {
             double p = System.Math.Abs(w.X - w.TrailTo.X) + System.Math.Abs(w.Y - w.TrailTo.Y);
             if (p > 1) p = 1;
-            x = w.TrailFrom.X + (w.TrailTo.X - w.TrailFrom.X) * p;
-            y = w.TrailFrom.Y + (w.TrailTo.Y - w.TrailFrom.Y) * p;
+            var to = CartStepTo(w);
+            x = w.TrailFrom.X + (to.X - w.TrailFrom.X) * p;
+            y = w.TrailFrom.Y + (to.Y - w.TrailFrom.Y) * p;
         }
 
         /// <summary>대차가 지금 서 있는 칸의 막힘 표시를 바꾼다 (끌려가는 중이면 아무것도 안 한다).</summary>

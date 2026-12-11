@@ -31,6 +31,31 @@ namespace SofaSoGood.Core.Systems
             return -1;
         }
 
+        /// <summary>스테이션 index의 완료 대차를 받아 가는 다음 공정 스테이션. 없으면 -1.</summary>
+        public static int Downstream(StepContext ctx, int index)
+        {
+            for (int i = 0; i < ctx.Factory.Stations.Length; i++) if (Upstream(ctx, i) == index) return i;
+            return -1;
+        }
+
+        /// <summary>w가 스테이션 index의 담당이거나 지금 거기서 일하는지.</summary>
+        static bool WorksAt(GameState s, Worker w, int index)
+            => w.Assignment == s.Stations[index].Id || w.TargetStation == s.Stations[index].Id || w.HelpIndex == index;
+
+        /// <summary>스테이션 index에 (except 말고) 일할 사람이 있는지: 담당 직원이 있거나, 누가 거기서 일하는 중이거나 일하러 오는 중이다.</summary>
+        public static bool Staffed(GameState s, int index, Worker except)
+        {
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var o = s.Workers[i];
+                if (o.Fired) continue;
+                if (o.Assignment == s.Stations[index].Id) return true;
+                if (o == except) continue;
+                if (o.TargetStation == s.Stations[index].Id || o.HelpIndex == index || (o.Task != null && o.Task.StationIndex == index)) return true;
+            }
+            return false;
+        }
+
         /// <summary>마지막 공정(완성품을 만드는 공정, 포장) 스테이션인지.</summary>
         public static bool IsFinalStation(StepContext ctx, int index)
         {
@@ -63,9 +88,10 @@ namespace SofaSoGood.Core.Systems
             {
                 var t = s.Workers[i].Task;
                 if (t == null) continue;
+                if (t.Kind == HaulKind.HandCarry && t.TargetSpot == inSpot.Id) return true;
                 if (t.Kind == HaulKind.Restock && (t.ReturnSpot == inSpot.Id || t.TargetSpot == inSpot.Id || t.SourceSpot == inSpot.Id)) return true;
                 if (t.TargetSpot != inSpot.Id || t.Wait) continue;
-                var c = t.Attached >= 0 ? s.Cart(t.Attached) : t.CartId >= 0 ? s.Cart(t.CartId) : null;
+                var c = t.CartId >= 0 ? s.Cart(t.CartId) : t.Attached >= 0 ? s.Cart(t.Attached) : null;
                 if (c != null && !c.IsEmpty) return true;
             }
             return false;
@@ -116,7 +142,7 @@ namespace SofaSoGood.Core.Systems
             var src = ctx.Spots.StationOut[up];
             var c = s.CartAt(inSpot.Id);
             if (c != null && (!c.IsEmpty || c.ReservedBy >= 0)) return null;
-            if (!UpstreamActive(s, ctx, up)) return null;
+            if (!UpstreamActive(s, ctx, up) || HandSized(s, ctx, index)) return null;
             for (int i = 0; i < s.Workers.Count; i++)
             {
                 var t = s.Workers[i].Task;
@@ -134,13 +160,39 @@ namespace SofaSoGood.Core.Systems
             return new HaulTask { Kind = HaulKind.Fetch, Wait = true, StationIndex = index, SwapCartId = c.Id, SourceSpot = src.Id, TargetSpot = inSpot.Id };
         }
 
+        /// <summary>이 공정으로 올 물건이 손으로 한 번에 나를 만큼뿐인지 (빈 대차를 미리 끌고 가서 기다릴 필요가 없다).</summary>
+        static bool HandSized(GameState s, StepContext ctx, int index)
+        {
+            string process = s.Stations[index].Process;
+            int cur = s.Stations[index].Progress < 1 ? s.Stations[index].Current : -1; // 지금 이 공정에서 처리 중인 것은 뺀다
+            if (CountHeadingTo(s, ctx, process, null) - (cur >= 0 ? 1 : 0) != 1) return false;
+            for (int i = 0; i < s.Items.Count; i++)
+            {
+                var it = s.Items[i];
+                if (it.Id == cur || it.State == ItemState.Loaded || ProductionOps.IsFinished(ctx.Data, it)) continue;
+                var route = ctx.Data.Product(it.ProductId).Route;
+                for (int k = it.StepIndex; k < route.Length; k++)
+                    if (route[k].Process == process) return ctx.Data.Product(it.ProductId).HandCarryMaxFor(ctx.Data.Process(route[k > 0 ? k - 1 : 0].Process).DoneStage) > 0;
+            }
+            return false;
+        }
+
         /// <summary>
         /// 지금 당겨 올 것이 있을 때만의 당겨 오기 (M1.10R 담당 우선순위의 "일"): FindFetchWait와 같되 앞 공정 완료 대차가 이미 맞바꿀 때가 됐을 때만.
         /// </summary>
-        public static HaulTask FindFetchNow(GameState s, StepContext ctx, int index)
+        public static HaulTask FindFetchNow(GameState s, StepContext ctx, int index, Worker w = null)
         {
             var t = FindFetchWait(s, ctx, index);
-            if (t == null || !t.Wait) return t;
+            if (t == null) return t;
+            // 이 공정에 일할 사람이 없으면 앞 공정 작업자는 미리 옮기지 않는다: 완료 대차가 찼거나 앞 공정이 투입을 다 처리했을 때 한 번에
+            int up = Upstream(ctx, index);
+            if (w != null && up >= 0 && w.Assignment != s.Stations[index].Id && WorksAt(s, w, up) && !Staffed(s, index, w))
+            {
+                var full = s.CartAt(t.SourceSpot);
+                bool drained = s.Stations[up].Current < 0 && WorkerSystem.InputCount(s, ctx.Spots, up) == 0 && !InboundLoaded(s, ctx, up);
+                if (full == null || (!full.Closed && !drained)) return null;
+            }
+            if (!t.Wait) return t;
             return FetchReady(s, ctx, new HaulTask { SourceSpot = t.SourceSpot }) != null ? t : null;
         }
 

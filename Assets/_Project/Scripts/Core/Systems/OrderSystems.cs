@@ -67,7 +67,7 @@ namespace SofaSoGood.Core.Systems
 
     /// <summary>
     /// 트럭 도착·출발과 대금 (SPEC 7.5, M1.6). 하역·상차 동작은 직원이 한다 (WorkerSystem.Dock).
-    /// 자재 트럭은 수락 다음 날 시작에, 픽업 트럭은 픽업일 시작에 온다. 같은 도크에는 한 대씩 선다 (나머지는 순서를 기다림).
+    /// 자재 트럭은 수락 다음 날 시작에, 픽업 트럭은 픽업일 시작에, 출고 영역에 실을 것이 있을 때만 온다 (없으면 생긴 다음 날). 같은 도크에는 한 대씩 선다 (나머지는 순서를 기다림).
     /// 일찍 가져가기 (M1.7R): 주문 수량이 모두 출고 영역에 모이면 픽업일 전이라도 다음 날 시작에 픽업 트럭이 온다.
     /// </summary>
     public sealed class TruckSystem : ISimSystem
@@ -81,6 +81,7 @@ namespace SofaSoGood.Core.Systems
             {
                 var t = s.Trucks[i];
                 if (t.Docked || t.ArriveDay > s.TotalDays + 1e-9 || DockedTruck(s, t.Kind) != null) continue;
+                if (t.Kind == TruckKind.Pickup && !MayCome(s, ctx, t)) continue;
                 t.Docked = true;
                 if (t.Kind == TruckKind.Pickup) t.LeaveDay = s.TotalDays + ev.Truck.PickupWaitDays;
                 ctx.Events.Emit(new TruckArrived(t.Id, t.Kind, t.OrderId));
@@ -114,6 +115,28 @@ namespace SofaSoGood.Core.Systems
                 Leave(s, ctx, i);
                 s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Pickup, OrderId = order.Id, ArriveDay = Math.Floor(s.TotalDays + 1e-9) + ev.Late.RetryTruckEveryDays });
             }
+        }
+
+        /// <summary>
+        /// 픽업 트럭이 지금 와도 되는지: 그 주문에 실을 포장 완료품이 출고 영역에 하나라도 있을 때만. 없으면 오지 않고 다음 날 다시 본다.
+        /// 지연 판정은 그대로다: 픽업일 + pickupWaitDays까지 실은 것이 없으면 늦은 주문이 된다.
+        /// </summary>
+        static bool MayCome(GameState s, StepContext ctx, Truck t)
+        {
+            var order = s.Order(t.OrderId);
+            if (order == null) return true;
+            bool any = CountInOutbound(s, ctx, order) > 0;
+            if (!any)
+            {
+                t.Skipped = true;
+                t.ArriveDay = Math.Floor(s.TotalDays + 1e-9) + 1;
+            }
+            if (t.Skipped && order.State == OrderState.Active && s.TotalDays + 1e-9 >= order.PickupDay + ctx.Data.Events.Truck.PickupWaitDays)
+            {
+                order.State = OrderState.Late;
+                ctx.Events.Emit(new OrderLate(order.Id));
+            }
+            return any;
         }
 
         /// <summary>

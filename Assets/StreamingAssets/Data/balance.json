@@ -19,7 +19,10 @@
     "towWaitSeconds": 1.0,
     "towYieldSeconds": 6.0,
     "clearRetrySeconds": 0.5,
-    "clearStuckSeconds": 15.0
+    "clearStuckSeconds": 15.0,
+    "regripSeconds": 0.3,
+    "directCarryMaxTiles": 3,
+    "handCarryTrips": 4
   },
   "money": { "clerkMarginBands": [0.0, 0.1, 0.25], "clerkVariants": 2 }
 }

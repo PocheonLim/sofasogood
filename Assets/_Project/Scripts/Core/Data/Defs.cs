@@ -95,6 +95,12 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>단계별 대차 적재 한도. 없으면 0.</summary>
         public int CartCapFor(string stage) => CartCap != null && stage != null && CartCap.TryGetValue(stage, out var v) ? v : 0;
+
+        /// <summary>한 사람이 한 번에 손으로 들 수 있는 수 (단계 ID → 개수). 없는 단계는 손으로 나르지 않는다.</summary>
+        public Dictionary<string, int> HandCarryMax;
+
+        /// <summary>단계의 handCarryMax. 정해지지 않았으면 0.</summary>
+        public int HandCarryMaxFor(string stage) => HandCarryMax != null && stage != null && HandCarryMax.TryGetValue(stage, out var v) ? v : 0;
     }
 
     /// <summary>운반 단계 (products.json handling의 키).</summary>
@@ -400,5 +406,14 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>막는 대차 치우기가 이 시간(초) 동안 나아가지 못하면 그만둔다.</summary>
         public double ClearStuckSeconds;
+
+        /// <summary>대차를 잡은 방향(밀기·당기기)을 바꾸는 시간(초).</summary>
+        public double RegripSeconds;
+
+        /// <summary>포장 완료품을 작업대에서 출고 칸까지 손으로 바로 나를 수 있는 최대 거리(칸). 0이면 늘 완료 대차에 쌓는다.</summary>
+        public int DirectCarryMaxTiles;
+
+        /// <summary>자재·부품을 손으로 나르는 최대 왕복 횟수 (handCarryMax × 이 값보다 많으면 대차로).</summary>
+        public int HandCarryTrips;
     }
 }

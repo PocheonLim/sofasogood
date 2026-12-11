@@ -222,6 +222,24 @@ namespace SofaSoGood.Unity.Bootstrap
                 Script = new[] { new ScriptStep(0.1f, b => { b.Simulation.Enqueue(new Core.Sim.MoveCartOrder(100, new GridPos(21, 6))); b.Simulation.Enqueue(new Core.Sim.MoveCartOrder(101, new GridPos(15, 6))); }) },
                 ShotSeconds = new[] { 1.4f, 2.5f, 4.4f, 6.2f, 14f }, // 양쪽에서 들어옴 · 마주쳐 멈춤 · 한쪽이 비켜 줌 · 지나감 · 끝
             });
+            // 사람답게 움직이기 (M1 침대 공장 3차)
+            Add(new CaptureScenario { Id = "swap_plan_a", Setup = DebugScenarios.SwapPlanA, ShotSeconds = new[] { 0.3f, 1.3f, 3.6f, 6f, 9.4f } }); // 시작(빈 3·찬 6) · 빈 대차를 옆으로 · 찬 대차를 뺌 · 빈 대차를 완료 자리에 · 찬 대차를 가져감
+            Add(new CaptureScenario
+            {
+                Id = "push_pull",
+                RealStart = true,
+                ConfigureSet = DebugScenarios.PocketData,
+                Setup = sim => DebugScenarios.Corridor(sim, new[] { new GridPos(16, 4) }, new[] { new GridPos(17, 4) }),
+                ViewSetup = DebugScenarios.CorridorCamera,
+                Script = new[] { new ScriptStep(0.1f, b => b.Simulation.Enqueue(new Core.Sim.MoveCartOrder(100, new GridPos(20, 4)))) },
+                ShotSeconds = new[] { 0.4f, 1.9f, 2.5f, 3.4f, 4.6f }, // 시작 · 당겨 나옴 · 옆 칸에서 돌려 잡음 · 밀어 넣음 · 끝
+            });
+            Add(new CaptureScenario { Id = "batch_no_edge_worker", SpeedIndex = 3, Setup = DebugScenarios.BatchNoEdge, ShotSeconds = new[] { 5f, 9f, 10f, 11f, 12f } });
+            Add(new CaptureScenario { Id = "hand_carry_one", Setup = DebugScenarios.HandCarryOne, ShotSeconds = new[] { 1f, 3f, 4.5f, 7f, 9f } }); // 파렛트로 걸어감 · 집음 · 들고 감 · 바로 가공
+            Add(new CaptureScenario { Id = "hand_carry_few", Setup = DebugScenarios.HandCarryFew, ShotSeconds = new[] { 2.6f, 3.1f, 4f, 5f, 8f } }); // 하나 집음 · 들고 감 · 엣지 투입 대차에 실음 · 또 하나 · 작업
+            Add(new CaptureScenario { Id = "pack_to_outbound", Setup = DebugScenarios.PackToOutbound, ShotSeconds = new[] { 0.5f, 1.8f, 2.8f, 4.5f } }); // 포장 끝 · 둘이 듦 · 출고 쪽으로 · 바닥에 내려놓음
+            Add(new CaptureScenario { Id = "truck_priority", Setup = DebugScenarios.TruckPriority, ShotSeconds = new[] { 9.7f, 10.5f, 11.5f, 13.5f, 16f } }); // 하던 일 · 트럭 도착 · 바로 감 · 둘이 상차
+            Add(new CaptureScenario { Id = "detour_fix", Setup = DebugScenarios.Detour, ShotSeconds = new[] { 0.1f, 1f, 2f, 3f } }); // 포장대 오른쪽 아래에 선 포장 담당이 가까운 아래 자리로
             Add(new CaptureScenario { Id = "truck_load_pair", Setup = DebugScenarios.TruckLoadPair, ShotSeconds = new[] { 10.6f, 13.6f, 15f, 16f } });
             Add(new CaptureScenario { Id = "layout_overview", Setup = DebugScenarios.LayoutOverview, ShotSeconds = new[] { 0.5f } });
             Add(new CaptureScenario

@@ -177,7 +177,7 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(new GridPos(dropPos.X, dropPos.Y - 1), leader.Tile, "물건 칸 위에서 내려놓는다");
             Assert.AreEqual(1, System.Math.Abs(dropPos.X - mid.X), "조립대 끝 바로 옆 칸 (키패드 4)");
             RunUntil(sim, inv, () => item.State == ItemState.InProcess && item.Location == "st_pack", 30, "둘이 포장대에 올려 포장 시작");
-            RunUntil(sim, inv, () => item.Location != null && item.Location.StartsWith("cart.") && s.CartAt("st_pack.out")?.Items.Contains(item.Id) == true, 30, "둘이 포장 완료 대차에 내려놓음");
+            RunUntil(sim, inv, () => item.State == ItemState.OnFloor && sim.Spots.Get(item.Location).Kind == SpotKind.Outbound, 30, "둘이 가까운 출고 칸에 바로 내려놓음");
         }
 
         [Test]
@@ -237,7 +237,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void S5b_PickItemFromSideTowardTable_NoDetour()
         {
-            // 키패드: 물건 5(조립 내려놓는 자리), 왼쪽에 완료 대차 칸 하나 건너 포장대, 직원 7(포장 작업자 자리)
+            // 키패드: 물건 5(포장대 바로 옆 내려놓는 자리), 왼쪽 4가 포장대, 직원 7(포장 작업자 자리)
             // → 8에서 집고 포장대 옆 7로 돌아와 작업. 다른 쪽으로 돌지 않는다
             var sim = SimTestKit.NewSim(_data);
             var s = sim.State;
@@ -245,7 +245,7 @@ namespace SofaSoGood.Tests
             var w = SimTestKit.PlaceWorker(sim, "st_pack");
             var table = sim.Factory.Stations[3].Pos;
             var p7 = w.Tile;
-            var p5 = new GridPos(table.X + 2, table.Y); // 포장대 6 쪽 칸에는 포장 완료 대차가 있다
+            var p5 = new GridPos(table.X + 1, table.Y);
             var p8 = new GridPos(p5.X, p5.Y - 1);
             Assert.AreEqual(new GridPos(table.X, table.Y - 1), p7, "직원 7은 포장대 4 바로 위");
             var dropId = sim.Spots.At(p5).Id;
@@ -263,7 +263,7 @@ namespace SofaSoGood.Tests
             }, 20, "포장 시작");
             Assert.AreEqual(p8, pickAt, "물건 옆 칸 중 8에서 집는다");
             Assert.AreEqual(p7, w.Tile, "포장대 옆 7에서 작업");
-            Assert.AreEqual(4, tiles.Count - 1, "직원 이동 칸 수 (두 칸 옆 8까지 갔다 옴): " + string.Join(" ", tiles));
+            Assert.AreEqual(2, tiles.Count - 1, "직원 이동 칸 수 (옆 칸 8까지 갔다 옴): " + string.Join(" ", tiles));
         }
 
         [Test]
@@ -380,6 +380,8 @@ namespace SofaSoGood.Tests
             (K.Pallet, K.Cart), (K.Cart, K.Station), (K.Station, K.Cart), (K.Station, K.Worker), (K.Worker, K.Drop),
             (K.Drop, K.Worker), (K.Worker, K.Station), (K.Cart, K.Floor), (K.Floor, K.None), (K.Cart, K.None),
             (K.Floor, K.Worker), (K.Cart, K.Worker), (K.Worker, K.None), // M1.6 상차: 바닥 더미·대차에서 손으로 → 트럭
+            (K.Pallet, K.Worker), // 손으로 나르기: 자재 1개를 파렛트에서 바로
+            (K.Worker, K.Floor), // 포장 완료품을 출고 칸에 바로 내려놓기
             (K.Worker, K.Cart), // M1 침대 공장: 포장 완료 침대를 둘이 들어 완료 대차에 내려놓는다
         };
 
