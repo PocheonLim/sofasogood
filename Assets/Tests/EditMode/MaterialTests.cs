@@ -139,6 +139,7 @@ namespace SofaSoGood.Tests
             var sim = SimTestKit.NewSim(_data);
             sim.State.Multitask = true;
             SimTestKit.PlaceWorker(sim, "st_cut");
+            SimTestKit.PlaceWorker(sim, "st_cut", 50, 0).Assignment = "st_cut"; // 가공 자리가 둘이라 둘 다 일해도 남는 한 명이 미리 싣는다
             SimTestKit.PlaceWorker(sim, "st_pack");
             int max = _data.Balance.Logistics.PrestageMaxCarts;
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 30, 10));

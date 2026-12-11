@@ -25,13 +25,13 @@
   },
   {
     "id": "bed", "nameKey": "product.bed.name", "size": "large",
-    "palletCap": 10, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 4 }, "handCarryMax": { "raw": 1, "cut": 1, "edged": 1 }, "floorStackCap": 10, "assembledStackCap": 3,
+    "palletCap": 10, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 8 }, "handCarryMax": { "raw": 1, "cut": 1, "edged": 1 }, "floorStackCap": 10, "assembledStackCap": 3,
     "handling": { "loadAssemble": 1, "dropAssembled": 2, "loadPack": 2, "dropPacked": 2, "loadTruck": 2 },
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 6.0, "requiredWorkers": 1 },
       { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
-      { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
+      { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 2 }
     ],
     "subcontractFee": [400, 480]
   }

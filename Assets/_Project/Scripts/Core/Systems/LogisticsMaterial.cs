@@ -282,6 +282,9 @@ namespace SofaSoGood.Core.Systems
             if (PalletCount(s, ctx, s.Stations[first].Process) <= ctx.Data.Product(EarliestPalletProduct(s)).HandCarryMaxFor("raw")) return null;
             // 실을 자재가 이미 다른 대차(가공 투입·싣는 중)로 다 갈 예정이면 하지 않는다
             if (PalletCount(s, ctx, s.Stations[first].Process) <= LoadingCapacityPending(s, ctx)) return null;
+            // 가공 투입 대차가 비어 있고 남은 자재가 거기에 다 실리면 그 대차가 한 번에 싣는다 (미리 싣는 대차와 나눠 싣지 않게)
+            var direct = s.CartAt(ctx.Spots.StationIn[first].Id);
+            if (direct != null && direct.IsEmpty && direct.ReservedBy < 0 && PalletCount(s, ctx, s.Stations[first].Process) <= RawCapOfNextPallet(s, ctx)) return null;
             Cart pick = null;
             Spot pickSpot = null;
             int bestPass = int.MaxValue, bestD = int.MaxValue;

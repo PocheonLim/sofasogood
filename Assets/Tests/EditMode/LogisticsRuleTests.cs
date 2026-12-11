@@ -22,6 +22,7 @@ namespace SofaSoGood.Tests
         public void NextStationPullsFromPrevious_CutterKeepsCutting()
         {
             var sim = SimTestKit.NewSim(_data);
+            sim.State.Multitask = false; // 담당 일만 본다 (아니면 가공 라인의 남은 자리를 돕는다)
             var cutter = SimTestKit.PlaceWorker(sim, "st_cut");
             var edger = SimTestKit.PlaceWorker(sim, "st_edge");
             SimTestKit.PutOnInput(sim, "st_cut", 2);

@@ -143,24 +143,25 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void FullOrder_PackOwnerLoadsByHand_PaidOnLastLoad()
+        public void FullOrder_NearestFreeWorkerLoadsByHand_PaidOnLastLoad()
         {
             var sim = NewGame();
             var s = sim.State;
             var order = Accept(sim, "nightstand", 8, 30, fee: 100);
-            var pack = s.Workers.First(w => w.Assignment == "st_pack");
             var inv = new RoleInvariants(sim);
             long cash0 = s.Cash;
-            bool packLoaded = false, carried = false;
+            bool loaded = false, carried = false;
             Assert.IsTrue(RunUntil(sim, () =>
             {
-                var t = pack.Task;
-                if (t != null && t.Kind == HaulKind.TruckLoad) packLoaded = true;
+                // 트럭 최우선: 손이 빈 사람 중 가까운 한 명이 싣는다 (한 트럭에 한 명)
+                int loaders = s.Workers.Count(w => w.Task != null && w.Task.Kind == HaulKind.TruckLoad);
+                Assert.LessOrEqual(loaders, 1);
+                loaded |= loaders == 1;
                 foreach (var w in s.Workers)
                     if (w.Task != null && w.Task.Kind == HaulKind.TruckLoad && w.Task.Phase == HaulPhase.LoadCarry && w.Task.Load.Count > 0) carried = true;
                 return order.State == OrderState.Done;
             }, _data.Config.SecondsPerDay * 34, inv), SimTestKit.Dump(sim));
-            Assert.IsTrue(packLoaded, "포장 담당이 상차 (1순위)");
+            Assert.IsTrue(loaded, "직원이 상차");
             Assert.IsTrue(carried, "손에 들고 도크까지 걸어간다 (순간 이동 없음)");
             Assert.AreEqual(8, order.Delivered);
             Assert.AreEqual(0, order.LateDays);

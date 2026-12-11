@@ -252,7 +252,15 @@ namespace SofaSoGood.Core.Data
                         if (st?.Id == null) continue;
                         string sw = $"{w}.stations[{st.Id}]";
                         bool hasInCart = st.InputCart.HasValue, hasFrom = !string.IsNullOrEmpty(st.InputFrom);
-                        if (hasInCart == hasFrom)
+                        if (!string.IsNullOrEmpty(st.LaneOf))
+                        {
+                            // 딸린 작업 자리: 같은 공정의 본 스테이션 투입 대차를 함께 쓴다
+                            StationDef main = null;
+                            foreach (var o in f.Stations) if (o?.Id == st.LaneOf && o != st) main = o;
+                            if (main == null || main.Process != st.Process || !string.IsNullOrEmpty(main.LaneOf)) e.Add(new DataError(DataErrorCodes.UnknownRef, F, sw + ".laneOf", st.LaneOf));
+                            if (hasInCart || hasFrom) e.Add(new DataError(DataErrorCodes.BadRange, F, sw + ".laneOf", "shares inputCart"));
+                        }
+                        else if (hasInCart == hasFrom)
                             e.Add(new DataError(DataErrorCodes.BadRange, F, sw + ".inputCart/inputFrom", "exactly one"));
                         bool hasOutCart = st.OutputCart.HasValue, hasDrop = st.DropSpots != null && st.DropSpots.Length > 0;
                         if (hasOutCart == hasDrop)
@@ -513,6 +521,9 @@ namespace SofaSoGood.Core.Data
             NonNegative(e, F, "logistics.regripSeconds", l.RegripSeconds);
             NonNegative(e, F, "logistics.directCarryMaxTiles", l.DirectCarryMaxTiles);
             NonNegative(e, F, "logistics.handCarryTrips", l.HandCarryTrips);
+            NonNegative(e, F, "logistics.keepSpareCarts", l.KeepSpareCarts);
+            NonNegative(e, F, "logistics.teamRestSeconds", l.TeamRestSeconds);
+            NonNegative(e, F, "logistics.stockMaxCarts", l.StockMaxCarts);
             NonNegative(e, F, "logistics.pairWaitTimeout", l.PairWaitTimeout);
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
             NonNegative(e, F, "logistics.prestageMaxItems", l.PrestageMaxItems);

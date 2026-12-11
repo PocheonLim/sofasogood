@@ -48,6 +48,8 @@ namespace SofaSoGood.Core.Sim
             Data = data ?? throw new ArgumentNullException(nameof(data));
             State = state ?? throw new ArgumentNullException(nameof(state));
             var factory = data.Factory(state.FactoryId) ?? throw new ArgumentException("unknown factory " + state.FactoryId);
+            // 배치가 늘어난 뒤의 옛 세이브: 새 스테이션 상태를 채운다
+            for (int i = state.Stations.Count; i < factory.Stations.Length; i++) state.Stations.Add(new StationState { Id = factory.Stations[i].Id, Process = factory.Stations[i].Process });
             var map = Path.GridMap.Build(factory);
             _ctx = new StepContext { Data = data, Rng = new Rng(state.Rng), Events = _events, Factory = factory, Map = map, PathFinder = new Path.AStar(map), CartPlanner = new Path.CartPlanner(map), Spots = new SpotTable(factory) };
             // Step 순서는 SPEC 3장

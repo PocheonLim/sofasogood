@@ -31,7 +31,7 @@ namespace SofaSoGood.Tests
             foreach (var p in f.Outbound.Cells) Assert.IsTrue(_map.IsWalkable(p));
             foreach (var p in f.Carts) Assert.IsTrue(_map.IsWalkable(p));
             // 14x9 = 126칸 - 가공 1 - 엣지 3 - 조립 2 - 포장 1
-            Assert.AreEqual(119, _map.WalkableCount);
+            Assert.AreEqual(118, _map.WalkableCount);
         }
 
         [Test]
@@ -59,16 +59,16 @@ namespace SofaSoGood.Tests
             var astar = new AStar(_map);
             var path = new List<GridPos>();
             // (5,2) → (5,0): 가공기 (5,1)을 돌아가야 한다 → 4칸
-            Assert.IsTrue(astar.FindPath(new GridPos(5, 2), new GridPos(5, 0), path));
+            Assert.IsTrue(astar.FindPath(new GridPos(4, 2), new GridPos(4, 0), path));
             Assert.AreEqual(4, path.Count);
-            var prev = new GridPos(5, 2);
+            var prev = new GridPos(4, 2);
             foreach (var p in path)
             {
                 Assert.IsTrue(_map.IsWalkable(p));
                 Assert.AreEqual(1, System.Math.Abs(p.X - prev.X) + System.Math.Abs(p.Y - prev.Y));
                 prev = p;
             }
-            Assert.AreEqual(new GridPos(5, 0), path[path.Count - 1]);
+            Assert.AreEqual(new GridPos(4, 0), path[path.Count - 1]);
         }
 
         [Test]
@@ -84,7 +84,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void BlockedTargetFails()
         {
-            Assert.IsFalse(new AStar(_map).FindPath(new GridPos(1, 3), new GridPos(5, 1), new List<GridPos>()));
+            Assert.IsFalse(new AStar(_map).FindPath(new GridPos(1, 3), new GridPos(4, 1), new List<GridPos>()));
         }
 
         [Test]
@@ -105,7 +105,7 @@ namespace SofaSoGood.Tests
         public void NewGame_CreatesStationStatesInFactoryOrder()
         {
             var s = Simulation.NewGame(_data, 1);
-            Assert.AreEqual(4, s.Stations.Count);
+            Assert.AreEqual(5, s.Stations.Count);
             Assert.AreEqual("st_cut", s.Stations[0].Id);
             Assert.AreEqual("edge", s.Station("st_edge").Process);
             Assert.AreEqual(-1, s.Stations[0].Current);

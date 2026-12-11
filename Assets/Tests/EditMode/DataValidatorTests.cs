@@ -140,7 +140,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void StageCellOnMachine()
         {
-            _d.Factory("tier1").MaterialIn.StageCells[0] = new GridPos(5, 1); // 가공 기계 칸
+            _d.Factory("tier1").MaterialIn.StageCells[0] = new GridPos(4, 1); // 가공 기계 칸
             AssertHas(DataErrorCodes.Overlap, DataLoader.FactoriesFile, "stageCells[0]");
         }
 

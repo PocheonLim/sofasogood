@@ -193,6 +193,9 @@ namespace SofaSoGood.Core.Data
         /// <summary>투입을 이 스테이션의 dropSpots에서 받는다 (포장).</summary>
         public string InputFrom;
 
+        /// <summary>이 자리가 딸린 본 스테이션 ID (가공 라인의 두 번째 작업 자리): 투입 대차와 담당을 본 스테이션과 함께 쓴다. 본 스테이션이면 없음.</summary>
+        public string LaneOf;
+
         /// <summary>인원 한도 = 작업자 자리 수.</summary>
         [JsonIgnore]
         public int Slots => OperatorSpots?.Length ?? 0;
@@ -415,5 +418,13 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>자재·부품을 손으로 나르는 최대 왕복 횟수 (handCarryMax × 이 값보다 많으면 대차로).</summary>
         public int HandCarryTrips;
+
+        /// <summary>남는 빈 대차가 이만큼 있으면 포장품을 대차째 출고에 둔다 (모자라면 바닥에 내리고 빈 대차를 가져온다).</summary>
+        public int KeepSpareCarts = 2;
+        /// <summary>이만큼 할 일 없이 쉰 직원은 담당 일이 있어 보여도 짝이 될 수 있다 (초).</summary>
+        public double TeamRestSeconds = 2;
+
+        /// <summary>엣지를 마친 찬 대차를 조립대 쪽 바닥에 모아 둘 수 있는 대수.</summary>
+        public int StockMaxCarts = 3;
     }
 }

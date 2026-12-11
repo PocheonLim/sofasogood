@@ -55,7 +55,12 @@ namespace SofaSoGood.Core.Systems
             Logistics.RefreshObjectBlocks(s, ctx); // 이번 스텝에 내려놓은 물건 칸으로 끄는 대차가 들어가지 않게
             for (int i = 0; i < s.Workers.Count; i++) Move(s, ctx, s.Workers[i]);
             for (int i = 0; i < s.Workers.Count; i++) SyncFollower(s, s.Workers[i]);
-            for (int i = 0; i < s.Workers.Count; i++) FaceStation(ctx, s.Workers[i]);
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var w = s.Workers[i];
+                FaceStation(ctx, w);
+                w.RestSeconds = w.Task == null && w.Clear == null && w.State == WorkerState.Idle ? w.RestSeconds + ctx.Dt : 0;
+            }
         }
 
         /// <summary>작업 중이면 스테이션(가장 가까운 기계 칸) 쪽을 바라본다.</summary>
@@ -107,7 +112,7 @@ namespace SofaSoGood.Core.Systems
 
         /// <summary>기계가 고장 나 그 스테이션에서 지금 일할 수 없는지 (M1.8: 기계 공정만 고장이 효과가 있다).</summary>
         public static bool MachineDown(GameState s, StepContext ctx, int index)
-            => s.Stations[index].Broken && ctx.Data.Process(s.Stations[index].Process).HasMachine;
+            => s.Stations[ctx.Spots.MainOf[index]].Broken && ctx.Data.Process(s.Stations[index].Process).HasMachine;
 
         /// <summary>
         /// 스테이션의 일감 수: 투입 아이템 + 처리 중. 완료품을 놓을 곳이 없어 막혀 있으면 0 (지금 할 수 있는 일이 없다).
@@ -253,7 +258,7 @@ namespace SofaSoGood.Core.Systems
         {
             var f = ctx.Factory;
             var cfg = ctx.Data.Workers;
-            if (w.Fired) { GoIdle(s, ctx, w); return; } // 떠나기 전에는 새 일을 잡지 않는다 (M1.9)
+            if (w.Fired) { BreakTeam(s, w); GoIdle(s, ctx, w); return; } // 떠나기 전에는 새 일을 잡지 않는다 (M1.9)
             int own = WorkerOps.StationIndex(f, w.Assignment);
             int ownWork = own >= 0 && !MachineDown(s, ctx, own) ? WorkCount(s, ctx.Spots, own) : 0;
 
@@ -271,13 +276,8 @@ namespace SofaSoGood.Core.Systems
         {
             if (!Logistics.IsCarryFed(ctx, index)) return false;
             int from = ctx.Spots.InputFrom[index];
-            var next = Logistics.EarliestOnDrops(s, ctx, from, out var nextSpot);
-            if (next != null && NeedsPair(s, ctx, next.ProductId, HandlingStep.LoadPack))
-            {
-                // 포장대에 올리기는 둘이: 포장대가 비어 있고 다른 올리기가 없을 때 그 물건 위·아래 칸으로 간다
-                if (s.Stations[index].Current >= 0 || LoadPackLiftActive(s) || ProductionOps.OutputBlock(s, ctx.Spots, index, next) != null) return false;
-                return TryStartLift(s, ctx, w, from, HandlingStep.LoadPack, next.Id, nextSpot.Id);
-            }
+            var next = Logistics.EarliestOnDrops(s, ctx, from, out _);
+            if (next != null && NeedsPair(s, ctx, next.ProductId, HandlingStep.LoadPack)) return false; // 포장대에 올리기는 팀이 둘이
             var t = Logistics.FindCarry(s, ctx, index);
             if (t == null) return false;
             StartTask(s, ctx, w, t);
@@ -317,7 +317,7 @@ namespace SofaSoGood.Core.Systems
                 return FreeSpot(s, ctx, def, w, out var p) ? p : first;
             }
             if (t.TargetSpot != null) return ctx.Spots.Get(t.TargetSpot).Pos;
-            if (t.Kind == HaulKind.MoveCart) return t.ParkPos;
+            if (t.Kind == HaulKind.MoveCart || t.Kind == HaulKind.Stock) return t.ParkPos;
             return first;
         }
 
@@ -374,6 +374,7 @@ namespace SofaSoGood.Core.Systems
                     var c = s.Cart(t.CartId);
                     if (!Logistics.CartIsAt(c, t.SourceSpot)) { CancelTask(s, w); return; }
                     if (!Arrived(w)) return;
+                    if (!Logistics.Adjacent(w.Tile, Logistics.CartPos(ctx, c).Value)) { CancelTask(s, w); return; } // 길이 막혀 대차 옆에 서지 못했다: 다시 판단
                     Face(w, Logistics.CartPos(ctx, c).Value);
                     t.Phase = HaulPhase.AttachFirst;
                     t.Remaining = L.CartAttachSeconds;
@@ -535,6 +536,8 @@ namespace SofaSoGood.Core.Systems
                         return;
                     }
                     Face(w, ctx.Spots.Get(t.TargetSpot).Pos);
+                    // 남는 빈 대차가 넉넉하면 대차째 둔다
+                    if (t.Kind == HaulKind.MoveToOutbound && Logistics.SpareEmpties(s, ctx) >= L.KeepSpareCarts) t.PlaceOnly = true;
                     if (t.Kind == HaulKind.MoveToOutbound && !t.PlaceOnly && !c.IsEmpty)
                     {
                         // 출고 칸에 도착: 바닥 더미로 하나씩 내린다
@@ -710,7 +713,14 @@ namespace SofaSoGood.Core.Systems
                     if (t.Remaining > 1e-9) return;
                     var c = s.Cart(t.Attached);
                     if (c == null) { FinishTask(s, w); return; }
-                    if (!Logistics.LoadMaterialUnit(s, ctx, c, w) || !Logistics.CanLoadHere(s, ctx, c, w)) { AfterLoading(s, ctx, w, t); return; }
+                    bool put = Logistics.LoadMaterialUnit(s, ctx, c, w);
+                    if (!put || !Logistics.CanLoadHere(s, ctx, c, w))
+                    {
+                        // 트럭에서 아직 내리는 중이면 마저 실으려고 기다린다 (지금까지 내린 것만 싣고 가지 않게)
+                        if (Logistics.CartHasRoom(s, ctx, c) && Logistics.UnloadingMore(s, c.ProductId)) { t.Remaining = ctx.Dt; return; }
+                        AfterLoading(s, ctx, w, t);
+                        return;
+                    }
                     t.Remaining += L.CartLoadSecondsPerUnit;
                     return;
                 }
@@ -1111,7 +1121,8 @@ namespace SofaSoGood.Core.Systems
         void Relocate(GameState s, StepContext ctx, Worker w, HaulTask t)
         {
             var c = s.Cart(t.Attached);
-            var alt = t.Kind == HaulKind.MoveCart ? null : Logistics.FindAlternative(s, ctx, c, t);
+            bool floor = t.Kind == HaulKind.MoveCart || t.Kind == HaulKind.Stock;
+            var alt = floor ? null : Logistics.FindAlternative(s, ctx, c, t);
             if (alt != null)
             {
                 t.TargetSpot = alt.Id;
@@ -1120,7 +1131,7 @@ namespace SofaSoGood.Core.Systems
                 HaulToTarget(s, ctx, w, t);
                 return;
             }
-            if (c.IsEmpty || t.Kind == HaulKind.MoveCart)
+            if (c.IsEmpty || floor)
             {
                 var p = Logistics.ParkTileNear(s, ctx, w.Tile, w.Tile);
                 if (p != null)
@@ -1271,7 +1282,9 @@ namespace SofaSoGood.Core.Systems
                 if (w.HasTargetSpot)
                     foreach (var p in ownDef.OperatorSpots)
                         if (p.Equals(w.TargetSpot)) { home = p; hasHome = true; break; }
-                if (!hasHome) hasHome = NearestFreeSpot(s, ctx, ownDef, w, out home);
+                if (!hasHome)
+                    foreach (int k in ctx.Spots.Lanes[WorkerOps.StationIndex(f, w.Assignment)])
+                        if (NearestFreeSpot(s, ctx, f.Stations[k], w, out home)) { hasHome = true; break; }
             }
             w.Helping = false;
             w.TargetStation = null;

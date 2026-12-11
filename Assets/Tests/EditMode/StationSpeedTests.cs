@@ -26,10 +26,10 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void Understaffed_IsThreeTimesSlowerPerMissingWorker()
+        public void Understaffed_IsTwoTimesSlowerPerMissingWorker()
         {
-            Assert.AreEqual(1.0 / 3, Factor(1, 2, 50), 1e-9);
-            Assert.AreEqual(1.0 / 9, Factor(1, 3, 50), 1e-9);
+            Assert.AreEqual(1.0 / 2, Factor(1, 2, 50), 1e-9);
+            Assert.AreEqual(1.0 / 4, Factor(1, 3, 50), 1e-9);
         }
 
         [Test]
@@ -83,12 +83,12 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void BedAssemble_OneWorker_Takes21Seconds_TwoWorkers7()
+        public void BedAssemble_OneWorker_Takes14Seconds_TwoWorkers7()
         {
-            // SPEC 예시: 2인 작업(침대 조립 7초)을 craft 50 1명이 하면 21초, 2명이면 7초
+            // SPEC 예시: 2인 작업(침대 조립 7초)을 craft 50 1명이 하면 14초 (정확히 2배), 2명이면 7초
             var one = SimTestKit.NewSim(_data);
             SimTestKit.PlaceWorker(one, "st_asm");
-            Assert.AreEqual(Steps(21.0), StepsToFinish(one, "st_asm", "bed", 2), 1);
+            Assert.AreEqual(Steps(14.0), StepsToFinish(one, "st_asm", "bed", 2), 1);
 
             var two = SimTestKit.NewSim(_data);
             SimTestKit.PlaceWorker(two, "st_asm", 50, 0);

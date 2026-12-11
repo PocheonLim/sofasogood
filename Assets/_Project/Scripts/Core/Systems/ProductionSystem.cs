@@ -48,7 +48,10 @@ namespace SofaSoGood.Core.Systems
                     return;
                 }
                 st.Blocked = null;
-                if (CountWorking(s, st.Id) == 0) return;
+                int hands = CountWorking(s, st.Id);
+                if (hands == 0) return;
+                // 둘이 하는 공정은 둘이 다 자리에 왔을 때 시작한다
+                if (hands < 2 && WorkerSystem.IsPairStation(ctx, index) && WorkerSystem.PairProcess(s, ctx, s.Item(peek))) return;
                 int id = TakeInput(s, ctx, index);
                 if (id < 0) return;
                 st.Current = id;
@@ -134,7 +137,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>이번 스텝의 진행량 (SPEC 7.2). 작업 중인 직원이 없거나 기계 공정이 고장이면 0.</summary>
         public static double ProgressPerStep(GameState s, StepContext ctx, StationState st, RouteStepDef step)
         {
-            if (st.Broken && ctx.Data.Process(st.Process).HasMachine) return 0;
+            if (WorkerSystem.MachineDown(s, ctx, WorkerOps.StationIndex(ctx.Factory, st.Id))) return 0;
             int present = 0, craftSum = 0;
             for (int i = 0; i < s.Workers.Count; i++)
             {

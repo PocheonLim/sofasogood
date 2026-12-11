@@ -52,6 +52,9 @@ namespace SofaSoGood.Core.Model
         MoveCart,
         /// <summary>자재·부품을 손으로 나르기 (적을 때).</summary>
         HandCarry,
+
+        /// <summary>엣지를 마친 찬 대차를 조립대 쪽 바닥에 모아 두기.</summary>
+        Stock,
     }
 
     /// <summary>운반 일의 진행 단계.</summary>

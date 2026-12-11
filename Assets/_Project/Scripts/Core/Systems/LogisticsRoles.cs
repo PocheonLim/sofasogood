@@ -63,12 +63,109 @@ namespace SofaSoGood.Core.Systems
             return ps.Count > 0 && ctx.Factory.Stations[index].Process == ps[ps.Count - 1].Id;
         }
 
-        /// <summary>스테이션 완료 대차(첫 칸)에 쌓인 아이템 수.</summary>
+        /// <summary>스테이션(가공 라인이면 작업 자리 모두) 완료 대차에 쌓인 아이템 수.</summary>
         public static int OutCount(GameState s, StepContext ctx, int index)
         {
-            var o = ctx.Spots.StationOut[index];
-            var c = o == null ? null : s.CartAt(o.Id);
-            return c == null ? 0 : c.Items.Count;
+            int n = 0;
+            foreach (int k in ctx.Spots.Lanes[ctx.Spots.MainOf[index]])
+            {
+                var o = ctx.Spots.StationOut[k];
+                var c = o == null ? null : s.CartAt(o.Id);
+                if (c != null) n += c.Items.Count;
+            }
+            return n;
+        }
+
+        /// <summary>스테이션(가공 라인이면 작업 자리 중 하나라도)에서 처리 중인지.</summary>
+        static bool Busy(GameState s, StepContext ctx, int index)
+        {
+            foreach (int k in ctx.Spots.Lanes[ctx.Spots.MainOf[index]]) if (s.Stations[k].Current >= 0) return true;
+            return false;
+        }
+
+        /// <summary>앞 공정 up(가공 라인이면 작업 자리들) 중 완료 대차를 가져올 자리: 닫힌 대차 → 많이 쌓인 대차 → 첫 자리.</summary>
+        public static int SourceLane(GameState s, StepContext ctx, int up)
+        {
+            int best = up, bestRank = -1;
+            foreach (int k in ctx.Spots.Lanes[up])
+            {
+                var o = ctx.Spots.StationOut[k];
+                var c = o == null ? null : s.CartAt(o.Id);
+                if (c == null || c.ReservedBy >= 0) continue;
+                int rank = c.Items.Count + (c.Closed ? 1000 : 0);
+                if (rank > bestRank) { bestRank = rank; best = k; }
+            }
+            return best;
+        }
+
+        /// <summary>앞으로 스테이션 index에 올 아이템 하나. 없으면 null.</summary>
+        public static Item HeadingItem(GameState s, StepContext ctx, int index)
+        {
+            string process = s.Stations[index].Process;
+            for (int i = 0; i < s.Items.Count; i++)
+            {
+                var it = s.Items[i];
+                if (it.State == ItemState.Loaded) continue;
+                var route = ctx.Data.Product(it.ProductId).Route;
+                for (int k = it.StepIndex; k < route.Length; k++) if (route[k].Process == process) return it;
+            }
+            return null;
+        }
+
+        /// <summary>남는 빈 대차 수: 바닥이나 출고 칸에 서 있고 아무도 쓰지 않는 것.</summary>
+        public static int SpareEmpties(GameState s, StepContext ctx)
+        {
+            int n = 0;
+            for (int i = 0; i < s.Carts.Count; i++)
+            {
+                var c = s.Carts[i];
+                if (!c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0 || s.CartOrderFor(c.Id) != null) continue;
+                if (c.Parked || ctx.Spots.Get(c.SpotId)?.Kind == SpotKind.Outbound) n++;
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// 모아 두기: 조립 앞 공정(엣지)의 완료 대차가 찼는데 조립 투입 대차가 아직 차 있으면, 남는 빈 대차가 있는 한 찬 대차를 조립대 쪽 바닥에 세워 둔다.
+        /// i는 공급을 찾는 스테이션 (조립 또는 그 앞 공정). 없으면 null.
+        /// </summary>
+        public static HaulTask FindStock(GameState s, StepContext ctx, int i)
+        {
+            int asm = ctx.Spots.StationDrops[i].Count > 0 ? i : Downstream(ctx, i);
+            if (asm < 0 || ctx.Spots.StationDrops[asm].Count == 0) return null;
+            int up = Upstream(ctx, asm);
+            if (up < 0) return null;
+            var src = ctx.Spots.StationOut[up];
+            var c = s.CartAt(src.Id);
+            var inCart = s.CartAt(ctx.Spots.StationIn[asm].Id);
+            if (c == null || !c.Closed || c.ReservedBy >= 0 || inCart == null || inCart.IsEmpty || SpareEmpties(s, ctx) == 0) return null;
+            string next = s.Stations[asm].Process;
+            int kept = 0;
+            for (int k = 0; k < s.Carts.Count; k++)
+                if (s.Carts[k].Parked && !s.Carts[k].IsEmpty && ProductionOps.NextProcess(ctx.Data, s.Item(s.Carts[k].Items[0])) == next) kept++;
+            for (int k = 0; k < s.Workers.Count; k++) if (s.Workers[k].Task != null && s.Workers[k].Task.Kind == HaulKind.Stock) kept++;
+            if (kept >= ctx.Data.Balance.Logistics.StockMaxCarts) return null;
+            // 조립 투입 자리에서 두 칸 떨어진 곳부터 (바로 옆은 맞바꿀 때 쓴다)
+            var at = ctx.Spots.StationIn[asm].Pos;
+            for (int r = 2; r <= 6; r++)
+                for (int dy = -r; dy <= r; dy++)
+                    for (int k = 0; k < 2; k++)
+                    {
+                        int dx = r - System.Math.Abs(dy);
+                        if (k == 1 && dx == 0) continue;
+                        var p = new GridPos(at.X + (k == 0 ? dx : -dx), at.Y + dy);
+                        if (IsFreeFloor(s, ctx, p)) return new HaulTask { Kind = HaulKind.Stock, StationIndex = asm, CartId = c.Id, SourceSpot = src.Id, ParkPos = p, HasPark = true };
+                    }
+            return null;
+        }
+
+        /// <summary>트럭에서 product 자재를 지금 내리고 있는지 (곧 파렛트에 더 놓인다).</summary>
+        public static bool UnloadingMore(GameState s, string product)
+        {
+            var truck = TruckSystem.DockedTruck(s, TruckKind.Material);
+            if (truck == null || truck.Remaining <= 0 || !TruckSystem.LoaderActive(s, truck.Id)) return false;
+            var order = s.Order(truck.OrderId);
+            return order != null && (product == null || order.ProductId == product);
         }
 
         /// <summary>파렛트에 process 공정으로 갈 자재가 남아 있는지.</summary>
@@ -104,7 +201,7 @@ namespace SofaSoGood.Core.Systems
         public static bool HasMore(GameState s, StepContext ctx, int index, int depth = 0)
         {
             var st = s.Stations[index];
-            if (st.Current >= 0 || WorkerSystem.InputCount(s, ctx.Spots, index) > 0 || InboundLoaded(s, ctx, index)) return true;
+            if (Busy(s, ctx, index) || WorkerSystem.InputCount(s, ctx.Spots, index) > 0 || InboundLoaded(s, ctx, index)) return true;
             if (depth > s.Stations.Count) return false;
             int up = Upstream(ctx, index);
             if (up < 0) return ctx.Spots.StationIn[index] != null && PalletItemsFor(s, ctx, st.Process);
@@ -114,8 +211,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>앞 공정이 지금 무언가 하고 있는지 (처리 중·투입·완료 대차에 아이템, 실은 대차가 오는 중). 당겨 오기 대기를 시작하는 조건.</summary>
         public static bool UpstreamActive(GameState s, StepContext ctx, int up)
         {
-            var st = s.Stations[up];
-            return st.Current >= 0 || WorkerSystem.InputCount(s, ctx.Spots, up) > 0 || OutCount(s, ctx, up) > 0 || InboundLoaded(s, ctx, up);
+            return Busy(s, ctx, up) || WorkerSystem.InputCount(s, ctx.Spots, up) > 0 || OutCount(s, ctx, up) > 0 || InboundLoaded(s, ctx, up);
         }
 
         /// <summary>
@@ -126,6 +222,8 @@ namespace SofaSoGood.Core.Systems
             var c = s.CartAt(t.SourceSpot);
             if (c == null || c.IsEmpty || c.ReservedBy >= 0) return null;
             int up = ctx.Spots.Get(t.SourceSpot).StationIndex;
+            // 조립을 나중에 둘이 할 때는 조금씩 나르지 않고, 가득 차거나 앞 공정이 끝났을 때 한 번에
+            if (up >= 0 && WorkerSystem.Batching(s, ctx, Downstream(ctx, up), s.Item(c.Items[0]))) return c.Closed || !HasMore(s, ctx, up) ? c : null;
             if (c.Items.Count >= ctx.Data.Balance.Logistics.PullMinItems || c.Closed) return c;
             return up >= 0 && !HasMore(s, ctx, up) ? c : null;
         }
@@ -139,9 +237,10 @@ namespace SofaSoGood.Core.Systems
             var inSpot = ctx.Spots.StationIn[index];
             int up = Upstream(ctx, index);
             if (inSpot == null || up < 0 || SpotTargeted(s, inSpot.Id)) return null;
-            var src = ctx.Spots.StationOut[up];
+            var src = ctx.Spots.StationOut[SourceLane(s, ctx, up)];
             var c = s.CartAt(inSpot.Id);
             if (c != null && (!c.IsEmpty || c.ReservedBy >= 0)) return null;
+            if (s.CartAt(src.Id) == null) return null; // 완료 자리의 대차를 바꾸는 중: 새 대차가 놓인 뒤에
             if (!UpstreamActive(s, ctx, up) || HandSized(s, ctx, index)) return null;
             for (int i = 0; i < s.Workers.Count; i++)
             {
@@ -189,7 +288,7 @@ namespace SofaSoGood.Core.Systems
             if (w != null && up >= 0 && w.Assignment != s.Stations[index].Id && WorksAt(s, w, up) && !Staffed(s, index, w))
             {
                 var full = s.CartAt(t.SourceSpot);
-                bool drained = s.Stations[up].Current < 0 && WorkerSystem.InputCount(s, ctx.Spots, up) == 0 && !InboundLoaded(s, ctx, up);
+                bool drained = !Busy(s, ctx, up) && WorkerSystem.InputCount(s, ctx.Spots, up) == 0 && !InboundLoaded(s, ctx, up);
                 if (full == null || (!full.Closed && !drained)) return null;
             }
             if (!t.Wait) return t;
@@ -206,7 +305,7 @@ namespace SofaSoGood.Core.Systems
             if (t == null || (sourceSpot != null && t.SourceSpot != sourceSpot)) return null;
             var c = s.Cart(t.CartId);
             var sp = ctx.Spots.Get(t.SourceSpot);
-            if (!c.Closed && !IsResting(s, ctx, sp, c) && !TruckWaitsFor(s, c)) return null;
+            if (!c.Closed && !IsResting(s, ctx, sp, c) && !TruckWaitsFor(s, c) && !OrderGathered(s, ctx, c)) return null;
             return t;
         }
 

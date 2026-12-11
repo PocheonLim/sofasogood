@@ -93,7 +93,8 @@ namespace SofaSoGood.Core.Sim
             var w = s.Worker(WorkerId);
             if (w == null) return;
             if (Assignment != null && WorkerOps.StationIndex(ctx.Factory, Assignment) < 0) return;
-            w.Assignment = Assignment;
+            int k = WorkerOps.StationIndex(ctx.Factory, Assignment);
+            w.Assignment = k < 0 ? null : ctx.Factory.Stations[ctx.Spots.MainOf[k]].Id; // 가공 라인의 두 자리는 담당 하나
             // 아직 아무것도 옮기지 않았으면 운반 일을 놓는다. 옮기기 시작했으면 그 운반은 끝까지 한다 (M1.5R 4장 0번, 단순화).
             if (w.Task != null && w.Task.CanAbandon)
             {

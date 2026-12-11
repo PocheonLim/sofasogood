@@ -118,6 +118,12 @@ namespace SofaSoGood.Core.Model
         /// <summary>도우러 가서 처리하기 시작한 아이템 (조립·포장은 1건이 한 묶음). 없으면 -1.</summary>
         public int HelpItem = -1;
 
+        /// <summary>2인 팀의 짝 직원 ID (서로 가리킨다). 팀이 아니면 -1.</summary>
+        public int MateId = -1;
+
+        /// <summary>할 일 없이 쉬고 있는 시간(초).</summary>
+        public double RestSeconds;
+
         /// <summary>끄는 대차가 있는 칸 (M1.10R: 대차는 직원 한 칸 뒤를 따라온다). 직원이 TrailTo에서 다음 칸으로 가는 만큼 대차도 TrailFrom → TrailTo로 간다.</summary>
         public GridPos TrailFrom;
 

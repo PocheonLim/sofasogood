@@ -508,7 +508,7 @@ namespace SofaSoGood.Core.Systems
                 if (c == null || c.IsEmpty || c.ReservedBy >= 0) continue;
                 if (w != null && !CanMoveOut(s, w, c, mineOnly, s.Stations[i].Blocked)) continue;
                 if (!ProductionOps.IsFinished(ctx.Data, s.Item(c.Items[0]))) continue;
-                if (!IsPullable(s, ctx, sp, c) && !TruckWaitsFor(s, c)) continue;
+                if (!IsPullable(s, ctx, sp, c) && !TruckWaitsFor(s, c) && !OrderGathered(s, ctx, c)) continue;
                 var target = FreeOutbound(s, ctx);
                 Cart swap = null;
                 if (target == null)
@@ -522,6 +522,25 @@ namespace SofaSoGood.Core.Systems
                 return new HaulTask { Kind = HaulKind.MoveToOutbound, StationIndex = i, CartId = c.Id, SwapCartId = swap?.Id ?? -1, SourceSpot = sp.Id, TargetSpot = target.Id };
             }
             return null;
+        }
+
+        /// <summary>이 완성품 대차에 실린 주문 중 수량이 다 만들어진 주문이 있는지.</summary>
+        public static bool OrderGathered(GameState s, StepContext ctx, Cart c)
+        {
+            for (int k = 0; k < c.Items.Count; k++)
+            {
+                int id = s.Item(c.Items[k]).OrderId;
+                var order = s.Order(id);
+                if (order == null) continue;
+                int done = 0;
+                for (int i = 0; i < s.Items.Count; i++)
+                {
+                    var it = s.Items[i];
+                    if (it.OrderId == id && it.State != ItemState.Loaded && ProductionOps.IsFinished(ctx.Data, it)) done++;
+                }
+                if (done + order.Delivered >= order.Qty) return true;
+            }
+            return false;
         }
 
         /// <summary>도크에 선 픽업 트럭이 이 대차의 완성품을 기다리는지 (더 쌓이기를 기다리지 않고 출고로 옮긴다).</summary>
@@ -605,6 +624,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>대차째 둔 것 정리: 출고 칸에 세워 둔 포장품 대차가 있고 바닥에 내릴 자리가 생겼으면 그 대차로 가서 내린다.</summary>
         public static HaulTask FindTidy(GameState s, StepContext ctx)
         {
+            if (SpareEmpties(s, ctx) >= System.Math.Max(1, ctx.Data.Balance.Logistics.KeepSpareCarts - 1)) return null; // 빈 대차가 남아 있으면 대차째 둔다
             foreach (var sp in ctx.Spots.Outbound)
             {
                 var c = s.CartAt(sp.Id);

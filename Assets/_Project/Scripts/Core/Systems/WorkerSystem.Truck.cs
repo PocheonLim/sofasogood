@@ -47,7 +47,9 @@ namespace SofaSoGood.Core.Systems
             var job = TruckLift(s, truck.Id, out bool paired);
             if (job == null)
             {
-                if (!PairLoadSource(s, ctx, order, out var from, out _)) return;
+                int solo = 0; // 팀이 아닌 사람이 둘은 있어야 먼저 나선다 (아니면 팀이 간다)
+                for (int i = 0; i < s.Workers.Count; i++) if (!s.Workers[i].Fired && s.Workers[i].MateId < 0) solo++;
+                if (solo < 2 || !PairLoadSource(s, ctx, order, out var from, out _)) return;
                 var w = PickCalled(s, ctx, from.Pos, only);
                 if (w != null && LetGo(s, ctx, w)) StartPairLoad(s, ctx, w);
                 job = TruckLift(s, truck.Id, out paired);
@@ -94,7 +96,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>0 손이 비고 할 일도 없음, 1 담당 일을 막 하려던 중·대기·걸어가는 중 (일을 놓으면 됨), 2 대차를 옮기는 중인데 지금 그 자리에 세울 수 있음, -1 지금은 부를 수 없음.</summary>
         int CallTier(GameState s, StepContext ctx, Worker w)
         {
-            if (w.Fired || w.Clear != null) return -1;
+            if (w.Fired || w.Clear != null || w.MateId >= 0) return -1; // 팀은 침대 하나를 끝낸 사이에 함께 간다 (TeamTruck)
             var t = w.Task;
             if (t == null)
             {

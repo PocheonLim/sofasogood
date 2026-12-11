@@ -29,6 +29,8 @@ namespace SofaSoGood.Tests
         [Test]
         public void KeypadSwap_PicksAsidePlan_WithFewestSteps()
         {
+            // 예시의 배치 그대로: 엣지기 앞 (12,2)도 작업 자리라 대차를 잠깐이라도 세울 수 없다 (지금 tier1은 1인 작업이라 (10,2)만)
+            _data.Factory("tier1").Stations[1].OperatorSpots = new[] { new GridPos(10, 2), new GridPos(12, 2) };
             var sim = SimTestKit.NewSim(_data);
             var s = sim.State;
             SimTestKit.PlaceWorker(sim, "st_asm");
@@ -173,6 +175,7 @@ namespace SofaSoGood.Tests
         {
             var sim = SimTestKit.NewSim(_data);
             var s = sim.State;
+            s.Multitask = false; // 담당 일만 본다 (아니면 가공 라인의 남은 자리를 돕는다)
             SimTestKit.PlaceWorker(sim, "st_cut");
             var e = SimTestKit.PlaceWorker(sim, "st_edge");
             SimTestKit.PutOnInput(sim, "st_cut", 4, "bed");
@@ -209,7 +212,7 @@ namespace SofaSoGood.Tests
             var sim = SimTestKit.NewSim(_data);
             var s = sim.State;
             var w = SimTestKit.PlaceWorker(sim, "st_edge");
-            SimTestKit.PutCart(sim, "st_cut.out", 2, "edge", "bed", true);
+            SimTestKit.PutCart(sim, "st_cut2.out", 2, "edge", "bed", true);
             var inCart = s.CartAt("st_edge.in");
             bool hand = false;
             Assert.Greater(SimTestKit.RunUntil(sim, () =>
@@ -247,6 +250,7 @@ namespace SofaSoGood.Tests
             s.Multitask = false;
             SimTestKit.PlaceWorker(sim, "st_pack", 50, 0);
             SimTestKit.PlaceWorker(sim, "st_pack", 50, 1);
+            SimTestKit.RemoveCart(sim, "st_pack.out"); // 포장대 옆에 대차가 없을 때만 바로 들고 간다
             var it = SimTestKit.PutOnInput(sim, "st_pack", 1, "bed")[0];
             Assert.Greater(SimTestKit.RunUntil(sim, () =>
             {

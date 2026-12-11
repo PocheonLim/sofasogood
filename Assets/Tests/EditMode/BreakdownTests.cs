@@ -40,7 +40,7 @@ namespace SofaSoGood.Tests
             RunDays(sim, 0.6);
             sim.DrainEvents(events);
             foreach (var st in sim.State.Stations)
-                Assert.AreEqual(_data.Process(st.Process).HasMachine, st.Broken, st.Id + ": 기계 공정만 고장");
+                Assert.AreEqual(_data.Process(st.Process).HasMachine && st.Id != "st_cut2", st.Broken, st.Id + ": 기계 공정만 고장");
             Assert.AreEqual(sim.State.Stations.Count(st => st.Broken), events.OfType<StationBroken>().Count());
         }
 

@@ -20,9 +20,14 @@ namespace SofaSoGood.Core.Systems
             // 와 있는 트럭이 최우선 (SPEC 7.3 "트럭")
             CallForTrucks(s, ctx, w);
             if (w.Task != null) return;
-            // 2인 들기 (M1 침대 공장): 나를 부른 들기·같은 작업대의 들기에 먼저 짝이 되고, 작업대에서 끝낸 물건이 2인 단계면 들기를 시작한다
+            // 2인 팀: 하던 침대를 끝까지 둘이
+            if (DecideTeam(s, ctx, w)) return;
+            if (w.Task != null) return;
+            // 트럭 상차 짝
             if (TryJoinLift(s, ctx, w, false)) return;
-            if (TryLiftAtStation(s, ctx, w)) return;
+            // 하던 침대가 남았거나 새로 시작해도 되면 짝을 찾는다 (자기 담당에 할 일이 없을 때만)
+            if (TeamWanted(s, ctx, w) && TryFormTeam(s, ctx, w, TeamStart.Rule)) return;
+            if (WaitForMate(s, ctx, w)) { EndHelp(w); GoIdle(s, ctx, w); return; }
             // c. 도우러 간 곳의 한 묶음
             if (w.HelpIndex >= 0)
             {
@@ -37,12 +42,14 @@ namespace SofaSoGood.Core.Systems
             {
                 var order = ProcessOrder(ctx);
                 for (int k = 0; k < order.Length; k++)
-                    if (order[k] != own && Serve(s, ctx, w, order[k], true)) return;
+                    if (order[k] != own && ctx.Spots.MainOf[order[k]] == order[k] && Serve(s, ctx, w, order[k], true)) return;
             }
             // 일 없는 직원: 짝을 기다리는 2인 들기에 짝이 된다
             if (TryJoinLift(s, ctx, w, true)) return;
             // 일 없는 직원: 대차 옮기기 지시
             if (TryCartOrder(s, ctx, w)) return;
+            // 앞 공정에 할 일이 없다: 쉬는 사람 둘이 2인 공정을 한다
+            if (TryFormTeam(s, ctx, w, TeamStart.Idle)) return;
             // 일 없는 직원: 미리 싣기 (빈 대차에 자재를 실어 가공기 근처 대기 칸에, M1 침대 공장)
             if (s.Multitask)
             {
@@ -57,6 +64,8 @@ namespace SofaSoGood.Core.Systems
             if (own >= 0)
             {
                 var t = Logistics.FindFetchWait(s, ctx, own);
+                // 조립을 나중에 둘이 할 때는 대차가 찰 때까지 서서 기다리지 않는다
+                if (t != null && t.Wait && Batching(s, ctx, own, Logistics.HeadingItem(s, ctx, own))) t = null;
                 if (t != null)
                 {
                     StartTask(s, ctx, w, t);
@@ -99,13 +108,6 @@ namespace SofaSoGood.Core.Systems
             return null;
         }
 
-        /// <summary>이 아이템의 들기가 없거나 짝을 기다리는 중이라 내가 시작·합류할 수 있는지.</summary>
-        static bool LiftJoinable(GameState s, int itemId)
-        {
-            var t = LiftFor(s, itemId);
-            return t == null || (t.PartnerId < 0 && (t.Phase == HaulPhase.LiftGo || t.Phase == HaulPhase.LiftWait));
-        }
-
         /// <summary>포장대에 올리는 2인 들기가 진행 중인지 (포장대 하나에 한 건).</summary>
         static bool LoadPackLiftActive(GameState s)
         {
@@ -115,18 +117,6 @@ namespace SofaSoGood.Core.Systems
                 if (t != null && t.Kind == HaulKind.Lift && t.LiftStep == HandlingStep.LoadPack) return true;
             }
             return false;
-        }
-
-        /// <summary>작업대에서 일하던 직원: 끝낸 물건이 2인 단계면 들기를 시작한다 (돕던 직원도, 다른 일로 가기 전에).</summary>
-        bool TryLiftAtStation(GameState s, StepContext ctx, Worker w)
-        {
-            if (w.Task != null || w.State != WorkerState.Working || w.TargetStation == null || !AtSpot(w)) return false;
-            int i = WorkerOps.StationIndex(ctx.Factory, w.TargetStation);
-            if (i < 0) return false;
-            var step = PairOutStep(s, ctx, i);
-            if (step == null || !LiftJoinable(s, s.Stations[i].Current)) return false;
-            if (step == HandlingStep.DropAssembled && Logistics.FreeDropFor(s, ctx, i) == null) return false;
-            return TryStartLift(s, ctx, w, i, step.Value, s.Stations[i].Current, null);
         }
 
         /// <summary>스테이션 index를 공정 순서(processes.json 순서)로 늘어놓은 것.</summary>
@@ -151,17 +141,11 @@ namespace SofaSoGood.Core.Systems
         {
             var st = s.Stations[i];
             var def = ctx.Factory.Stations[i];
-            if (helping && OwnerFree(s, i, w)) return false;
-
-            // 포장 완료품을 둘이 내려놓아야 하면 (M1 침대 공장): 작업대 자리로 가서 들기를 시작하거나 짝이 된다
-            if (PairOutStep(s, ctx, i) == HandlingStep.DropPacked && LiftJoinable(s, st.Current))
-            {
-                if (w.IsWorkingAt(st.Id) && AtSpot(w)) return TryStartLift(s, ctx, w, i, HandlingStep.DropPacked, st.Current, null);
-                if (FreeSpot(s, ctx, def, w, out var ps)) { GoTo(s, ctx, w, def.Id, ps, helping); return true; }
-            }
+            if (helping && OwnerFree(s, ctx, i, w)) return false;
+            bool team = TeamWorkAt(s, ctx, i); // 둘이 하는 일은 팀만 한다 (WorkerSystem.Team)
 
             // 조립 완료품: 작업대에 있는 사람이 들어 내려놓는 자리로 (자리가 다 차면 들지 않는다)
-            if (ctx.Spots.StationDrops[i].Count > 0 && st.Current >= 0 && st.Progress >= 1 && Logistics.FreeDropFor(s, ctx, i) != null && LiftJoinable(s, st.Current))
+            if (!team && ctx.Spots.StationDrops[i].Count > 0 && st.Current >= 0 && st.Progress >= 1 && Logistics.FreeDropFor(s, ctx, i) != null)
             {
                 if (w.IsWorkingAt(st.Id) && AtSpot(w))
                 {
@@ -177,14 +161,14 @@ namespace SofaSoGood.Core.Systems
             }
 
             // 포장: 내려놓는 자리에서 하나씩 들어 와서 포장 (그 1건이 한 묶음)
-            if (Logistics.IsCarryFed(ctx, i) && TryStartCarry(s, ctx, w, i))
+            if (!team && Logistics.IsCarryFed(ctx, i) && TryStartCarry(s, ctx, w, i))
             {
                 w.Helping = helping;
                 return true;
             }
 
             // 공급 (처리 중인 아이템이 없을 때만)
-            if (st.Current < 0 || st.Progress >= 1)
+            if (LaneIdle(s, ctx, i) && !LaneUnattended(s, ctx, i, w))
             {
                 var t = Supply(s, ctx, w, i);
                 if (t != null)
@@ -199,26 +183,58 @@ namespace SofaSoGood.Core.Systems
                 }
             }
 
-            // 작업
+            // 작업 (가공 라인은 작업 자리가 둘: 지금 자리 → 첫 자리 → 남은 자리)
+            if (team) return false;
+            var lanes = ctx.Spots.Lanes[i];
+            int at = w.TargetStation == null ? -1 : WorkerOps.StationIndex(ctx.Factory, w.TargetStation);
+            if (at >= 0 && at != i && lanes.Contains(at) && WorkAt(s, ctx, w, at, helping)) return true;
+            for (int k = 0; k < lanes.Count; k++) if (WorkAt(s, ctx, w, lanes[k], helping)) return true;
+            return false;
+        }
+
+        /// <summary>작업 자리 i에서 일할 것이 있고 빈자리가 있으면 가서 일한다.</summary>
+        bool WorkAt(GameState s, StepContext ctx, Worker w, int i, bool helping)
+        {
+            var st = s.Stations[i];
+            var def = ctx.Factory.Stations[i];
             bool processing = st.Current >= 0 && st.Progress < 1;
-            if (!MachineDown(s, ctx, i) && WorkCount(s, ctx.Spots, i) > 0 && (processing || !helping || InputCount(s, ctx.Spots, i) > 0) && FreeSpot(s, ctx, def, w, out var spot))
+            if (MachineDown(s, ctx, i) || WorkCount(s, ctx.Spots, i) == 0 || (!processing && helping && InputCount(s, ctx.Spots, i) == 0)) return false;
+            if (!FreeSpot(s, ctx, def, w, out var spot)) return false;
+            GoTo(s, ctx, w, def.Id, spot, helping);
+            if (helping) BeginHelp(w, i, InputCartId(s, ctx, i), -1);
+            return true;
+        }
+
+        /// <summary>처리 중인데 w 말고는 일하는 사람이 없는 작업 자리가 있는지 (그 물건부터 끝낸다).</summary>
+        static bool LaneUnattended(GameState s, StepContext ctx, int i, Worker w)
+        {
+            foreach (int k in ctx.Spots.Lanes[i])
             {
-                GoTo(s, ctx, w, def.Id, spot, helping);
-                if (helping) BeginHelp(w, i, InputCartId(s, ctx, i), -1);
-                return true;
+                var st = s.Stations[k];
+                if (st.Current < 0 || st.Progress >= 1 || MachineDown(s, ctx, k)) continue;
+                bool manned = false;
+                for (int n = 0; n < s.Workers.Count; n++) if (s.Workers[n] != w && s.Workers[n].TargetStation == st.Id && s.Workers[n].Task == null) manned = true;
+                if (!manned) return true;
             }
             return false;
         }
 
-        /// <summary>스테이션 i의 담당 중 지금 쉬고 있거나 도크 일 중이라 곧 직접 할 직원이 있는지 (돕는 사람이 양보한다).</summary>
-        static bool OwnerFree(GameState s, int i, Worker except)
+        /// <summary>스테이션(가공 라인이면 작업 자리 중 하나라도)이 처리 중인 아이템 없이 비어 있는지.</summary>
+        static bool LaneIdle(GameState s, StepContext ctx, int i)
         {
-            string id = s.Stations[i].Id;
+            foreach (int k in ctx.Spots.Lanes[i]) if (s.Stations[k].Current < 0 || s.Stations[k].Progress >= 1) return true;
+            return false;
+        }
+
+        /// <summary>스테이션 i의 담당 중 지금 쉬고 있거나 도크 일 중이라 곧 직접 할 직원이 있는지 (돕는 사람이 양보한다).</summary>
+        static bool OwnerFree(GameState s, StepContext ctx, int i, Worker except)
+        {
+            string id = s.Stations[ctx.Spots.MainOf[i]].Id;
             for (int k = 0; k < s.Workers.Count; k++)
             {
                 var o = s.Workers[k];
                 if (o == except || o.Assignment != id) continue;
-                if (o.Task == null && o.HelpIndex < 0 && o.State != WorkerState.Working && o.TargetStation == null) return true;
+                if (o.Task == null && o.MateId < 0 && o.HelpIndex < 0 && o.State != WorkerState.Working && o.TargetStation == null) return true;
                 // 도크 일(하역·상차) 중인 담당은 곧 돌아온다: 멀리서 와서 대신하지 않는다 (M1.7R2, 하역 직후 가공 담당이 노는 문제)
                 if (o.Task != null && (o.Task.Kind == HaulKind.Unload || o.Task.Kind == HaulKind.TruckLoad || o.Task.TruckId >= 0)) return true;
             }
@@ -266,6 +282,7 @@ namespace SofaSoGood.Core.Systems
             int i = w.HelpIndex;
             var st = s.Stations[i];
             var def = ctx.Factory.Stations[i];
+            if (TeamWorkAt(s, ctx, i)) return false;
             if (w.HelpItem < 0 && st.Current >= 0 && w.IsWorkingAt(st.Id)) w.HelpItem = st.Current;
             bool oneItem = ctx.Spots.StationDrops[i].Count > 0 || Logistics.IsCarryFed(ctx, i);
             if (oneItem && w.HelpItem >= 0)
@@ -327,10 +344,13 @@ namespace SofaSoGood.Core.Systems
                 }
             }
             if (up >= 0)
-            {
-                var t = Logistics.FindSpareEmptyFor(s, ctx, w, ctx.Spots.StationOut[up]);
-                if (t != null) { t.StationIndex = i; return t; } // 앞 공정 완료 자리를 채우는 것도 이 공정을 위한 공급
-            }
+                foreach (int lane in ctx.Spots.Lanes[up])
+                {
+                    var t = Logistics.FindSpareEmptyFor(s, ctx, w, ctx.Spots.StationOut[lane]);
+                    if (t != null) { t.StationIndex = i; return t; } // 앞 공정 완료 자리를 채우는 것도 이 공정을 위한 공급
+                }
+            var stock = Logistics.FindStock(s, ctx, i);
+            if (stock != null) return stock;
             var outSpot = ctx.Spots.StationOut[i];
             if (outSpot != null && Logistics.IsFinalStation(ctx, i))
             {
@@ -339,6 +359,7 @@ namespace SofaSoGood.Core.Systems
                 // 완료 대차가 비었으면 남는 빈 대차를 가져다 놓는다 (자기 대차가 출고에서 돌아오는 중이면 기다린다)
                 if (s.CartAt(outSpot.Id) == null && !OwnCartOut(s, outSpot.Id)) return Logistics.FindSpareEmptyFor(s, ctx, w, outSpot);
             }
+            else if (outSpot != null && Logistics.NeedsOutputCart(s, ctx, i) && !Logistics.AwaitingSwapReturn(s, outSpot.Id)) return Logistics.FindSpareEmptyFor(s, ctx, w, outSpot);
             return null;
         }
 
@@ -366,9 +387,7 @@ namespace SofaSoGood.Core.Systems
             var drop = Logistics.FreeDropFor(s, ctx, own);
             if (drop == null || !w.IsWorkingAt(st.Id) || !AtSpot(w)) return false;
             var item = s.Item(st.Current);
-            // 2인 단계면 둘이 든다 (반드시, 짝을 기다림)
-            if (NeedsPair(s, ctx, item.ProductId, HandlingStep.DropAssembled))
-                return TryStartLift(s, ctx, w, own, HandlingStep.DropAssembled, item.Id, null);
+            if (NeedsPair(s, ctx, item.ProductId, HandlingStep.DropAssembled)) return false; // 2인 단계는 팀이 한다
             Worker partner = null;
             st.PairWait = 0;
             st.Current = -1;
@@ -443,13 +462,25 @@ namespace SofaSoGood.Core.Systems
         /// </summary>
         void RunFetchWait(GameState s, StepContext ctx, Worker w, HaulTask t)
         {
+            // 가공 라인: 기다리던 자리보다 다른 자리의 대차가 먼저 맞바꿀 때가 되면 그쪽으로
+            int wait = ctx.Spots.Get(t.SourceSpot).StationIndex;
+            if (wait >= 0 && Logistics.FetchReady(s, ctx, t) == null)
+            {
+                string other = ctx.Spots.StationOut[Logistics.SourceLane(s, ctx, ctx.Spots.MainOf[wait])].Id;
+                if (other != t.SourceSpot && Logistics.FetchReady(s, ctx, new HaulTask { SourceSpot = other }) != null) t.SourceSpot = other;
+            }
             var srcPos = ctx.Spots.Get(t.SourceSpot).Pos;
             var e = s.Cart(t.SwapCartId);
             if (e == null || !e.Parked || !e.ParkPos.Equals(t.ReturnPark) || e.HaulerId >= 0) { CancelTask(s, w); return; }
             // 2인 들기 짝으로 불렸으면 기다림을 그만두고 간다 (세운 빈 대차는 남는 빈 대차로 나중에 가져간다)
             var call = OpenLift(s, w);
             if (call != null && call.CallId == w.Id) { CancelTask(s, w); return; }
-            if (Arrived(w)) { Face(w, srcPos); w.State = WorkerState.Idle; }
+            if (Arrived(w))
+            {
+                // 기다리는 칸에 다른 대차가 들어오려 하거나 남이 일할 자리면 비켜 준다
+                if (CartWants(s, w, w.Tile) || Logistics.IsOperatorTile(ctx, w.Tile)) { w.State = WorkerState.Walking; StepAside(s, ctx, w, true); }
+                if (Arrived(w)) { Face(w, srcPos); w.State = WorkerState.Idle; }
+            }
             var c = Logistics.FetchReady(s, ctx, t);
             // 기다리는 동안 대차 옮기기 지시가 있으면 기다림을 그만두고 간다
             if (c == null && s.CartOrders.Count > 0 && Logistics.FindCartOrder(s, ctx) != null) { CancelTask(s, w); TryCartOrder(s, ctx, w); return; }

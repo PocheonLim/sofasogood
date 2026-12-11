@@ -13,7 +13,11 @@ namespace SofaSoGood.Tests
         DataSet _data;
 
         [SetUp]
-        public void SetUp() => _data = TestData.Load();
+        public void SetUp()
+        {
+            _data = TestData.Load();
+            _data.Balance.Logistics.KeepSpareCarts = 99; // 빈 대차가 모자라 바닥에 내리는 경우를 본다 (넉넉하면 대차째 둔다: PairTeamTests)
+        }
 
         /// <summary>포장 담당 1명 (M1.10R: 물류 담당 없음), 겸업 끔, 출고 칸에 세워 둔 빈 대차는 치운다.</summary>
         Simulation NewSim(out Worker shipper)

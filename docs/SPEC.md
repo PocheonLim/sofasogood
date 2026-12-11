@@ -284,13 +284,13 @@ docs/
   },
   {
     "id": "bed", "nameKey": "product.bed.name", "size": "large",
-    "palletCap": 10, "cartCap": { "raw": 4, "cut": 4, "edged": 4, "packed": 4 }, "handCarryMax": { "raw": 1, "cut": 1, "edged": 1 }, "floorStackCap": 10, "assembledStackCap": 3,
+    "palletCap": 10, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 8 }, "handCarryMax": { "raw": 1, "cut": 1, "edged": 1 }, "floorStackCap": 10, "assembledStackCap": 3,
     "handling": { "loadAssemble": 1, "dropAssembled": 2, "loadPack": 2, "dropPacked": 2, "loadTruck": 2 },
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
       { "process": "edge",     "baseTime": 6.0, "requiredWorkers": 1 },
       { "process": "assemble", "baseTime": 7.0, "requiredWorkers": 2 },
-      { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 1 }
+      { "process": "pack",     "baseTime": 3.0, "requiredWorkers": 2 }
     ],
     "subcontractFee": [400, 480]
   }
@@ -323,16 +323,18 @@ docs/
     },
     "dockOut": { "truckPos": [-1, 7], "workSpots": [[0, 7]] },
     "stations": [
-      { "id": "st_cut",  "process": "cut",      "pos": [5, 1], "footprint": [1, 1],
-        "operatorSides": [2], "operatorSpots": [[5, 2]], "inputCart": [4, 2], "outputCart": [6, 2] },
+      { "id": "st_cut",  "process": "cut",      "pos": [4, 1], "footprint": [1, 1],
+        "operatorSides": [2], "operatorSpots": [[4, 2]], "inputCart": [5, 1], "outputCart": [3, 1] },
       { "id": "st_edge", "process": "edge",     "pos": [10, 1], "footprint": [3, 1],
-        "operatorSides": [2], "operatorSpots": [[10, 2], [12, 2]], "inputCart": [9, 2], "outputCart": [13, 1], "autoOutput": true },
+        "operatorSides": [2], "operatorSpots": [[10, 2]], "inputCart": [9, 2], "outputCart": [13, 1], "autoOutput": true },
       { "id": "st_asm",  "process": "assemble", "pos": [10, 6], "footprint": [2, 1],
         "operatorSides": [8, 2], "operatorSpots": [[10, 5], [10, 7]], "inputCart": [12, 6], "dropSpots": [[9, 6], [8, 6], [7, 6]] },
       { "id": "st_pack", "process": "pack",     "pos": [6, 6], "footprint": [1, 1],
-        "operatorSides": [8, 2], "operatorSpots": [[6, 5], [6, 7]], "inputFrom": "st_asm", "outputCart": [5, 6] }
+        "operatorSides": [8, 2], "operatorSpots": [[6, 5], [6, 7]], "inputFrom": "st_asm", "outputCart": [5, 6] },
+      { "id": "st_cut2", "process": "cut",      "pos": [6, 1], "footprint": [1, 1], "laneOf": "st_cut",
+        "operatorSides": [2], "operatorSpots": [[6, 2]], "outputCart": [7, 1] }
     ],
-    "carts": [[4, 2], [6, 2], [9, 2], [13, 1], [12, 6], [5, 6], [1, 3], [2, 3], [0, 2], [7, 0]],
+    "carts": [[5, 1], [3, 1], [9, 2], [13, 1], [12, 6], [5, 6], [1, 3], [2, 3], [0, 2], [8, 0], [7, 1]],
     "walls": []
   }
 ]
@@ -341,6 +343,7 @@ docs/
 - **(M1 침대 공장, 아래 옛 설명보다 우선)**
   - 그리드 14×9. 가공과 엣지 사이를 한 칸 더 벌렸다.
   - **(2차 피드백) 작업 자리는 작업대를 사이에 둔 마주 보는 두 변(키패드 8·2)뿐이다.** 4·6·대각선은 안 된다. `operatorSides`: 스테이션이 허용하는 변 (8, 2 중 하나 이상, 필수). `operatorSpots`는 모두 이 변에 있어야 한다 (검증함).
+  - **(4차) 가공은 3칸 라인이다.** 가운데 (5,1)이 원자재 투입 대차, 양 끝 (4,1)·(6,1)이 작업대, 그 바깥 (3,1)·(7,1)이 각자의 완료 대차. `laneOf`: 이 스테이션은 그 스테이션의 두 번째 자리다 — 투입 대차(`inputCart` 생략)·담당·고장을 주 스테이션과 함께 쓰고 완료 대차만 따로 둔다. 주 스테이션과 공정이 같아야 하고, 다른 자리의 자리일 수 없다 (검증함). 침대 엣지는 1인이라 작업 자리가 (10,2) 하나다.
   - 4·6 쪽 변은 대차·내려놓는 자리용이다. **(3차) 포장 완료 대차는 포장대의 출고 쪽(키패드 4)에 둔다.**
   - 조립대·포장대는 작업자가 위·아래(8·2)에 서고, 대차와 내려놓는 자리는 작업대 양 끝에 둔다. 조립 `dropSpots`는 조립대와 포장대 사이 한 줄 3칸.
   - `materialIn.cartSpot`은 없앴다. `stageCells`: 자재를 미리 실은 대차를 세우는 칸 (가공 옆).
@@ -429,7 +432,7 @@ docs/
 
 ```json
 {
-  "understaffMultiplier": 3.0,
+  "understaffMultiplier": 2.0,
   "overstaffBonusPerWorker": 0.25,
   "logistics": {
     "pullMinLoad": 0.5,
@@ -452,7 +455,10 @@ docs/
     "clearStuckSeconds": 15.0,
     "regripSeconds": 0.3,
     "directCarryMaxTiles": 3,
-    "handCarryTrips": 4
+    "handCarryTrips": 4,
+    "keepSpareCarts": 2,
+    "stockMaxCarts": 3,
+    "teamRestSeconds": 2.0
   },
   "money": { "clerkMarginBands": [0.0, 0.1, 0.25], "clerkVariants": 2 }
 }
@@ -466,6 +472,7 @@ docs/
 
 - `logistics.towWaitSeconds` (> 0): 끄는 대차가 다른 끌려가는 대차에 막혀 이만큼 기다리면 다른 길을 찾거나 비켜선다. `towYieldSeconds` (> 0): 비켜서서 기다리는 최대 시간. `clearRetrySeconds` (> 0): 막는 대차 치우기를 다시 시도하는 간격. `clearStuckSeconds` (> 0): 치우다 이만큼 나아가지 못하면 그만둔다.
 - (침대 공장 3차) `logistics.regripSeconds` (≥ 0): 대차를 밀다가 당기기로(또는 반대로) 잡는 방향을 바꾸는 시간. `directCarryMaxTiles` (≥ 0): 포장대에서 출고 칸까지 이 칸 수 안이면 포장품을 손으로 바로 옮길 수 있다. `handCarryTrips` (≥ 0): 자재·부품을 손으로 나르는 최대 왕복 횟수.
+- (침대 공장 4차) `logistics.keepSpareCarts` (≥ 0): 남겨 두려는 빈 대차 수. 남는 빈 대차가 이 수 이상이면 포장품을 대차째 출고에 두고, 이보다 적으면 앞 공정이 막히기 직전으로 보고 2인 조립을 시작한다. `stockMaxCarts` (≥ 0): 조립대 쪽에 모아 두는 엣지 완료 대차 한도. `teamRestSeconds` (≥ 0): 이만큼 할 일 없이 쉰 직원은 짝이 될 수 있다.
 - `logistics.prestageMaxCarts` (M1 침대 공장, ≥ 0): 할 일 없는 직원이 미리 실어 가공 옆(`stageCells`)에 세워 두는 대차 수 한도.
 
 - `packHaulAlert*`(물류 담당 권유 알림)는 M1.10R에서 물류 담당과 함께 없앴다.
@@ -521,7 +528,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 ```
 
 - 고장 난 스테이션(`hasMachine` 공정만 해당)은 진행하지 않는다.
-- 예시: 2인 작업(침대 헤드 엣지 6초)을 craft 50 직원 1명이 하면 6 × 3 / 1.0 = 18초, 2명이면 6초, 3명은 슬롯이 2라 불가.
+- 예시: 2인 작업(침대 헤드 엣지 6초)을 craft 50 직원 1명이 하면 6 × 2 / 1.0 = 12초, 2명이면 6초, 3명은 슬롯이 2라 불가.
 
 ### 7.3 직원 판단 (`WorkerSystem`, M1.5R)
 
@@ -546,6 +553,14 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - **손으로 나르기** (`HaulKind.HandCarry`): 올 것이 더 없고 1개(`handCarryMax` 이내)면 들고 가서 바로 작업대에 올린다. 그보다 많고 `handCarryMax` × `handCarryTrips` 이내면 여러 번 날라 투입 대차에 싣는데, 대차로 옮기는 시간과 견줘 짧을 때만이다. 나머지는 대차.
 - **포장 → 출고**: 출고 칸이 `directCarryMaxTiles` 안이고 비용이 낮으면 손으로 바로(침대는 둘이) 출고 칸에 내려놓는다. 아니면 포장 완료 대차에 쌓는다.
 - **트럭 최우선** (`WorkerSystem.Truck`, 아래 "도크 일"의 1순위·보조 규칙을 대신한다): 트럭이 있으면 하역 1명, 상차 1명(`loadTruck` 2면 2명)을 바로 부른다. 순서는 쉬는 직원 → 담당 일을 막 하려던 직원·기다리는 직원 → 대차를 끌던 직원(그 칸에 세우고 감), 같으면 가까운 순. 작업 중인 직원은 지금 물건 하나를 끝내고, 손에 물건을 든 직원은 그것을 내려놓은 뒤 간다.
+
+**M1 침대 공장 4차: 2인 팀 (위 규칙보다 우선).** 구현은 `WorkerSystem.Team`.
+- **팀**: 조립·포장이 2인 작업인 물건(침대)은 두 직원이 팀(`Worker.MateId`)이 되어 조립 → 들어 옮기기 → 포장 → 내려놓기를 그 물건이 끝날 때까지 같이 한다. 팀원은 다른 들기에 끼지 않고 트럭에도 불려 가지 않는다 (상차할 다른 직원이 2명이 안 될 때만 팀이 같이 간다). 팀이 끝나고 할 2인 일이 남아 있으면 같은 팀이 이어 한다.
+- **속도**: 2명이면 1.0배, 1명이면 0.5배 (`understaffMultiplier` 2). 옮기기·내려놓기는 2명일 때만. 직원이 1명뿐일 때만 혼자 느리게 한다.
+- **짝**: 조립·포장 담당 2명이 먼저, 그다음 자기 담당에 할 일이 없는 직원 중 가까운 순. 자기 담당에 일이 있는 직원은 부르지 않는다. 예외는 빈 대차가 모자라 앞 공정이 어차피 막힐 때다.
+- **시작 시점**: 2인 조립은 다음 중 하나일 때 시작한다 — 앞 공정(가공·엣지)에 할 일이 없음 / 남는 빈 대차가 `keepSpareCarts`보다 적음 / 조립·포장 담당이 합쳐 2명 이상. 그 전에는 앞 공정을 하고, 찬 엣지 완료 대차를 조립대 쪽 빈 바닥에 모은다 (`HaulTask.Stock`, 최대 `stockMaxCarts`대). 앞 공정이 다시 생겨도 이미 시작한 물건은 끝낸다.
+- **싣기**: 대차에는 `cartCap`까지, 남은 것이 그보다 적으면 남은 전부를 싣는다. 하역이 끝나지 않았으면 기다렸다 싣는다.
+- **포장 완료품**: 포장대 옆에 대차가 있으면 거기에 모은다. 대차가 차거나 그 주문 수량이 다 모이면 한 번에 출고로 옮긴다. 남는 빈 대차가 `keepSpareCarts` 이상이면 대차째 두고, 모자라면 내려 쌓고 빈 대차를 가져온다. 포장대 옆에 대차가 없을 때만 둘이 바로 출고로 들고 간다.
 
 **M1.10R 담당 우선순위 (아래 M1.6R·우선순위 목록보다 우선).** 상세: `docs/specs/M1R-logistics.md` 15장 (공정별 동작은 14장).
 - 담당은 "우선순위"다. 물류 담당은 없다 (M1.10R 제거). 담당 값은 스테이션 ID 또는 null.
@@ -742,13 +757,14 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | 테스트 | 확인 내용 |
 | --- | --- |
 | `CalendarTests` | 일·주·월·년 경계, 28일 = 1개월 |
-| `StationSpeedTests` | 7.2 공식: 인원 부족 3배, 초과 보너스, 고장 시 정지 |
+| `StationSpeedTests` | 7.2 공식: 인원 부족 2배, 초과 보너스, 고장 시 정지 |
 | `LogisticsFlowTests` | (M1.5R) 자재 파렛트 10개 → 모든 공정 → 출고 영역 10개 (대차로), 아이템·대차 보존, 같은 시드 같은 결과 |
 | `CartTests` | (M1.5R) 한 품목 적재, 품목 변경·가득 시 닫힘과 막힘 사유, 투입 픽업일 우선, 내려놓는 자리, 디버그 자재 파렛트 |
 | `HaulTests` | (M1.5R) 교환·빈손 당겨 오기와 걸린 시간, 끄는 속도, pullMinLoad와 쉬는 중, 예약 중복 없음, 자재 싣기, 출고 이동(바닥에 내리고 빈 대차 복귀)·빈 대차 반납 |
 | `LogisticsSoakTests` | (M1.5R.8) 시작 직원 + 조립 1명, 주마다 디버그 주문 2개월 + 비우기, 하루 한 번 출고 완성품을 실어 감(트럭 대신): 매 스텝 아이템 보존, 정체 경고 0, 모두 출하, 같은 시드 같은 결과. 운반 시간 비율 측정 출력 |
 | `ShippingAssignTests` | (M1.5R.7, M1.7R) logistics 배치와 대기 자리, 끌기 전 운반 일 놓기, 물류 담당이 출고 이동·자재 싣기·배달, 바쁠 때 생산 직원이 대신, 미리 세워 두기, 없으면 포장 작업자, 옛 값 warehouse 무시 |
 | `OutboundTests` | (M1.5R.6) 같은 품목 덜 찬 더미 먼저, `floorStackCap`·품목 섞지 않음, 내리는 시간, 바닥 가득 → 대차째 두기와 빈 대차 반납, 자리 생기면 정리 |
+| `PairTeamTests` | (침대 공장 4차) 2인 팀, 멈춤 재현, 짝 부르기, 2인 공정 시작 시점, 8개 싣기, 포장품 모으기, 가공 라인, 2~6명 12주 |
 | `AssemblyDropTests`, `PairCarryTests` | (M1.5R.5) 조립 → 내려놓는 자리, 포장 들어 오기, 2인 운반 조건·속도·짝 기다림 |
 | `MaterialTests` | (M1.5R.4) 파렛트 단위·넘침 경고, 싣는 시간, 픽업일 우선, 일부만 찬 대차 당겨 가기, 자재 적재 자리 빈 대차 |
 | `DeadlockTests` | (M1.5R) 교착 방지 세 경우, 자재 적재 자리 반납 제한, 정체 경고 한 번·초기화 |

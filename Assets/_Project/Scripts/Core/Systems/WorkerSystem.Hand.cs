@@ -42,7 +42,7 @@ namespace SofaSoGood.Core.Systems
             }
             else
             {
-                source = ctx.Spots.StationOut[up].Id;
+                source = ctx.Spots.StationOut[Logistics.SourceLane(s, ctx, up)].Id;
                 var c = s.CartAt(source);
                 if (c == null || c.IsEmpty || c.ReservedBy >= 0) return null;
                 if (!c.Closed && Logistics.HasMore(s, ctx, up)) return null; // 앞 공정이 더 만든다: 모아서 대차로
@@ -58,7 +58,9 @@ namespace SofaSoGood.Core.Systems
             if (n <= max)
             {
                 // 하나(또는 한 번에 들 수 있는 만큼): 들고 가서 바로 작업. 여럿이면 투입 대차가 있어야 한다
-                return n == 1 || inCart != null ? t : null;
+                // 둘이 하는 공정(조립)이면 바로 올리지 않고 투입 대차에 싣는다
+                t.Wait = IsPairStation(ctx, i) && NeedsPair(s, ctx, product, HandlingStep.DropAssembled);
+                return (n == 1 && !t.Wait) || inCart != null ? t : null;
             }
             int trips = (n + max - 1) / max;
             if (inCart == null || trips > ctx.Data.Balance.Logistics.HandCarryTrips) return null;
@@ -126,7 +128,8 @@ namespace SofaSoGood.Core.Systems
             w.CommitItem = -1;
             // 하나면 바로 작업대로, 여럿이면 투입 대차에 싣는다
             var inCart = s.CartAt(t.TargetSpot);
-            t.Single = t.Remaining < 1.5;
+            t.Single = t.Remaining < 1.5 && !t.Wait;
+            t.Wait = false;
             t.Remaining = 0;
             if (!t.Single && inCart != null) { t.SwapCartId = inCart.Id; inCart.ReservedBy = t.Id; }
             HandGo(s, ctx, w, t);

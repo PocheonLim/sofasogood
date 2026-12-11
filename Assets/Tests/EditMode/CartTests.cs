@@ -102,6 +102,7 @@ namespace SofaSoGood.Tests
         {
             var sim = NewSim();
             sim.State.Carts.Remove(sim.State.CartAt("st_cut.out"));
+            sim.State.Carts.RemoveAll(c => c.Parked || c.SpotId.StartsWith("stage") || c.SpotId == "st_cut2.out"); // 채워 줄 빈 대차도, 다른 가공 자리도 없다
             SimTestKit.PlaceWorker(sim, "st_cut");
             SimTestKit.PutOnInput(sim, "st_cut", 1);
             var st = sim.State.Station("st_cut");

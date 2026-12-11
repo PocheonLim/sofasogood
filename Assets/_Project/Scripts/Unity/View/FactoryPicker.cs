@@ -13,7 +13,7 @@ namespace SofaSoGood.Unity.View
             string best = null;
             float bestDepth = float.MinValue;
             foreach (var st in f.Stations)
-                Consider(world, st.Pos, st.Footprint, FactoryView.StationHeightPx, st.Id, ref best, ref bestDepth);
+                Consider(world, st.Pos, st.Footprint, FactoryView.StationHeightPx, string.IsNullOrEmpty(st.LaneOf) ? st.Id : st.LaneOf, ref best, ref bestDepth);
             return best;
         }
 

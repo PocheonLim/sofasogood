@@ -129,6 +129,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void PackWorker_MovesOwnPackedCart_WhenNoShippingWorker()
         {
+            _data.Balance.Logistics.KeepSpareCarts = 99; // 빈 대차가 모자라 바닥에 내리는 경우
             var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_pack");
             var full = SimTestKit.PutCart(sim, "st_pack.out", 12, null, closed: true);

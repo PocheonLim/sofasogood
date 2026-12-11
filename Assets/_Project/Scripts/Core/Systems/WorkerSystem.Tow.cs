@@ -43,9 +43,11 @@ namespace SofaSoGood.Core.Systems
             var o = Logistics.TowerOn(s, w, w.Path[0]);
             if (o == null && w.CartPath.Count == w.Path.Count) o = Logistics.TowerOn(s, w, w.CartPath[0]);
             if (o == null) return;
-            if (TryDetour(s, ctx, w)) return;
             bool myTurn = w.Id > o.Id || w.TowWait >= L.TowWaitSeconds * 3;
-            if (o.TowWait > 0 && myTurn) TryYield(s, ctx, w, o);
+            // 서로 막고 있으면 한쪽(번호가 큰 쪽)만 먼저 돌아간다: 둘이 같이 돌아가다 다시 마주치기를 되풀이하지 않게
+            if (!myTurn) return;
+            if (TryDetour(s, ctx, w)) return;
+            if (o.TowWait > 0) TryYield(s, ctx, w, o);
         }
 
         /// <summary>다른 끌려가는 대차들이 차지한 칸을 피해 목표까지 다시 찾는다. 찾으면 그 길로 간다.</summary>
@@ -169,11 +171,11 @@ namespace SofaSoGood.Core.Systems
         }
 
         /// <summary>할 일 없이 선 직원이 대차가 들어올 칸에 있으면 가까운 빈 칸으로 비킨다. 비키는 중이면 true.</summary>
-        bool StepAside(GameState s, StepContext ctx, Worker w)
+        bool StepAside(GameState s, StepContext ctx, Worker w, bool offSpots = false)
         {
             if (w.Aside && w.Path.Count > 0) return true;
             w.Aside = false;
-            if (!CartWants(s, w, w.Tile)) return false;
+            if (!CartWants(s, w, w.Tile) && !(offSpots && Logistics.IsOperatorTile(ctx, w.Tile))) return false;
             int n = ctx.Map.Width * ctx.Map.Height;
             if (_clearDist.Length < n) _clearDist = new int[n];
             Logistics.DistanceMap(ctx.Map, w.Tile, _clearDist);
@@ -183,7 +185,7 @@ namespace SofaSoGood.Core.Systems
             {
                 if (_clearDist[i] == 0 || _clearDist[i] >= best) continue;
                 var p = new GridPos(i % ctx.Map.Width, i / ctx.Map.Width);
-                if (!ctx.Map.IsWalkable(p) || CartWants(s, w, p) || OtherWorkerOn(s, w, p)) continue;
+                if (!ctx.Map.IsWalkable(p) || CartWants(s, w, p) || OtherWorkerOn(s, w, p) || (offSpots && Logistics.IsOperatorTile(ctx, p))) continue;
                 best = _clearDist[i];
                 to = p;
             }

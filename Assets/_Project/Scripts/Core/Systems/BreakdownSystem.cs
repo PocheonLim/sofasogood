@@ -33,7 +33,7 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < s.Stations.Count; i++)
             {
                 var st = s.Stations[i];
-                if (st.Broken || !ctx.Data.Process(st.Process).HasMachine) continue;
+                if (st.Broken || ctx.Spots.MainOf[i] != i || !ctx.Data.Process(st.Process).HasMachine) continue; // 가공 라인의 두 작업 자리는 기계 한 대
                 if (ctx.Rng.Chance(b.DailyChancePerMachine)) Break(s, ctx, st);
             }
         }

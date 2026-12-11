@@ -177,7 +177,7 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(new GridPos(dropPos.X, dropPos.Y - 1), leader.Tile, "물건 칸 위에서 내려놓는다");
             Assert.AreEqual(1, System.Math.Abs(dropPos.X - mid.X), "조립대 끝 바로 옆 칸 (키패드 4)");
             RunUntil(sim, inv, () => item.State == ItemState.InProcess && item.Location == "st_pack", 30, "둘이 포장대에 올려 포장 시작");
-            RunUntil(sim, inv, () => item.State == ItemState.OnFloor && sim.Spots.Get(item.Location).Kind == SpotKind.Outbound, 30, "둘이 가까운 출고 칸에 바로 내려놓음");
+            RunUntil(sim, inv, () => item.State == ItemState.OnCart && s.CartAt("st_pack.out") != null && s.CartAt("st_pack.out").Items.Contains(item.Id), 30, "포장대 옆 대차에 모은다: 둘이 가까운 출고 칸에 바로 내려놓음");
         }
 
         [Test]

@@ -66,6 +66,12 @@ namespace SofaSoGood.Core.Model
         /// <summary>스테이션별 투입을 받는 스테이션 인덱스 (inputFrom). 없으면 -1.</summary>
         public readonly int[] InputFrom;
 
+        /// <summary>스테이션이 딸린 본 스테이션 인덱스 (본 스테이션이면 자기).</summary>
+        public readonly int[] MainOf;
+
+        /// <summary>본 스테이션에 딸린 작업 자리들의 스테이션 인덱스 (자기 포함, 본 스테이션이 먼저).</summary>
+        public readonly List<int>[] Lanes;
+
         /// <summary>미리 실은 자재 대차 대기 칸.</summary>
         public readonly List<Spot> Stage = new List<Spot>();
 
@@ -84,6 +90,8 @@ namespace SofaSoGood.Core.Model
             StationOut2 = new Spot[n];
             StationDrops = new List<Spot>[n];
             InputFrom = new int[n];
+            MainOf = new int[n];
+            Lanes = new List<int>[n];
             for (int i = 0; i < n; i++)
             {
                 var st = f.Stations[i];
@@ -95,6 +103,18 @@ namespace SofaSoGood.Core.Model
                 if (st.DropSpots != null)
                     for (int k = 0; k < st.DropSpots.Length; k++)
                         StationDrops[i].Add(Add($"{st.Id}.drop.{k}", SpotKind.Drop, st.DropSpots[k], i, k));
+            }
+            for (int i = 0; i < n; i++)
+            {
+                MainOf[i] = i;
+                for (int k = 0; k < n; k++) if (f.Stations[i].LaneOf != null && f.Stations[k].Id == f.Stations[i].LaneOf) MainOf[i] = k;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                Lanes[i] = new List<int> { i };
+                if (MainOf[i] != i) StationIn[i] = StationIn[MainOf[i]];
+                else
+                    for (int k = 0; k < n; k++) if (k != i && MainOf[k] == i) Lanes[i].Add(k);
             }
             for (int i = 0; i < n; i++)
             {

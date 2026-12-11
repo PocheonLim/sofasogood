@@ -82,7 +82,7 @@ namespace SofaSoGood.Unity.View
                 _stations[st.Id] = t;
                 _heights[st.Id] = h;
                 // 라벨은 블록 윗면 위에 얹는다 (대차·작업자를 가리지 않게)
-                labels?.Add(t, new Vector3(0, (h + StationLabelRaisePx) / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get(process.NameKey), "station-label");
+                if (string.IsNullOrEmpty(st.LaneOf)) labels?.Add(t, new Vector3(0, (h + StationLabelRaisePx) / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get(process.NameKey), "station-label");
             }
 
             if (labels != null)
