@@ -26,7 +26,10 @@ namespace SofaSoGood.Core.Systems
             // c. 도우러 간 곳의 한 묶음
             if (w.HelpIndex >= 0)
             {
-                if (s.Multitask && ContinueHelp(s, ctx, w)) return;
+                // 담당 공정에 물건이 오고 있으면 그 전에 돌아올 수 있을 때만 이어서 돕는다
+                int mine = WorkerOps.StationIndex(ctx.Factory, w.Assignment);
+                bool back = mine < 0 || mine == w.HelpIndex || BackInTime(s, ctx, w, w.HelpIndex, mine, AwaitSeconds(s, ctx, w, mine));
+                if (back && s.Multitask && ContinueHelp(s, ctx, w)) return;
                 EndHelp(w);
             }
             int own = WorkerOps.StationIndex(ctx.Factory, w.Assignment);
@@ -36,6 +39,10 @@ namespace SofaSoGood.Core.Systems
             if (own >= 0 && Serve(s, ctx, w, own, false)) return;
             // 둘이 내 포장대로 물건을 들고 오는 중이고 다음 조립이 남았으면, 곧 한 명과 교대해 포장을 돕는다 (조립대까지 갔다 오지 않는다)
             if (own >= 0 && PackComing(s, ctx, own)) { GoIdle(s, ctx, w); return; }
+            // 담당 작업대로 물건이 곧 온다: 미리 가서 기다린다
+            double soon = ctx.Data.Balance.Logistics.WaitForNextSeconds;
+            if (own >= 0 && TryAwait(s, ctx, w, own, soon)) return;
+            double eta = AwaitSeconds(s, ctx, w, own);
             bool near = false;
             if (s.Multitask)
             {
@@ -61,6 +68,7 @@ namespace SofaSoGood.Core.Systems
                         int i = order[k];
                         if (i == own || ctx.Spots.MainOf[i] != i || OwnerFree(s, ctx, i, w, pass == 0)) continue;
                         if (near && _helpDist[i] > ctx.Data.Balance.Logistics.NearWorkTiles) continue;
+                        if (!BackInTime(s, ctx, w, i, own, eta)) continue; // 담당 공정에 물건이 오기 전에 돌아올 수 있는 일만
                         if (TeamHolds(s, ctx, i, w))
                         {
                             // 팀이 하는 공정: 작업은 팀에 맡기고 대차(당겨 오기·출고 이동)만 돕는다
@@ -71,9 +79,12 @@ namespace SofaSoGood.Core.Systems
                     }
             }
             // 일 없는 직원: 가까운 혼자 들기에 짝이 된다
-            if (TryJoinLift(s, ctx, w)) return;
+            if (eta == double.MaxValue && TryJoinLift(s, ctx, w)) return;
             // 일 없는 직원: 대차 옮기기 지시
             if (TryCartOrder(s, ctx, w)) return;
+            // 작업대로 물건이 오는 중이다: 담당은 먼저 가 있고, 담당이 없는 곳은 가장 가까운 사람이 간다
+            if (own >= 0 && TryAwait(s, ctx, w, own, AnyTime)) return;
+            if (s.Multitask && TryAwaitAny(s, ctx, w, own, near, soon)) return;
             if (near)
             {
                 var wait = own >= 0 ? Logistics.FindFetchWait(s, ctx, own) : null;
@@ -121,6 +132,7 @@ namespace SofaSoGood.Core.Systems
                     if (w.Task != null) return;
                 }
             }
+            if (s.Multitask && TryAwaitAny(s, ctx, w, own, false, AnyTime)) return;
             GoIdle(s, ctx, w);
         }
 
@@ -268,7 +280,7 @@ namespace SofaSoGood.Core.Systems
             if (!LaneIdle(s, ctx, i) || LaneUnattended(s, ctx, i, w)) return false;
             var t = Supply(s, ctx, w, i);
             if (t == null) return false;
-            int bundleCart = t.Kind == HaulKind.Restock ? t.CartId : t.Kind == HaulKind.HandCarry ? InputCartId(s, ctx, i) : t.Kind == HaulKind.Fetch ? FetchSourceCart(s, t) : -1;
+            int bundleCart = t.Kind == HaulKind.Restock || t.Kind == HaulKind.Gather ? t.CartId : t.Kind == HaulKind.HandCarry ? InputCartId(s, ctx, i) : t.Kind == HaulKind.Fetch ? FetchSourceCart(s, t) : -1;
             StartTask(s, ctx, w, t);
             if (w.Task == null) return false;
             if (helping && bundleCart >= 0) BeginHelp(w, i, bundleCart, -1);
@@ -574,6 +586,18 @@ namespace SofaSoGood.Core.Systems
             if (c != null)
             {
                 t.Wait = false;
+                if (Logistics.LotSplit(s, ctx, c))
+                {
+                    // 묶음이 두 완료 대차에 나뉘어 있다: 세워 둔 빈 대차를 끌고 다니며 모아 싣는다
+                    t.Kind = HaulKind.Gather;
+                    t.CartId = t.SwapCartId;
+                    t.SwapCartId = -1;
+                    t.SourceSpot = null;
+                    t.HasReturnPark = false;
+                    t.Phase = HaulPhase.GoToFirst;
+                    GrabWalk(s, ctx, w, e.ParkPos, srcPos);
+                    return;
+                }
                 t.CartId = c.Id;
                 c.ReservedBy = t.Id;
                 if (BeginSwapPlan(s, ctx, w, t)) return;

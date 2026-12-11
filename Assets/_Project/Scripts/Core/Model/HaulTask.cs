@@ -55,6 +55,9 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>엣지를 마친 찬 대차를 조립대 쪽 바닥에 모아 두기.</summary>
         Stock,
+
+        /// <summary>모아 싣기: 빈 투입 대차를 끌고 가공 라인의 두 완료 대차에 나뉜 묶음을 한 대차에 실어 온다.</summary>
+        Gather,
     }
 
     /// <summary>운반 일의 진행 단계.</summary>

@@ -428,9 +428,6 @@ namespace SofaSoGood.Core.Data
         /// <summary>물류 담당이 찬 자재 대차를 투입 옆에 미리 세워 두는 기준: 투입 대차에 남은 아이템 수가 이 값 이하 (M1.7R).</summary>
         public int PrestageMaxItems;
 
-        /// <summary>역할 고정 당겨 오기: 앞 공정 완료 대차에 이만큼 쌓이면 맞바꿔 가져간다 (앞 공정이 더 만들 게 없으면 1개부터).</summary>
-        public int PullMinItems;
-
         /// <summary>미리 싣기 (M1 침대 공장): 일 없는 직원이 자재를 실어 대기 칸에 세워 두는 대차 수 한도.</summary>
         public int PrestageMaxCarts;
 

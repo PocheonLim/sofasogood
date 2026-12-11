@@ -216,7 +216,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>대차가 아이템을 받을 수 있는지 (상태를 바꾸지 않는다).</summary>
         static bool CartTakes(GameState s, StepContext ctx, Cart c, Item it, bool closedToo = false)
         {
-            if ((c.Closed && !closedToo) || (c.Items.Count > 0 && c.ProductId != it.ProductId)) return false;
+            if ((c.Closed && !closedToo) || (c.Items.Count > 0 && !ProductionOps.Goes(s, ctx.Data, c, it))) return false;
             return c.Items.Count < ctx.Data.Product(it.ProductId).CartCapFor(ProductionOps.Stage(ctx.Data, it));
         }
 

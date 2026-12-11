@@ -47,7 +47,7 @@ namespace SofaSoGood.Core.Systems
         /// </summary>
         public static string CanLoad(GameState s, DataSet data, Cart c, Item it)
         {
-            if (c.Items.Count > 0 && c.ProductId != it.ProductId)
+            if (c.Items.Count > 0 && !Goes(s, data, c, it))
             {
                 c.Closed = true;
                 return StationBlock.OutputClosed;
@@ -57,6 +57,19 @@ namespace SofaSoGood.Core.Systems
             if (c.Items.Count >= cap) { c.Closed = true; return StationBlock.OutputFull; }
             return null;
         }
+
+        /// <summary>두 주문이 한 묶음(같은 주문이거나 "함께 진행")인지. 순위가 없는 것(디버그 자재 등)끼리는 한 묶음으로 본다.</summary>
+        public static bool SameOrderGroup(GameState s, int a, int b) => a == b || OrderPriority.Rank(s, a) == OrderPriority.Rank(s, b);
+
+        /// <summary>두 아이템이 한 대차에 섞여도 되는 같은 묶음(같은 품목, 같은 주문 또는 함께 진행하는 주문)인지.</summary>
+        public static bool SameLot(GameState s, Item a, Item b) => a.ProductId == b.ProductId && SameOrderGroup(s, a.OrderId, b.OrderId);
+
+        /// <summary>물건이 실린 대차 c에 it을 함께 실어도 되는지: 공정 사이는 같은 묶음만, 완성품은 같은 품목이면 된다.</summary>
+        public static bool Goes(GameState s, DataSet data, Cart c, Item it) => IsFinished(data, it) ? c.ProductId == it.ProductId : SameLot(s, s.Item(c.Items[0]), it);
+
+        /// <summary>스테이션 완료 대차 c에 next를 함께 실을 수 있는지 (마지막 공정의 완성품은 품목만 같으면 된다).</summary>
+        static bool OutputTakes(GameState s, SpotTable spots, int index, Cart c, Item next)
+            => next == null || (spots.InputFrom[index] >= 0 ? c.ProductId == next.ProductId : SameLot(s, s.Item(c.Items[0]), next));
 
         /// <summary>
         /// 완료 대차가 다음 아이템(next, 같은 품목으로 처리될 아이템)을 받을 수 없는 사유. 받을 수 있거나 대차 스테이션이 아니면 null.
@@ -74,7 +87,7 @@ namespace SofaSoGood.Core.Systems
                 var sp = k == 0 ? spots.StationOut[index] : spots.StationOut2[index];
                 var c = sp == null ? null : s.CartAt(sp.Id);
                 if (c == null) continue;
-                if (c.Items.Count > 0 && next != null && c.ProductId != next.ProductId) mismatch = true;
+                if (c.Items.Count > 0 && !OutputTakes(s, spots, index, c, next)) mismatch = true;
                 else if (c.Closed) full = true;
             }
             return mismatch ? StationBlock.OutputClosed : full ? StationBlock.OutputFull : StationBlock.NoOutputCart;
@@ -92,7 +105,7 @@ namespace SofaSoGood.Core.Systems
                 var c = sp == null ? null : s.CartAt(sp.Id);
                 if (c == null || c.Closed) continue;
                 if (c.Items.Count == 0) { if (empty == null) empty = c; continue; }
-                if (next == null || c.ProductId == next.ProductId) return c;
+                if (OutputTakes(s, spots, index, c, next)) return c;
             }
             return empty;
         }
@@ -104,7 +117,7 @@ namespace SofaSoGood.Core.Systems
             {
                 var sp = k == 0 ? spots.StationOut[index] : spots.StationOut2[index];
                 var c = sp == null ? null : s.CartAt(sp.Id);
-                if (c != null && c.Items.Count > 0 && next != null && c.ProductId != next.ProductId) c.Closed = true;
+                if (c != null && c.Items.Count > 0 && !OutputTakes(s, spots, index, c, next)) c.Closed = true;
             }
         }
 

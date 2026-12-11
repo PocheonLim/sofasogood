@@ -545,7 +545,6 @@ namespace SofaSoGood.Core.Data
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
             NonNegative(e, F, "logistics.prestageMaxItems", l.PrestageMaxItems);
             NonNegative(e, F, "logistics.prestageMaxCarts", l.PrestageMaxCarts);
-            if (l.PullMinItems < 1) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "logistics.pullMinItems", l.PullMinItems.ToString()));
             foreach (var size in new[] { "small", "large" })
             {
                 if (l.CarrySpeedMultiplier == null || !l.CarrySpeedMultiplier.TryGetValue(size, out var m))

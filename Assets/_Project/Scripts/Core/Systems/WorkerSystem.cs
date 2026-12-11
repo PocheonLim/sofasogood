@@ -311,7 +311,7 @@ namespace SofaSoGood.Core.Systems
             if (t.Kind == HaulKind.Restock || t.Kind == HaulKind.Prestage)
             {
                 // 자재 싣기: 대차를 잡은 뒤 파렛트 옆으로 간다
-                var stand = Logistics.LoadStandTile(s, ctx, first, Logistics.EarliestPalletProduct(s), first);
+                var stand = Logistics.LoadStandTile(s, ctx, first, Logistics.EarliestPalletProduct(s), first, Logistics.EarliestPalletItem(s));
                 if (stand.HasValue) return stand.Value;
             }
             if (t.Phase == HaulPhase.GoToPick)
@@ -392,6 +392,7 @@ namespace SofaSoGood.Core.Systems
                     if (!Logistics.CartIsAt(c, t.SourceSpot)) { CancelTask(s, w); return; }
                     Logistics.Attach(s, ctx, c, w);
                     t.Attached = c.Id;
+                    if (t.Kind == HaulKind.Gather) { BeginGather(s, ctx, w, t); return; }
                     if (t.Kind == HaulKind.Tidy) { BeginUnstack(s, ctx, w, t); return; }
                     if (t.Kind == HaulKind.Restock || t.Kind == HaulKind.Prestage) { BeginLoadHaul(s, ctx, w, t); return; }
                     var swap = t.SwapCartId >= 0 ? s.Cart(t.SwapCartId) : null;
@@ -593,10 +594,11 @@ namespace SofaSoGood.Core.Systems
                     return;
                 case HaulPhase.LoadHaul:
                 {
+                    if (t.Kind == HaulKind.Gather) { RunGather(s, ctx, w, t); return; }
                     if (!Arrived(w)) return;
                     var c = s.Cart(t.Attached);
                     if (c == null) { FinishTask(s, w); return; }
-                    bool waits = Logistics.CartHasRoom(s, ctx, c) && Logistics.UnloadingMore(s, c.ProductId) && BesidePallets(ctx, w.Tile); // 마저 내리기를 기다린다
+                    bool waits = Logistics.CartHasRoom(s, ctx, c) && Logistics.UnloadingMore(s, c.ProductId, Logistics.LoadLead(s, c)) && BesidePallets(ctx, w.Tile); // 마저 내리기를 기다린다
                     if (!waits && !Logistics.CanLoadHere(s, ctx, c, w)) { AfterLoading(s, ctx, w, t); return; }
                     t.Phase = HaulPhase.Loading;
                     t.Remaining = L.CartLoadSecondsPerUnit;
@@ -712,6 +714,7 @@ namespace SofaSoGood.Core.Systems
                 }
                 case HaulPhase.Loading:
                 {
+                    if (t.Kind == HaulKind.Gather) { RunGather(s, ctx, w, t); return; }
                     w.State = WorkerState.Handling;
                     t.Remaining -= ctx.Dt;
                     if (t.Remaining > 1e-9) return;
@@ -721,7 +724,7 @@ namespace SofaSoGood.Core.Systems
                     if (!put || !Logistics.CanLoadHere(s, ctx, c, w))
                     {
                         // 트럭에서 아직 내리는 중이면 마저 실으려고 기다린다 (지금까지 내린 것만 싣고 가지 않게)
-                        if (Logistics.CartHasRoom(s, ctx, c) && Logistics.UnloadingMore(s, c.ProductId))
+                        if (Logistics.CartHasRoom(s, ctx, c) && Logistics.UnloadingMore(s, c.ProductId, Logistics.LoadLead(s, c)))
                         {
                             t.Remaining = ctx.Dt;
                             // 하역 자리를 막고 있으면 옆으로 비켜서 기다린다. 비킬 곳이 없으면 실은 만큼만 가져간다
@@ -745,7 +748,7 @@ namespace SofaSoGood.Core.Systems
         {
             var c = s.Cart(t.Attached);
             var target = ctx.Spots.Get(t.TargetSpot).Pos;
-            var stand = c != null && Logistics.CartHasRoom(s, ctx, c) ? Logistics.LoadStandTile(s, ctx, w.Tile, c.ProductId ?? Logistics.EarliestPalletProduct(s), target) : null;
+            var stand = c != null && Logistics.CartHasRoom(s, ctx, c) ? Logistics.LoadStandTile(s, ctx, w.Tile, c.ProductId ?? Logistics.EarliestPalletProduct(s), target, Logistics.LoadLead(s, c)) : null;
             if (!stand.HasValue || !HaulStand(s, ctx, w, stand.Value)) { t.Phase = HaulPhase.HaulToTarget; HaulToTarget(s, ctx, w, t); return; }
             t.Phase = HaulPhase.LoadHaul;
         }
@@ -785,7 +788,7 @@ namespace SofaSoGood.Core.Systems
             var c = s.Cart(t.Attached);
             if (c != null && Logistics.CartHasRoom(s, ctx, c) && Logistics.AnyPalletItems(s, c.ProductId))
             {
-                var stand = Logistics.LoadStandTile(s, ctx, w.Tile, c.ProductId, ctx.Spots.Get(t.TargetSpot).Pos);
+                var stand = Logistics.LoadStandTile(s, ctx, w.Tile, c.ProductId, ctx.Spots.Get(t.TargetSpot).Pos, Logistics.LoadLead(s, c));
                 if (stand.HasValue && !stand.Value.Equals(w.Tile) && HaulStand(s, ctx, w, stand.Value)) { t.Phase = HaulPhase.LoadHaul; return; }
             }
             t.Phase = HaulPhase.HaulToTarget;

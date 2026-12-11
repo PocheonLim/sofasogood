@@ -27,15 +27,22 @@ namespace SofaSoGood.Core.Systems
                 // 트럭에서 아직 내리는 중이면 더 온다
                 var truck = TruckSystem.DockedTruck(s, TruckKind.Material);
                 if (truck != null && truck.Remaining > 0) return null;
-                product = Logistics.EarliestPalletProduct(s);
-                if (product == null) return null;
+                Item lead = null;
+                foreach (var p in s.Pallets)
+                    foreach (int id in p.Items)
+                        if (OrderPriority.Before(s, s.Item(id), lead)) lead = s.Item(id);
+                if (lead == null) return null;
+                product = lead.ProductId;
                 stage = "raw";
                 n = 0;
                 source = null;
                 foreach (var p in s.Pallets)
                 {
                     if (p.ProductId != product || p.Items.Count == 0) continue;
-                    n += p.Items.Count;
+                    int same = 0;
+                    foreach (int id in p.Items) if (ProductionOps.SameLot(s, s.Item(id), lead)) same++;
+                    if (same == 0) continue;
+                    n += same;
                     if (source == null) source = p.SpotId;
                 }
                 if (ProductionOps.NextProcess(ctx.Data, s.Item(s.PalletAt(source).Items[0])) != s.Stations[i].Process) return null;
@@ -45,7 +52,7 @@ namespace SofaSoGood.Core.Systems
                 source = ctx.Spots.StationOut[Logistics.SourceLane(s, ctx, up)].Id;
                 var c = s.CartAt(source);
                 if (c == null || c.IsEmpty || c.ReservedBy >= 0) return null;
-                if (!c.Closed && Logistics.HasMore(s, ctx, up)) return null; // 앞 공정이 더 만든다: 모아서 대차로
+                if (!Logistics.LotReady(s, ctx, c) || Logistics.LotSplit(s, ctx, c)) return null; // 묶음이 아직 덜 모였거나 두 대차에 나뉘어 있다: 대차로
                 var first = s.Item(c.Items[0]);
                 product = first.ProductId;
                 stage = ProductionOps.Stage(ctx.Data, first);
@@ -276,7 +283,7 @@ namespace SofaSoGood.Core.Systems
                     ProductionOps.NoteProgress(s);
                     if (t.Load.Count > 0) return;
                     var left = HandSource(s, ctx, t);
-                    if (left != null && left.Count > 0 && CartTakes(s, ctx, cart, s.Item(left[0]))) { HandGo(s, ctx, w, t); return; }
+                    if (left != null && left.Count > 0 && CartTakes(s, ctx, cart, s.Item(left[ProductionOps.PickEarliest(s, left)]))) { HandGo(s, ctx, w, t); return; }
                     FinishTask(s, w);
                     var clear = t.SourceSpot == null && !w.Fired ? FindClearEmptied(s, ctx, t.StationIndex, t.CartId) : null;
                     if (clear != null) StartTask(s, ctx, w, clear);

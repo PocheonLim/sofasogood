@@ -212,7 +212,8 @@ namespace SofaSoGood.Tests
             s.Offers.Add(offer);
             sim.Enqueue(new AcceptOfferCommand(offer.Id));
             Assert.Greater(SimTestKit.RunUntil(sim, () => s.CartAt("st_cut.in") != null && !s.CartAt("st_cut.in").IsEmpty, 3000), 0, SimTestKit.Dump(sim));
-            Assert.AreEqual(6, s.CartAt("st_cut.in").Items.Count, SimTestKit.Dump(sim));
+            // 미리 와서 기다리던 가공 작업자가 놓자마자 하나를 꺼내 시작했을 수 있다
+            Assert.AreEqual(6, s.CartAt("st_cut.in").Items.Count + (s.Station("st_cut").Current >= 0 ? 1 : 0), SimTestKit.Dump(sim));
         }
 
         /// <summary>포장 완료품은 포장대 옆 대차에 모으고, 주문 수량이 다 모이면 한 번에 대차째 출고로 간다 (빈 대차가 넉넉할 때).</summary>

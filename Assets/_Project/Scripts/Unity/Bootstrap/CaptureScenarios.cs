@@ -250,6 +250,10 @@ namespace SofaSoGood.Unity.Bootstrap
             Add(new CaptureScenario { Id = "packed_to_truck_side", Setup = PairScenarios.Get("packed_to_truck_side"), ShotSeconds = new[] { 0.5f, 3.5f, 5.2f, 8f } });
             // 다음 일 예상·2인 대열 (침대 공장 6차)
             Add(new CaptureScenario { Id = "four_worker_cycle", Setup = PairScenarios.Get("four_worker_cycle"), ShotSeconds = new[] { 5f, 8f, 9f, 11f, 13.5f, 16f, 17f, 19f } });
+            Add(new CaptureScenario { Id = "batch_order4", Setup = PairScenarios.Get("batch_order4"), ShotSeconds = new[] { 3f, 14f, 21f, 28f, 32f, 35f, 37f, 45f, 64f, 75f } });
+            Add(new CaptureScenario { Id = "batch_order20", Setup = PairScenarios.Get("batch_order20"), ShotSeconds = new[] { 20f, 35f, 38f, 44f, 47f, 70f, 90f, 98f, 106f, 130f, 165f, 172f } });
+            Add(new CaptureScenario { Id = "predict_cut", Setup = PairScenarios.Get("predict_cut"), ShotSeconds = new[] { 0.5f, 2f, 4f, 6f, 8f, 10f, 12f, 14f } });
+            Add(new CaptureScenario { Id = "predict_assemble", Setup = PairScenarios.Get("predict_assemble"), ShotSeconds = new[] { 0.5f, 2f, 4f, 7f, 9f, 11f, 13f, 15f } });
             Add(new CaptureScenario { Id = "idle_stay", Setup = PairScenarios.Get("idle_stay"), ShotSeconds = new[] { 3f, 12f, 16f, 22f, 30f } });
             Add(new CaptureScenario { Id = "edge_cart_consolidate", Setup = PairScenarios.Get("edge_cart_consolidate"), ShotSeconds = new[] { 0.5f, 3f, 5f, 8f, 10f, 14f, 16f, 18f } });
             Add(new CaptureScenario { Id = "outbound_front_first", Setup = PairScenarios.Get("outbound_front_first"), ShotSeconds = new[] { 9.5f, 16.5f, 18f, 20f, 24f, 28f } });

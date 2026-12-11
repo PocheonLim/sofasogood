@@ -83,17 +83,23 @@ namespace SofaSoGood.Core.Systems
             return false;
         }
 
-        /// <summary>앞 공정 up(가공 라인이면 작업 자리들) 중 완료 대차를 가져올 자리: 닫힌 대차 → 많이 쌓인 대차 → 첫 자리.</summary>
+        /// <summary>앞 공정 up(가공 라인이면 작업 자리들) 중 완료 대차를 가져올 자리: 묶음이 다 모인 대차(먼저 처리할 주문부터) → 많이 쌓인 대차 → 첫 자리.</summary>
         public static int SourceLane(GameState s, StepContext ctx, int up)
         {
             int best = up, bestRank = -1;
+            Item bestItem = null;
             foreach (int k in ctx.Spots.Lanes[up])
             {
                 var o = ctx.Spots.StationOut[k];
                 var c = o == null ? null : s.CartAt(o.Id);
                 if (c == null || c.ReservedBy >= 0) continue;
-                int rank = c.Items.Count + (c.Closed ? 1000 : 0);
-                if (rank > bestRank) { bestRank = rank; best = k; }
+                int rank = c.Items.Count + (LotReady(s, ctx, c) ? 1000 : 0);
+                var first = c.IsEmpty ? null : s.Item(c.Items[ProductionOps.PickEarliest(s, c.Items)]);
+                bool both = rank >= 1000 && bestRank >= 1000 && !ProductionOps.SameOrderGroup(s, first.OrderId, bestItem.OrderId);
+                if (both ? !OrderPriority.Before(s, first, bestItem) : rank <= bestRank) continue;
+                bestRank = rank;
+                best = k;
+                bestItem = first;
             }
             return best;
         }
@@ -188,12 +194,12 @@ namespace SofaSoGood.Core.Systems
         }
 
         /// <summary>트럭에서 product 자재를 지금 내리고 있는지 (곧 파렛트에 더 놓인다).</summary>
-        public static bool UnloadingMore(GameState s, string product)
+        public static bool UnloadingMore(GameState s, string product, Item lead = null)
         {
             var truck = TruckSystem.DockedTruck(s, TruckKind.Material);
             if (truck == null || truck.Remaining <= 0 || !TruckSystem.LoaderActive(s, truck.Id)) return false;
             var order = s.Order(truck.OrderId);
-            return order != null && (product == null || order.ProductId == product);
+            return order != null && (product == null || order.ProductId == product) && (lead == null || ProductionOps.SameOrderGroup(s, order.Id, lead.OrderId));
         }
 
         /// <summary>파렛트에 process 공정으로 갈 자재가 남아 있는지.</summary>
@@ -214,6 +220,7 @@ namespace SofaSoGood.Core.Systems
                 var t = s.Workers[i].Task;
                 if (t == null) continue;
                 if (t.Kind == HaulKind.HandCarry && t.TargetSpot == inSpot.Id) return true;
+                if (t.Kind == HaulKind.Gather && t.TargetSpot == inSpot.Id) return true;
                 if (t.Kind == HaulKind.Restock && (t.ReturnSpot == inSpot.Id || t.TargetSpot == inSpot.Id || t.SourceSpot == inSpot.Id)) return true;
                 if (t.TargetSpot != inSpot.Id || t.Wait) continue;
                 var c = t.CartId >= 0 ? s.Cart(t.CartId) : t.Attached >= 0 ? s.Cart(t.Attached) : null;
@@ -243,15 +250,13 @@ namespace SofaSoGood.Core.Systems
         }
 
         /// <summary>
-        /// 대기 중인 당겨 오기가 맞바꿀 때가 됐는지: 완료 대차에 pullMinItems개 이상, 또는 1개 이상이고 대차가 닫혔거나 앞 공정이 더 만들 것이 없다.
+        /// 대기 중인 당겨 오기가 맞바꿀 때가 됐는지: 완료 대차에 이송 묶음이 다 모였다 (LotReady).
         /// </summary>
         public static Cart FetchReady(GameState s, StepContext ctx, HaulTask t)
         {
             var c = s.CartAt(t.SourceSpot);
             if (c == null || c.IsEmpty || c.ReservedBy >= 0) return null;
-            int up = ctx.Spots.Get(t.SourceSpot).StationIndex;
-            if (c.Items.Count >= ctx.Data.Balance.Logistics.PullMinItems || c.Closed) return c;
-            return up >= 0 && !HasMore(s, ctx, up) ? c : null;
+            return LotReady(s, ctx, c) ? c : null;
         }
 
         /// <summary>
@@ -280,9 +285,29 @@ namespace SofaSoGood.Core.Systems
                 if (full == null || full.IsEmpty || full.ReservedBy >= 0) return null;
                 var probe = new HaulTask { SourceSpot = src.Id };
                 if (FetchReady(s, ctx, probe) == null) return null;
+                // 묶음이 두 완료 대차에 나뉘어 있으면 근처의 남는 빈 대차로 모아 싣는다
+                if (LotSplit(s, ctx, full) && NearestSpareEmpty(s, ctx, src.Pos) is Cart spare)
+                    return new HaulTask { Kind = HaulKind.Gather, StationIndex = index, CartId = spare.Id, SourceSpot = spare.SpotId, TargetSpot = inSpot.Id };
                 return new HaulTask { Kind = HaulKind.Fetch, StationIndex = index, CartId = full.Id, SourceSpot = src.Id, TargetSpot = inSpot.Id };
             }
             return new HaulTask { Kind = HaulKind.Fetch, Wait = true, StationIndex = index, SwapCartId = c.Id, SourceSpot = src.Id, TargetSpot = inSpot.Id };
+        }
+
+        /// <summary>p에서 가장 가까운, 바닥이나 출고 칸에 서 있고 아무도 쓰지 않는 빈 대차. 없으면 null.</summary>
+        static Cart NearestSpareEmpty(GameState s, StepContext ctx, GridPos p)
+        {
+            Cart best = null;
+            int bestD = int.MaxValue;
+            for (int i = 0; i < s.Carts.Count; i++)
+            {
+                var c = s.Carts[i];
+                if (!c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0 || s.CartOrderFor(c.Id) != null) continue;
+                var at = CartPos(ctx, c);
+                if (!at.HasValue || (!c.Parked && ctx.Spots.Get(c.SpotId)?.Kind != SpotKind.Outbound)) continue;
+                int d = System.Math.Abs(at.Value.X - p.X) + System.Math.Abs(at.Value.Y - p.Y);
+                if (d < bestD) { best = c; bestD = d; }
+            }
+            return best;
         }
 
         /// <summary>이 공정으로 올 물건이 손으로 한 번에 나를 만큼뿐인지 (빈 대차를 미리 끌고 가서 기다릴 필요가 없다).</summary>
@@ -318,7 +343,9 @@ namespace SofaSoGood.Core.Systems
                 if (full == null || (!full.Closed && !drained)) return null;
             }
             if (!t.Wait) return t;
-            return FetchReady(s, ctx, new HaulTask { SourceSpot = t.SourceSpot }) != null ? t : null;
+            var src = FetchReady(s, ctx, t);
+            if (src == null) return null;
+            return LotSplit(s, ctx, src) ? new HaulTask { Kind = HaulKind.Gather, StationIndex = index, CartId = t.SwapCartId, SourceSpot = t.TargetSpot, TargetSpot = t.TargetSpot } : t;
         }
 
         /// <summary>

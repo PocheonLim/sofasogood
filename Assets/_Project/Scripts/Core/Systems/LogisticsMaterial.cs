@@ -72,29 +72,37 @@ namespace SofaSoGood.Core.Systems
         public static bool Touching(GridPos a, GridPos b) => (a.X != b.X || a.Y != b.Y) && System.Math.Abs(a.X - b.X) <= 1 && System.Math.Abs(a.Y - b.Y) <= 1;
 
         /// <summary>
-        /// 대차에 실을 파렛트 자재 (서 있는 칸 stand와 8방향으로 붙은 파렛트만): 대차 품목이 있으면 그 품목, 비었으면 파렛트 전체에서 픽업일이 가장 빠른 품목 중 가장 빠른 것. 없으면 -1.
+        /// 대차에 실을 파렛트 자재 (서 있는 칸 stand와 8방향으로 붙은 파렛트만): 대차에 실린 것과 같은 묶음, 비었으면 파렛트 전체에서 가장 먼저 처리할 묶음 중 가장 먼저 할 것. 없으면 -1.
         /// </summary>
         static int PickPalletItem(GameState s, StepContext ctx, Cart c, GridPos stand, out Pallet pallet, out int index)
         {
             pallet = null;
             index = -1;
             Item best = null;
+            var lead = LoadLead(s, c);
+            if (lead == null) return -1;
             foreach (var p in s.Pallets)
             {
-                if (p.ProductId != (c.ProductId ?? EarliestPalletProduct(s))) continue;
+                if (p.ProductId != lead.ProductId) continue;
                 var sp = ctx.Spots.Get(p.SpotId);
                 if (sp == null || !Touching(stand, sp.Pos)) continue;
                 for (int k = 0; k < p.Items.Count; k++)
                 {
                     var it = s.Item(p.Items[k]);
-                    if (OrderPriority.Before(s, it, best)) { best = it; pallet = p; index = k; }
+                    if (ProductionOps.SameLot(s, it, lead) && OrderPriority.Before(s, it, best)) { best = it; pallet = p; index = k; }
                 }
             }
             return best == null ? -1 : best.Id;
         }
 
         /// <summary>파렛트 자재 중 픽업일이 가장 빠른 것의 품목 (같으면 ID 작은 것). 없으면 null. 빈 대차는 이 품목부터 싣는다.</summary>
-        public static string EarliestPalletProduct(GameState s)
+        public static string EarliestPalletProduct(GameState s) => EarliestPalletItem(s)?.ProductId;
+
+        /// <summary>대차 c에 실을 자재의 묶음을 나타내는 아이템: 실린 것이 있으면 그것, 비었으면 파렛트에서 가장 먼저 처리할 것. 없으면 null.</summary>
+        public static Item LoadLead(GameState s, Cart c) => c != null && !c.IsEmpty ? s.Item(c.Items[0]) : EarliestPalletItem(s);
+
+        /// <summary>파렛트 자재 중 가장 먼저 처리할 것. 없으면 null.</summary>
+        public static Item EarliestPalletItem(GameState s)
         {
             Item best = null;
             foreach (var p in s.Pallets)
@@ -103,7 +111,13 @@ namespace SofaSoGood.Core.Systems
                     var it = s.Item(id);
                     if (OrderPriority.Before(s, it, best)) best = it;
                 }
-            return best?.ProductId;
+            return best;
+        }
+
+        static bool HoldsLot(GameState s, Pallet p, Item lead)
+        {
+            for (int i = 0; i < p.Items.Count; i++) if (ProductionOps.SameLot(s, s.Item(p.Items[i]), lead)) return true;
+            return false;
         }
 
         /// <summary>파렛트에 product(null이면 아무 품목) 자재가 남아 있는지.</summary>
@@ -117,7 +131,7 @@ namespace SofaSoGood.Core.Systems
         /// 대차를 끌고 가서 설 칸 (자재 싣기): 걸을 수 있고, product(null이면 아무 품목) 자재가 있는 파렛트와 8방향으로 붙은 칸.
         /// (지금 → 칸) + (칸 → next)가 가장 짧은 칸. 작업자 자리·물건 자리는 덜 고른다. 없으면 null.
         /// </summary>
-        public static GridPos? LoadStandTile(GameState s, StepContext ctx, GridPos from, string product, GridPos next)
+        public static GridPos? LoadStandTile(GameState s, StepContext ctx, GridPos from, string product, GridPos next, Item lead = null)
         {
             var map = ctx.Map;
             int n = map.Width * map.Height;
@@ -134,7 +148,7 @@ namespace SofaSoGood.Core.Systems
                     bool touch = false;
                     foreach (var pl in s.Pallets)
                     {
-                        if (pl.Items.Count == 0 || (product != null && pl.ProductId != product)) continue;
+                        if (pl.Items.Count == 0 || (product != null && pl.ProductId != product) || (lead != null && !HoldsLot(s, pl, lead))) continue;
                         var sp = ctx.Spots.Get(pl.SpotId);
                         if (sp != null && Touching(p, sp.Pos)) { touch = true; break; }
                     }

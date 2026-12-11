@@ -17,7 +17,6 @@
     "mergeMaxItems": 2,
     "stallWarnSeconds": 30.0,
     "prestageMaxItems": 1,
-    "pullMinItems": 2,
     "prestageMaxCarts": 2,
     "towWaitSeconds": 1.0,
     "towYieldSeconds": 6.0,

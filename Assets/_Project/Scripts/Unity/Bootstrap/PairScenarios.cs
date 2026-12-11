@@ -205,6 +205,45 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>pair_formation_inline의 공장: 출고 칸 위쪽에 벽.</summary>
         public static void InlineData(DataSet d) => d.Factory("tier1").Walls = new[] { new GridPos(2, 5), new GridPos(3, 5), new GridPos(4, 5) };
 
+        /// <summary>침대 qty개 주문의 자재를 내려놓고 공정마다 한 명씩 둔다.</summary>
+        static void Batch(Simulation sim, int qty)
+        {
+            Crew(sim, "st_cut", "st_edge", "st_asm", "st_pack");
+            sim.Enqueue(new DebugAddMaterialCommand("bed", qty, 30, -1));
+            sim.ApplyCommands();
+        }
+
+        /// <summary>predict_cut: 담당 없는 둘 중 한 명이 자재를 싣고 오는 동안 다른 사람이 가공 자리에 먼저 가서 기다린다.</summary>
+        public static void PredictCut(Simulation sim)
+        {
+            Crew(sim, null, null);
+            var w = sim.State.Workers[1];
+            w.X = w.PrevX = 8;
+            w.Y = w.PrevY = 4;
+            sim.Enqueue(new DebugAddMaterialCommand("bed", 4, 30, -1));
+            sim.ApplyCommands();
+        }
+
+        /// <summary>predict_assemble: 엣지 담당이 엣지 대차를 조립대로 옮기는 동안 조립 담당 둘이 조립대에 먼저 와 있다.</summary>
+        public static void PredictAssemble(Simulation sim)
+        {
+            Crew(sim, "st_edge", "st_asm", "st_asm");
+            var s = sim.State;
+            int[] xs = { 13, 8, 8 }, ys = { 3, 4, 8 };
+            for (int i = 0; i < 3; i++)
+            {
+                s.Workers[i].X = s.Workers[i].PrevX = xs[i];
+                s.Workers[i].Y = s.Workers[i].PrevY = ys[i];
+            }
+            Load(sim, "st_edge.out", 2, 4, true);
+            var t = Logistics.FindFetchNow(s, sim.Context, WorkerOps.StationIndex(sim.Factory, "st_asm"));
+            var edge = s.Workers[0];
+            Logistics.Claim(s, edge, t);
+            for (int y = 4; y <= 6; y++) edge.Path.Add(new GridPos(13, y)); // 조립 투입의 빈 대차를 잡으러 간다
+            edge.TargetSpot = new GridPos(13, 6);
+            edge.HasTargetSpot = true;
+        }
+
         /// <summary>이름으로 장면을 찾는다.</summary>
         public static System.Action<Simulation> Get(string id)
         {
@@ -216,6 +255,10 @@ namespace SofaSoGood.Unity.Bootstrap
                 case "cut_line_layout": return CutLine;
                 case "packed_to_truck_side": return PackedToTruck;
                 case "order_priority": return Priority;
+                case "batch_order4": return sim => Batch(sim, 4);
+                case "batch_order20": return sim => Batch(sim, 20);
+                case "predict_cut": return PredictCut;
+                case "predict_assemble": return PredictAssemble;
                 case "four_worker_cycle": return FourCycle;
                 case "idle_stay": return IdleStay;
                 case "edge_cart_consolidate": return EdgeConsolidate;

@@ -71,17 +71,18 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void BelowPullMinLoad_NotPulled_UntilPreviousStageRests()
+        public void LotNotGathered_NotPulled_UntilPreviousStageFinishesIt()
         {
             var sim = NewSim();
             SimTestKit.PlaceWorker(sim, "st_edge");
-            var part = SimTestKit.PutCart(sim, "st_cut.out", 1, "edge"); // 1/4 < 0.5
-            var busy = SimTestKit.PutOnInput(sim, "st_cut", 1)[0];       // 가공 투입에 하나 남음 → 쉬는 중 아님
-            SimTestKit.Run(sim, 200);
-            Assert.AreEqual("st_cut.out", part.SpotId);
-            sim.State.CartAt("st_cut.in").Items.Clear();
-            sim.State.Items.Remove(busy);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => part.SpotId == "st_edge.in", 400), 0, "가공이 쉬면 일부만 찬 것도 당긴다");
+            SimTestKit.PlaceWorker(sim, "st_cut");
+            var part = SimTestKit.PutCart(sim, "st_cut.out", 2, "edge");
+            SimTestKit.PutOnInput(sim, "st_cut", 1); // 같은 묶음이 가공에 하나 남음
+            Assert.Greater(SimTestKit.RunUntil(sim, () =>
+            {
+                if (part.SpotId != "st_cut.out") Assert.AreEqual(3, part.Items.Count, "묶음 3개가 다 모이기 전에 가져갔다");
+                return part.SpotId == "st_edge.in";
+            }, 800), 0, SimTestKit.Dump(sim));
         }
 
         [Test]

@@ -263,7 +263,7 @@ namespace SofaSoGood.Core.Systems
                     int left = 0;
                     foreach (var p in s.Pallets)
                     {
-                        if (p.ProductId != c.ProductId || p.Items.Count == 0) continue;
+                        if (p.ProductId != c.ProductId || p.Items.Count == 0 || !ProductionOps.SameLot(s, s.Item(p.Items[ProductionOps.PickEarliest(s, p.Items)]), s.Item(c.Items[0]))) continue;
                         left += p.Items.Count;
                         if (!HandSourceTaken(s, p.SpotId)) src = p.SpotId;
                     }
@@ -273,7 +273,7 @@ namespace SofaSoGood.Core.Systems
                     foreach (int k in ctx.Spots.Lanes[up])
                     {
                         var o = s.CartAt(ctx.Spots.StationOut[k].Id);
-                        if (o == null || o.IsEmpty || o.ReservedBy >= 0 || o.ProductId != c.ProductId || o.Items.Count > few) continue;
+                        if (o == null || o.IsEmpty || o.ReservedBy >= 0 || o.Items.Count > few || !ProductionOps.SameLot(s, s.Item(o.Items[0]), s.Item(c.Items[0])) || !Logistics.LotReady(s, ctx, o) || Logistics.LotSplit(s, ctx, o)) continue;
                         src = o.SpotId;
                         cart = o.Id;
                         break;
@@ -291,7 +291,7 @@ namespace SofaSoGood.Core.Systems
             for (int k = 0; k < s.Carts.Count; k++)
             {
                 var o = s.Carts[k];
-                if (!o.Parked || o.IsEmpty || o.HaulerId >= 0 || o.ReservedBy >= 0 || s.CartOrderFor(o.Id) != null || o.ProductId != into.ProductId) continue;
+                if (!o.Parked || o.IsEmpty || o.HaulerId >= 0 || o.ReservedBy >= 0 || s.CartOrderFor(o.Id) != null || !ProductionOps.SameLot(s, s.Item(o.Items[0]), s.Item(into.Items[0]))) continue;
                 if (o.Items.Count + into.Items.Count > ProductionOps.Capacity(s, ctx.Data, into) || ProductionOps.NextProcess(ctx.Data, s.Item(o.Items[0])) != s.Stations[i].Process) continue;
                 int d = Far(o.ParkPos, at);
                 if (d > NearCartTiles || d >= bestD) continue;

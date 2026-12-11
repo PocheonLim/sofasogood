@@ -105,7 +105,8 @@ namespace SofaSoGood.Core.Systems
                 return LiftingFor(s, ctx, i) || LiftOn(s, asm) ? 1 : RemainingSeconds(s, ctx, asm);
             }
             if (ctx.Spots.StationIn[i] == null) return double.MaxValue;
-            if (Logistics.InboundLoaded(s, ctx, i)) return 1;
+            double coming = ArrivalSeconds(s, ctx, i, out _); // 운반 중
+            if (coming < double.MaxValue) return Math.Max(coming, 0.1);
             int up = Logistics.Upstream(ctx, i);
             double best = double.MaxValue;
             if (up < 0)
@@ -118,10 +119,7 @@ namespace SofaSoGood.Core.Systems
                 }
                 return best;
             }
-            // 앞 공정 대차에 당겨 올 만큼 쌓이는 때
-            if (Logistics.OutCount(s, ctx, up) + 1 < ctx.Data.Balance.Logistics.PullMinItems) return double.MaxValue;
-            foreach (int k in ctx.Spots.Lanes[up]) best = Math.Min(best, RemainingSeconds(s, ctx, k));
-            return best;
+            return LotSeconds(s, ctx, up); // 앞 공정 완료 대차에 묶음이 다 모이는 때
         }
 
         /// <summary>스테이션 i에서 처리 중인 물건이 끝나기까지 남은 시간(초). 일하는 사람이 없거나 내보낼 곳이 없으면 아주 큰 값.</summary>

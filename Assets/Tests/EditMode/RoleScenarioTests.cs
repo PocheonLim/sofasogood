@@ -73,7 +73,7 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void S1_MaterialOnly_CutLoads_EdgeWaitsBesideCutOutput_SwapsAtTwo_CutNeverStops()
+        public void S1_MaterialOnly_CutLoads_EdgeWaitsBesideCutOutput_TakesWholeLot_CutNeverStops()
         {
             var sim = NewGame();
             var s = sim.State;
@@ -96,18 +96,17 @@ namespace SofaSoGood.Tests
             Assert.IsTrue(edgeEmpty.Parked && Cheb(edgeEmpty.ParkPos, cutOutPos) == 1, "엣지 빈 대차가 가공 완료 자리 옆에 세워짐");
             Assert.Less(Logistics.OutCount(s, sim.Context, 0), 2);
 
-            // 완료품 2개가 되면 맞바꿔 가져간다. 그 동안 가공은 멈추지 않는다 (완료 자리가 비는 건 맞바꾸는 순간뿐)
-            double vacant = 0, cutIdle = 0;
-            var cutOutCartBefore = s.CartAt("st_cut.out");
+            // 8개 묶음이 다 되면 가져간다 (두 완료 대차에 나뉘었으면 한 대차에 모아서). 그 동안 가공은 멈추지 않는다
+            double cutIdle = 0;
+            int edgeGot = 0;
             RunUntil(sim, inv, () =>
             {
-                if (s.CartAt("st_cut.out") == null) vacant += sim.Data.Config.SimStep;
                 if (s.Stations[0].Current < 0 && s.CartAt("st_cut.in")?.Items.Count > 0) cutIdle += sim.Data.Config.SimStep;
-                return s.CartAt("st_edge.in") == cutOutCartBefore && s.Stations[1].Current >= 0;
-            }, 60, "엣지가 찬 대차를 가져와 엣지 작업 시작");
-            Assert.AreEqual(edgeEmpty, s.CartAt("st_cut.out"), "엣지가 끌고 온 빈 대차가 가공 완료 자리에 들어감");
-            Assert.GreaterOrEqual(cutOutCartBefore.Items.Count + (s.Stations[1].Current >= 0 ? 1 : 0), 2, "2개 이상 쌓였을 때 가져감");
-            Assert.LessOrEqual(vacant, 5.0, "가공 완료 자리가 빈 시간");
+                var c = s.CartAt("st_edge.in");
+                edgeGot = (c?.Items.Count ?? 0) + (s.Stations[1].Current >= 0 ? 1 : 0);
+                return edgeGot > 0;
+            }, 90, "엣지가 묶음을 가져옴");
+            Assert.AreEqual(8, edgeGot, "8개가 한 번에");
             Assert.LessOrEqual(cutIdle, 5.0, "가공이 투입이 있는데 쉰 시간");
         }
 
@@ -421,6 +420,17 @@ namespace SofaSoGood.Tests
             return c == null || inSpot == null || c.SpotId != inSpot.Id || c.IsEmpty;
         }
 
+        /// <summary>모아 싣기: 대차를 끌고 온 직원이 바로 옆 완료 대차에서 옮겨 실었는지.</summary>
+        bool Gathered(string from, string to)
+        {
+            if (!from.StartsWith("cart.") || !to.StartsWith("cart.")) return false;
+            var s = _sim.State;
+            var a = s.Cart(int.Parse(from.Substring(5)));
+            var b = s.Cart(int.Parse(to.Substring(5)));
+            var w = s.Worker(b.HaulerId);
+            return w != null && w.Task != null && w.Task.Kind == HaulKind.Gather && a.SpotId != null && Logistics.Adjacent(w.Tile, _sim.Spots.Get(a.SpotId).Pos);
+        }
+
         /// <summary>네 조건을 확인한다. 어기면 실패.</summary>
         public void Check()
         {
@@ -431,7 +441,7 @@ namespace SofaSoGood.Tests
                 if (prev != it.Location)
                 {
                     var pair = (Kind(prev), Kind(it.Location));
-                    Assert.IsTrue(Allowed.Contains(pair), $"아이템 {it.Id} 위치가 {prev} → {it.Location} 로 바뀜 (손·대차를 거치지 않음)");
+                    Assert.IsTrue(Allowed.Contains(pair) || Gathered(prev, it.Location), $"아이템 {it.Id} 위치가 {prev} → {it.Location} 로 바뀜 (손·대차를 거치지 않음)");
                     _loc[it.Id] = it.Location;
                 }
             }
