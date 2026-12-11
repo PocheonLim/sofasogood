@@ -203,10 +203,10 @@ namespace SofaSoGood.Tests
             return null;
         }
 
-        /// <summary>대차 겹침 불변식 확인.</summary>
+        /// <summary>겹침 불변식 확인: 대차끼리, 그리고 "한 칸에 하나만" (직원·대차·물건·기계).</summary>
         public static void AssertNoCartOverlap(Simulation sim)
         {
-            string e = CartOverlap(sim);
+            string e = CartOverlap(sim) ?? SofaSoGood.Core.Systems.WorkerSystem.SpaceIssue(sim.State, sim.Context);
             if (e != null) NUnit.Framework.Assert.Fail(e + "\n" + Dump(sim));
         }
 

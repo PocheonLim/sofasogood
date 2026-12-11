@@ -184,7 +184,7 @@ namespace SofaSoGood.Core.Sim
             w.Id = s.NextWorkerId++;
             w.Assignment = null;
             w.State = WorkerState.Idle;
-            var pos = WorkerOps.HomeSpot(ctx.Factory, null);
+            var pos = WorkerSystem.FreeTileNear(s, ctx.Map, WorkerOps.HomeSpot(ctx.Factory, null));
             w.X = w.PrevX = pos.X;
             w.Y = w.PrevY = pos.Y;
             w.DecisionTimer = 0;

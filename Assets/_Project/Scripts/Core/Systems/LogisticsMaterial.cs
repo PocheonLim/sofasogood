@@ -145,6 +145,7 @@ namespace SofaSoGood.Core.Systems
                     long cost = (long)(a + b) * 1000 + a * 10 + (IsOperatorTile(ctx, p) ? 5 : 0) + (ctx.Spots.At(p) != null ? 3 : 0);
                     // 다른 직원이 이미 가서 싣고 있는 칸은 피한다 (두 사람과 두 대차가 한 칸에 겹치지 않게). 다른 칸이 없으면 쓴다
                     if (ClaimedByOther(s, p, from) || OtherWorkerNear(s, p, from)) cost += 1L << 40;
+                    if (IsWorkSpot(ctx.Factory.MaterialIn.WorkSpots, p) && UnloadingMore(s, product)) cost += 1L << 39; // 하역할 사람이 설 칸은 비워 둔다
                     if (cost < bestCost) { bestCost = cost; best = p; }
                 }
             return best;

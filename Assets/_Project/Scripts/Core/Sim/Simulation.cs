@@ -62,6 +62,7 @@ namespace SofaSoGood.Core.Sim
             _systems.Add(new LogisticsSystem());
             _systems.Add(new WorkerSystem());
             _systems.Add(new ProductionSystem());
+            Logistics.RefreshCartBlocks(state, _ctx); // 첫 스텝 전에도 걷기 맵에 대차·물건 칸이 있다
         }
 
         /// <summary>새 게임 상태를 만든다. 시드는 config.rngSeed, 그것이 0이면 entropySeed를 쓴다.</summary>
@@ -89,11 +90,13 @@ namespace SofaSoGood.Core.Sim
             foreach (var sp in spots.All)
                 if (sp.Kind == SpotKind.Drop) s.DropSlots.Add(new DropSlot { SpotId = sp.Id });
             var rng = new Rng(s.Rng);
+            var map = Path.GridMap.Build(f);
+            foreach (var p in f.Carts) map.SetCart(p, true);
             var assigns = data.Config.StartAssignments;
             for (int i = 0; i < data.Config.StartWorkers; i++)
             {
                 string a = assigns != null && i < assigns.Length ? assigns[i] : null;
-                s.Workers.Add(WorkerOps.CreateRandom(s, data, rng, a, WorkerOps.HomeSpot(f, a)));
+                s.Workers.Add(WorkerOps.CreateRandom(s, data, rng, a, WorkerSystem.FreeTileNear(s, map, WorkerOps.HomeSpot(f, a))));
             }
             s.Candidates = WorkerOps.CreateCandidates(s, data, rng, true); // 첫 달 지원자 (체력 보장 1명, M1.9)
             s.Rng = rng.State;

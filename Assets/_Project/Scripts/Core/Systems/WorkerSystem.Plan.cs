@@ -51,7 +51,16 @@ namespace SofaSoGood.Core.Systems
             var plan = ctx.CartPlanner;
             plan.Begin();
             plan.AddStart(at, cart, w.Grip, 0);
-            if (!plan.Run(goal, target, cart, RegripCost(ctx, w), int.MaxValue, _planW, _planC, endOk)) return false;
+            bool ok = false;
+            if (_state != null && _marks.Count == 0)
+            {
+                // 서 있는 사람을 피해 가는 길을 먼저 찾는다
+                MarkOthers(_state, ctx, w, true, target);
+                ok = plan.Run(goal, target, cart, RegripCost(ctx, w), int.MaxValue, _planW, _planC, endOk);
+                Unmark(ctx);
+                if (!ok) { plan.Begin(); plan.AddStart(at, cart, w.Grip, 0); }
+            }
+            if (!ok && !plan.Run(goal, target, cart, RegripCost(ctx, w), int.MaxValue, _planW, _planC, endOk)) return false;
             w.ClearPath();
             if (mid)
             {

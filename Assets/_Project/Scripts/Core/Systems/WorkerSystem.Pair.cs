@@ -37,7 +37,7 @@ namespace SofaSoGood.Core.Systems
         bool PackReady(GameState s, StepContext ctx, int asm, Item it)
         {
             int pack = Logistics.CarryTarget(ctx, asm);
-            if (pack < 0 || s.Stations[pack].Current >= 0 || LoadPackLiftActive(s) || !PackedPlace(s, ctx, pack, it)) return false;
+            if (pack < 0 || s.Stations[pack].Current >= 0 || LoadPackLiftActive(s) || Logistics.CarryHeadingTo(s, pack) || !PackedPlace(s, ctx, pack, it)) return false;
             var first = Logistics.EarliestOnDrops(s, ctx, asm, out _);
             return first == null || OrderPriority.Rank(s, first.OrderId) >= OrderPriority.Rank(s, it.OrderId);
         }
@@ -126,7 +126,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>내려놓는 자리의 2인 물건을 포장대로 옮긴다 (쉬는 사람이 있으면 둘이, 없으면 혼자).</summary>
         bool TryLoadPack(GameState s, StepContext ctx, Worker w, int pack)
         {
-            if (!Logistics.IsCarryFed(ctx, pack) || s.Stations[pack].Current >= 0 || LoadPackLiftActive(s)) return false;
+            if (!Logistics.IsCarryFed(ctx, pack) || s.Stations[pack].Current >= 0 || LoadPackLiftActive(s) || Logistics.CarryHeadingTo(s, pack)) return false;
             int asm = ctx.Spots.InputFrom[pack];
             var next = Logistics.EarliestOnDrops(s, ctx, asm, out var sp);
             if (next == null || !NeedsPair(s, ctx, next.ProductId, HandlingStep.LoadPack) || !PackedPlace(s, ctx, pack, next)) return false;

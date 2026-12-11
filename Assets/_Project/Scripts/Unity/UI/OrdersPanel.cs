@@ -43,16 +43,20 @@ namespace SofaSoGood.Unity.UI
             var title = new Label(Loc.Get("ui.orders.title"));
             title.AddToClassList("panel-title");
             _panel.Add(title);
+            // 제안·주문이 많으면 목록만 스크롤한다 (줄이 눌려 겹치지 않게)
+            var list = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            list.style.flexShrink = 1;
+            _panel.Add(list);
             var offersHead = new Label(Loc.Get("ui.orders.offers"));
             offersHead.AddToClassList("panel-section");
-            _panel.Add(offersHead);
+            list.Add(offersHead);
             _offers = new VisualElement();
-            _panel.Add(_offers);
+            list.Add(_offers);
             var ordersHead = new Label(Loc.Get("ui.orders.active"));
             ordersHead.AddToClassList("panel-section");
-            _panel.Add(ordersHead);
+            list.Add(ordersHead);
             _orders = new VisualElement();
-            _panel.Add(_orders);
+            list.Add(_orders);
             _panel.style.display = DisplayStyle.None;
             ui.Root.Add(_panel);
         }

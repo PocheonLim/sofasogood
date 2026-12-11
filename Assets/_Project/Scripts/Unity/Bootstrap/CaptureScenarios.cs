@@ -241,13 +241,23 @@ namespace SofaSoGood.Unity.Bootstrap
             Add(new CaptureScenario { Id = "truck_priority", Setup = DebugScenarios.TruckPriority, ShotSeconds = new[] { 9.7f, 10.5f, 11.5f, 13.5f, 16f } }); // 하던 일 · 트럭 도착 · 바로 감 · 둘이 상차
             Add(new CaptureScenario { Id = "detour_fix", Setup = DebugScenarios.Detour, ShotSeconds = new[] { 0.1f, 1f, 2f, 3f } }); // 포장대 오른쪽 아래에 선 포장 담당이 가까운 아래 자리로
             // 2인 팀·가공 라인·포장 완료품 모으기 (침대 공장 4차)
-            Add(new CaptureScenario { Id = "order_priority", Setup = PairScenarios.Get("order_priority"), SpeedIndex = 2, ViewSetup = boot => boot.Orders.SetVisible(true), ShotSeconds = new[] { 3f, 40f, 70f, 80f } }); // 4개짜리가 1순위 · 4개가 먼저 공정을 지남 · 4개가 출고에
+            Add(new CaptureScenario { Id = "order_priority", Setup = PairScenarios.Get("order_priority"), SpeedIndex = 2, ViewSetup = boot => boot.Orders.SetVisible(true), ShotSeconds = new[] { 3f, 40f, 70f, 80f, 88f, 98f } }); // 4개짜리가 1순위 · 4개가 먼저 공정을 지남 · 4개 포장 끝 · 픽업 트럭 도착 · 상차 · 출고 끝
             Add(new CaptureScenario { Id = "order_group", Setup = PairScenarios.Get("order_group"), SpeedIndex = 2, ViewSetup = boot => boot.Orders.SetVisible(true), ShotSeconds = new[] { 3f, 40f, 80f, 120f } }); // 두 주문이 같은 순위
             Add(new CaptureScenario { Id = "merge_cart", Setup = PairScenarios.Get("merge_cart"), ShotSeconds = new[] { 1f, 2f, 3f, 4.2f } }); // 1개 남은 대차로 · 듦 · 옮김 · 작업 중인 대차에 놓음
             Add(new CaptureScenario { Id = "solo_then_pair_assemble", Setup = PairScenarios.Get("solo_then_pair_assemble"), ShotSeconds = new[] { 3f, 10f, 20f, 32f } });
             Add(new CaptureScenario { Id = "three_worker_flow", Setup = PairScenarios.Get("three_worker_flow"), ShotSeconds = new[] { 1f, 4f, 9.5f, 13f, 15f, 17f } });
             Add(new CaptureScenario { Id = "cut_line_layout", Setup = PairScenarios.Get("cut_line_layout"), ShotSeconds = new[] { 3f, 8f, 14f } });
             Add(new CaptureScenario { Id = "packed_to_truck_side", Setup = PairScenarios.Get("packed_to_truck_side"), ShotSeconds = new[] { 0.5f, 3.5f, 5.2f, 8f } });
+            // 통과 금지 (침대 공장 5차 2단계): 양쪽에서 걸어옴 · 통로에서 마주침 · 한쪽이 물러나 비켜섬 · 지나감 · 둘 다 도착
+            Add(new CaptureScenario
+            {
+                Id = "no_overlap",
+                RealStart = true,
+                ConfigureSet = DebugScenarios.CorridorData,
+                Setup = PairScenarios.NoOverlap,
+                ViewSetup = DebugScenarios.CorridorCamera,
+                ShotSeconds = new[] { 0.3f, 0.8f, 1.6f, 2.4f, 3.2f, 6f },
+            });
             Add(new CaptureScenario { Id = "truck_load_pair", Setup = DebugScenarios.TruckLoadPair, ShotSeconds = new[] { 10.6f, 13.6f, 15f, 16f } });
             Add(new CaptureScenario { Id = "layout_overview", Setup = DebugScenarios.LayoutOverview, ShotSeconds = new[] { 0.5f } });
             Add(new CaptureScenario

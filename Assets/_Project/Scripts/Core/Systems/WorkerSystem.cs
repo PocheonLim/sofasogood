@@ -19,6 +19,7 @@ namespace SofaSoGood.Core.Systems
         public void Step(GameState s, StepContext ctx)
         {
             double interval = ctx.Data.Workers.DecisionInterval;
+            _state = s;
             Logistics.RefreshCartBlocks(s, ctx);
             RemoveFired(s);
             CallForTrucks(s, ctx);
@@ -44,6 +45,7 @@ namespace SofaSoGood.Core.Systems
                     if (w.Task != null) continue;
                     w.DecisionTimer = 0; // 일을 마쳤으면 이번 스텝에 바로 판단
                 }
+                if (w.TowHold > 0) continue; // 길을 비켜서 있는 중
                 w.DecisionTimer -= ctx.Dt;
                 if (w.DecisionTimer <= 1e-9)
                 {
@@ -273,6 +275,7 @@ namespace SofaSoGood.Core.Systems
         bool TryStartCarry(GameState s, StepContext ctx, Worker w, int index)
         {
             if (!Logistics.IsCarryFed(ctx, index)) return false;
+            if (LoadPackLiftActive(s)) return false; // 둘이 포장대로 들고 오는 물건이 먼저
             int from = ctx.Spots.InputFrom[index];
             var next = Logistics.EarliestOnDrops(s, ctx, from, out _);
             if (next != null && NeedsPair(s, ctx, next.ProductId, HandlingStep.LoadPack)) return false; // TryLoadPack
@@ -346,7 +349,7 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < s.Workers.Count; i++)
             {
                 var o = s.Workers[i];
-                if (o != w && (o.Tile.Equals(p) || Logistics.TowOccupies(o, p))) return true;
+                if (o != w && Occupies(o, p)) return true;
             }
             return false;
         }
@@ -591,7 +594,8 @@ namespace SofaSoGood.Core.Systems
                     if (!Arrived(w)) return;
                     var c = s.Cart(t.Attached);
                     if (c == null) { FinishTask(s, w); return; }
-                    if (!Logistics.CanLoadHere(s, ctx, c, w)) { AfterLoading(s, ctx, w, t); return; }
+                    bool waits = Logistics.CartHasRoom(s, ctx, c) && Logistics.UnloadingMore(s, c.ProductId) && BesidePallets(ctx, w.Tile); // 마저 내리기를 기다린다
+                    if (!waits && !Logistics.CanLoadHere(s, ctx, c, w)) { AfterLoading(s, ctx, w, t); return; }
                     t.Phase = HaulPhase.Loading;
                     t.Remaining = L.CartLoadSecondsPerUnit;
                     w.State = WorkerState.Handling;
@@ -715,7 +719,13 @@ namespace SofaSoGood.Core.Systems
                     if (!put || !Logistics.CanLoadHere(s, ctx, c, w))
                     {
                         // 트럭에서 아직 내리는 중이면 마저 실으려고 기다린다 (지금까지 내린 것만 싣고 가지 않게)
-                        if (Logistics.CartHasRoom(s, ctx, c) && Logistics.UnloadingMore(s, c.ProductId)) { t.Remaining = ctx.Dt; return; }
+                        if (Logistics.CartHasRoom(s, ctx, c) && Logistics.UnloadingMore(s, c.ProductId))
+                        {
+                            t.Remaining = ctx.Dt;
+                            // 하역 자리를 막고 있으면 옆으로 비켜서 기다린다. 비킬 곳이 없으면 실은 만큼만 가져간다
+                            if (!OnUnloadSpot(ctx, w)) return;
+                            if (StandBesidePallets(s, ctx, w)) { t.Phase = HaulPhase.LoadHaul; return; }
+                        }
                         AfterLoading(s, ctx, w, t);
                         return;
                     }
@@ -736,6 +746,35 @@ namespace SofaSoGood.Core.Systems
             var stand = c != null && Logistics.CartHasRoom(s, ctx, c) ? Logistics.LoadStandTile(s, ctx, w.Tile, c.ProductId ?? Logistics.EarliestPalletProduct(s), target) : null;
             if (!stand.HasValue || !HaulStand(s, ctx, w, stand.Value)) { t.Phase = HaulPhase.HaulToTarget; HaulToTarget(s, ctx, w, t); return; }
             t.Phase = HaulPhase.LoadHaul;
+        }
+
+        static bool IsUnloadSpot(StepContext ctx, GridPos p) => Array.IndexOf(ctx.Factory.MaterialIn.WorkSpots, p) >= 0;
+
+        /// <summary>직원이나 잡은 대차가 하역 자리를 막고 있는지.</summary>
+        static bool OnUnloadSpot(StepContext ctx, Worker w) => IsUnloadSpot(ctx, w.Tile) || (w.TowCart >= 0 && IsUnloadSpot(ctx, w.TrailFrom));
+
+        static bool BesidePallets(StepContext ctx, GridPos p)
+        {
+            foreach (var sp in ctx.Spots.Pallets) if (Logistics.Touching(p, sp.Pos)) return true;
+            return false;
+        }
+
+        /// <summary>대차를 잡은 채 파렛트 옆의, 직원도 대차도 하역 자리를 막지 않는 가장 가까운 빈 칸으로 간다. 없으면 false.</summary>
+        bool StandBesidePallets(GameState s, StepContext ctx, Worker w)
+        {
+            var map = ctx.Map;
+            for (int r = 1; r <= map.Width + map.Height; r++)
+                for (int y = 0; y < map.Height; y++)
+                    for (int x = 0; x < map.Width; x++)
+                    {
+                        var p = new GridPos(x, y);
+                        if (Math.Abs(x - w.Tile.X) + Math.Abs(y - w.Tile.Y) != r || !map.IsWalkable(p) || IsUnloadSpot(ctx, p) || !BesidePallets(ctx, p) || OccupantOf(s, w, p) != null) continue;
+                        if (!PlanHaul(ctx, w, CartGoal.WorkerAt, p)) continue;
+                        if (w.CartPath.Count > 0 && !IsUnloadSpot(ctx, w.CartPath[w.CartPath.Count - 1])) { w.HasHaulDest = false; UpdateArrivedState(w); return true; }
+                        w.ClearPath();
+                        w.TargetSpot = w.Tile;
+                    }
+            return false;
         }
 
         /// <summary>여기서 더 실을 수 없다: 대차에 자리가 있고 다른 파렛트에 같은 자재가 있으면 그 옆으로, 아니면 목표 자리로 끌고 간다.</summary>
@@ -1214,9 +1253,12 @@ namespace SofaSoGood.Core.Systems
         {
             w.HasHaulDest = false;
             if (w.TowCart >= 0 && PlanHaul(ctx, w, CartGoal.WorkerAt, spot)) { UpdateArrivedState(w); return true; }
+            w.TowHold = 0;
             w.TargetSpot = spot;
             w.HasTargetSpot = true;
             w.ClearPath();
+            // 서 있는 사람을 피해 가는 길이 조금만 길면 그 길로 간다
+            if (_state != null && PathAround(ctx, w, spot)) { UpdateArrivedState(w); return true; }
             var from = FirstTile(ctx, w, spot);
             if (Math.Abs(w.X - from.X) > 1e-9 || Math.Abs(w.Y - from.Y) > 1e-9) w.Path.Add(from);
             if (!from.Equals(spot))
@@ -1468,6 +1510,11 @@ namespace SofaSoGood.Core.Systems
             if (!w.Path[w.Path.Count - 1].Equals(w.TargetSpot)) return;
             if (Math.Abs(here.X - w.TargetSpot.X) + Math.Abs(here.Y - w.TargetSpot.Y) >= w.Path.Count) return; // 이미 가장 짧다
             if (!ctx.PathFinder.FindPath(here, w.TargetSpot, _path) || _path.Count >= w.Path.Count) return;
+            for (int i = 0; i < _path.Count; i++)
+            {
+                var o = OccupantOf(s, w, _path[i]);
+                if (o != null && (o.Path.Count == 0 || i < 2)) return; // 서 있는 사람을 피해 돌아가는 중이다
+            }
             w.Path.Clear();
             w.Path.AddRange(_path);
         }
@@ -1476,8 +1523,8 @@ namespace SofaSoGood.Core.Systems
         {
             bool follower = w.Task != null && w.Task.Phase == HaulPhase.PairFollow;
             bool hauling = w.TowCart >= 0;
-            if (hauling && !AtSpot(w) && HoldYield(s, ctx, w)) return;
-            if (hauling && w.TowWait > 0) ResolveTow(s, ctx, w);
+            if (!follower && HoldYield(s, ctx, w)) return;
+            if (w.TowWait > 0) ResolveBlocked(s, ctx, w);
             if (w.Clear == null && w.Task != null && w.Task.Kind == HaulKind.Lift && w.Task.Phase == HaulPhase.LiftCarry && !w.Task.Solo)
             {
                 // 둘이 든 물건은 정한 모양 경로를 그대로 간다: 다음 칸 둘 중 하나가 막혔으면 서서 기다린다
@@ -1551,6 +1598,21 @@ namespace SofaSoGood.Core.Systems
                     w.TowWait += ctx.Dt;
                     return;
                 }
+                if (!hauling && StepBlocker(s, w, next, next) != null)
+                {
+                    // 다음 칸에 다른 직원이 있다: 비킬 때까지 기다린다 (한 칸에 하나만)
+                    w.TowWait += ctx.Dt;
+                    if (w.State == WorkerState.Walking && w.Task == null && w.TargetStation == null && w.HasTargetSpot && w.TowWait > ctx.Data.Balance.Logistics.TowWaitSeconds * 2 && Centered(w) && Occupies(StepBlocker(s, w, next, next), w.TargetSpot))
+                    {
+                        // 쉬러 가던 칸에 누가 있으면 여기서 쉰다
+                        w.TargetSpot = w.Tile;
+                        w.ClearPath();
+                        w.TowWait = 0;
+                        UpdateArrivedState(w);
+                    }
+                    return;
+                }
+                if (!hauling) { w.TowWait = 0; w.TowRetry = 0; }
                 double dx = next.X - w.X, dy = next.Y - w.Y;
                 if (Math.Abs(dx) + Math.Abs(dy) > 1e-12)
                 {

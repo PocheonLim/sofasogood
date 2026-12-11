@@ -237,7 +237,23 @@ namespace SofaSoGood.Core.Systems
                     {
                         // 놓을 대차가 없다: 작업대가 비었으면 바로 올리고, 아니면 들고 기다린다
                         w.State = WorkerState.Handling;
-                        if (st.Current < 0 && ProductionOps.OutputBlock(s, ctx.Spots, t.StationIndex, it) == null && t.Load.Count == 1) { t.Single = true; HandBring(s, ctx, w, t); }
+                        if (st.Current >= 0 || t.Load.Count != 1 || ProductionOps.OutputBlock(s, ctx.Spots, t.StationIndex, it) != null) return;
+                        // 작업 자리에 서서 쉬는 사람이 자리를 다 차지했으면 그 사람에게 넘겨준다 (서로 기다리지 않게)
+                        if (!NearestFreeSpot(s, ctx, def, w, out _))
+                        {
+                            if (!RestingAtSpots(s, def, w)) return;
+                            t.Load.Clear();
+                            st.Current = it.Id;
+                            st.Progress = 0;
+                            it.State = ItemState.InProcess;
+                            it.Location = st.Id;
+                            ProductionOps.NoteProgress(s);
+                            ctx.Events.Emit(new ItemPlaced(it.Id, st.Id));
+                            FinishTask(s, w);
+                            return;
+                        }
+                        t.Single = true;
+                        HandBring(s, ctx, w, t);
                         return;
                     }
                     Face(w, ctx.Spots.Get(t.TargetSpot).Pos);
@@ -256,6 +272,17 @@ namespace SofaSoGood.Core.Systems
                     return;
                 }
             }
+        }
+
+        /// <summary>작업 자리에 선 다른 직원 중 할 일 없이 쉬는 사람이 있는지.</summary>
+        static bool RestingAtSpots(GameState s, StationDef def, Worker w)
+        {
+            foreach (var p in def.OperatorSpots)
+            {
+                var o = Occupant(s, p, w);
+                if (o != null && o.Task == null && o.State == WorkerState.Idle && Arrived(o)) return true;
+            }
+            return false;
         }
 
         /// <summary>든 물건을 작업 자리(하나) 또는 투입 대차 옆으로 가져간다.</summary>

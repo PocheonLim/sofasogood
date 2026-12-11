@@ -328,7 +328,7 @@ namespace SofaSoGood.Core.Systems
             {
                 case HandlingStep.DropAssembled:
                 {
-                    if (OtherWorkerOn(s, null, ctx.Spots.Get(t.StackSpot).Pos)) return false; // 지나가는 사람이 비킬 때까지
+                    if (OtherWorkerOn(s, OwnerOf(s, t), ctx.Spots.Get(t.StackSpot).Pos)) return false; // 지나가는 사람이 비킬 때까지
                     var slot = s.Drop(t.StackSpot);
                     int cap = ctx.Data.Product(item.ProductId).AssembledStackCap;
                     if (slot == null || slot.Items.Count >= Math.Max(1, cap) || (!slot.IsEmpty && s.Item(slot.Items[0]).ProductId != item.ProductId)) return false;
@@ -361,7 +361,7 @@ namespace SofaSoGood.Core.Systems
                     var sp = ctx.Spots.Get(t.StackSpot);
                     if (sp.Kind == SpotKind.Outbound)
                     {
-                        if (OtherWorkerOn(s, null, sp.Pos) || !StackOk(s, ctx, sp, item.ProductId, t)) return false;
+                        if (OtherWorkerOn(s, OwnerOf(s, t), sp.Pos) || !StackOk(s, ctx, sp, item.ProductId, t)) return false;
                         Logistics.PutOnFloor(s, sp, item);
                         return true;
                     }

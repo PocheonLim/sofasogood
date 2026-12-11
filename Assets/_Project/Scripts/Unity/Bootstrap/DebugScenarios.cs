@@ -41,7 +41,7 @@ namespace SofaSoGood.Unity.Bootstrap
             foreach (var st in new[] { "st_asm" })
             {
                 var rng = new Rng(s.Rng);
-                s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, st, WorkerOps.HomeSpot(f, st)));
+                s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, st, WorkerSystem.FreeTileNear(s, sim.Context.Map, WorkerOps.HomeSpot(f, st))));
                 s.Rng = rng.State;
             }
             sim.Enqueue(new SetMultitaskCommand(false));
@@ -56,7 +56,7 @@ namespace SofaSoGood.Unity.Bootstrap
         {
             var s = sim.State;
             var rng = new Rng(s.Rng);
-            s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
+            s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerSystem.FreeTileNear(s, sim.Context.Map, WorkerOps.HomeSpot(sim.Factory, "st_asm"))));
             s.Rng = rng.State;
             AddSampleOrders(sim);
         }
@@ -70,7 +70,7 @@ namespace SofaSoGood.Unity.Bootstrap
             var s = sim.State;
             foreach (var w in s.Workers) if (w.Assignment == "st_pack") w.Assignment = "st_asm";
             var rng = new Rng(s.Rng);
-            s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
+            s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerSystem.FreeTileNear(s, sim.Context.Map, WorkerOps.HomeSpot(sim.Factory, "st_asm"))));
             s.Rng = rng.State;
             var cart = s.CartAt("st_asm.in");
             var route = sim.Data.Product("bed").Route;
@@ -144,7 +144,7 @@ namespace SofaSoGood.Unity.Bootstrap
         {
             var s = sim.State;
             var rng = new Rng(s.Rng);
-            s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerOps.HomeSpot(sim.Factory, "st_asm")));
+            s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, "st_asm", WorkerSystem.FreeTileNear(s, sim.Context.Map, WorkerOps.HomeSpot(sim.Factory, "st_asm"))));
             s.Rng = rng.State;
             LoadItems(sim, s.CartAt("st_asm.in"), "bed", "assemble", 1);
         }

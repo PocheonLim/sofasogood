@@ -1,3 +1,4 @@
+using SofaSoGood.Core.Data;
 using SofaSoGood.Core.Model;
 using SofaSoGood.Core.Sim;
 using SofaSoGood.Core.Systems;
@@ -16,7 +17,7 @@ namespace SofaSoGood.Unity.Bootstrap
             foreach (var a in assignments)
             {
                 var rng = new Rng(s.Rng);
-                var w = WorkerOps.CreateRandom(s, sim.Data, rng, a, WorkerOps.HomeSpot(sim.Factory, a));
+                var w = WorkerOps.CreateRandom(s, sim.Data, rng, a, WorkerSystem.FreeTileNear(s, sim.Context.Map, WorkerOps.HomeSpot(sim.Factory, a)));
                 w.Craft = w.Stamina = 50;
                 s.Workers.Add(w);
                 s.Rng = rng.State;
@@ -125,6 +126,21 @@ namespace SofaSoGood.Unity.Bootstrap
             TwoOrders(sim);
             sim.Enqueue(new GroupOrdersCommand(1, 2));
             sim.ApplyCommands();
+        }
+
+        /// <summary>no_overlap: 한 칸 폭 통로(x 17~19, y 4)를 두 직원이 양쪽에서 걸어 들어와 마주친다.</summary>
+        public static void NoOverlap(Simulation sim)
+        {
+            DebugScenarios.Corridor(sim, new GridPos[0], new[] { new GridPos(16, 4), new GridPos(20, 4) });
+            var s = sim.State;
+            for (int i = 0; i < 2; i++)
+            {
+                var w = s.Workers[i];
+                w.TargetSpot = i == 0 ? new GridPos(21, 4) : new GridPos(15, 4);
+                w.HasTargetSpot = true;
+                w.State = WorkerState.Walking;
+                w.DecisionTimer = 1e9; // 걷기만 한다
+            }
         }
 
         /// <summary>이름으로 장면을 찾는다.</summary>

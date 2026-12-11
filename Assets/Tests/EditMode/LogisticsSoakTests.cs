@@ -37,7 +37,7 @@ namespace SofaSoGood.Tests
         {
             var s = sim.State;
             var rng = new Rng(s.Rng);
-            s.Workers.Add(WorkerOps.CreateRandom(s, data, rng, assignment, WorkerOps.HomeSpot(sim.Factory, assignment)));
+            s.Workers.Add(WorkerOps.CreateRandom(s, data, rng, assignment, WorkerSystem.FreeTileNear(s, sim.Context.Map, WorkerOps.HomeSpot(sim.Factory, assignment))));
             s.Rng = rng.State;
         }
 
