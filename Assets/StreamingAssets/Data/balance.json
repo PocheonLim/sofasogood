@@ -12,6 +12,8 @@
     "pairCarrySpeedMultiplier": 0.6,
     "soloLargeCarrySpeedMultiplier": 0.4,
     "ownerYieldSeconds": 1.0,
+    "waitForNextSeconds": 3.0,
+    "nearWorkTiles": 4,
     "mergeMaxItems": 2,
     "stallWarnSeconds": 30.0,
     "prestageMaxItems": 1,

@@ -121,13 +121,26 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void NoWork_StaysIdleAtOwnSpot()
+        public void NoWork_StaysIdleWhereItStands()
         {
+            // 할 일이 없으면 담당 자리로 돌아가지 않고 그 자리에 선다 (SPEC 7.3 "제자리 대기")
             var sim = SimTestKit.NewSim(_data);
-            var w = AddIdle(sim, "st_edge", new GridPos(0, 0));
+            var w = AddIdle(sim, "st_edge", new GridPos(5, 4));
             SimTestKit.Run(sim, 200);
             Assert.AreEqual(WorkerState.Idle, w.State);
-            Assert.AreEqual(Spot(sim, "st_edge"), w.Tile);
+            Assert.AreEqual(new GridPos(5, 4), w.Tile);
+        }
+
+        /// <summary>하역 자리 같은 물건·트럭 칸에 서 있으면 가까운 빈 칸으로 한 칸 비킨다.</summary>
+        [Test]
+        public void NoWork_StepsOffUnloadSpot()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            var at = new GridPos(1, 1);
+            var w = AddIdle(sim, "st_edge", at);
+            SimTestKit.Run(sim, 200);
+            Assert.AreEqual(WorkerState.Idle, w.State);
+            Assert.AreEqual(1, System.Math.Abs(w.Tile.X - at.X) + System.Math.Abs(w.Tile.Y - at.Y), "한 칸만 비킨다");
         }
 
         [Test]

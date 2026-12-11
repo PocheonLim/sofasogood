@@ -30,19 +30,43 @@ namespace SofaSoGood.Core.Systems
                 EndHelp(w);
             }
             int own = WorkerOps.StationIndex(ctx.Factory, w.Assignment);
+            // 팀이 들 물건에 짝이 필요하면 먼저
+            if (s.Multitask && TryJoinTeamLift(s, ctx, w)) return;
             // a. 자기 담당
             if (own >= 0 && Serve(s, ctx, w, own, false)) return;
             // 둘이 내 포장대로 물건을 들고 오는 중이고 다음 조립이 남았으면, 곧 한 명과 교대해 포장을 돕는다 (조립대까지 갔다 오지 않는다)
             if (own >= 0 && PackComing(s, ctx, own)) { GoIdle(s, ctx, w); return; }
+            bool near = false;
+            if (s.Multitask)
+            {
+                // 이어서 하던 2인 공정
+                int role = Role(ctx, w);
+                if (role >= 0 && role != own && Serve(s, ctx, w, role, true)) return;
+                // 팀에 다음 물건이 예정돼 있으면 흩어지지 않고 그 자리에서 기다린다
+                if (TeamWaits(s, ctx, w))
+                {
+                    if (!TryCartOrder(s, ctx, w)) GoIdle(s, ctx, w);
+                    return;
+                }
+                // 담당이나 방금 하던 공정에 곧 물건이 넘어온다: 가까운 일만 한다
+                near = WaitsForNext(s, ctx, w, own);
+            }
             // b. 높은 순위 주문의 물건이 기다리는 공정부터, 같으면 공정 순서로. 곧 할 담당이 있으면 양보하고 다른 일을 먼저 찾지만, 없으면 그 일이라도 한다
             if (s.Multitask)
             {
-                var order = HelpOrder(s, ctx);
+                var order = HelpOrder(s, ctx, w);
                 for (int pass = 0; pass < 2; pass++)
                     for (int k = 0; k < order.Length; k++)
                     {
                         int i = order[k];
                         if (i == own || ctx.Spots.MainOf[i] != i || OwnerFree(s, ctx, i, w, pass == 0)) continue;
+                        if (near && _helpDist[i] > ctx.Data.Balance.Logistics.NearWorkTiles) continue;
+                        if (TeamHolds(s, ctx, i, w))
+                        {
+                            // 팀이 하는 공정: 작업은 팀에 맡기고 대차(당겨 오기·출고 이동)만 돕는다
+                            if (ServeSupply(s, ctx, w, i, false)) return;
+                            continue;
+                        }
                         if (Serve(s, ctx, w, i, true)) return;
                     }
             }
@@ -50,6 +74,23 @@ namespace SofaSoGood.Core.Systems
             if (TryJoinLift(s, ctx, w)) return;
             // 일 없는 직원: 대차 옮기기 지시
             if (TryCartOrder(s, ctx, w)) return;
+            if (near)
+            {
+                var wait = own >= 0 ? Logistics.FindFetchWait(s, ctx, own) : null;
+                if (wait != null) StartTask(s, ctx, w, wait);
+                if (w.Task == null) GoIdle(s, ctx, w);
+                return;
+            }
+            // 일 없는 직원: 엣지가 끝났으면 남은 완료 대차를 조립대 옆으로
+            if (s.Multitask)
+            {
+                var last = Logistics.FindBringLast(s, ctx);
+                if (last != null)
+                {
+                    StartTask(s, ctx, w, last);
+                    if (w.Task != null) return;
+                }
+            }
             // 일 없는 직원: 합치기 (조금 남은 대차의 물건을 작업 중인 대차로)
             if (s.Multitask)
             {
@@ -142,29 +183,33 @@ namespace SofaSoGood.Core.Systems
         }
 
         int[] _helpOrder = new int[0];
-        int[] _helpRank = new int[0];
+        long[] _helpRank = new long[0];
+        int[] _helpDist = new int[0];
 
-        /// <summary>도울 공정을 보는 순서: 그 공정을 기다리는 물건의 주문 순위가 높은 곳부터, 같으면 공정 순서.</summary>
-        int[] HelpOrder(GameState s, StepContext ctx)
+        /// <summary>도울 공정을 보는 순서: 그 공정을 기다리는 물건의 주문 순위가 높은 곳부터, 같으면 가까운 곳, 그다음 공정 순서.</summary>
+        int[] HelpOrder(GameState s, StepContext ctx, Worker w)
         {
             var order = ProcessOrder(ctx);
-            if (s.OrderQueue.Count < 2) return order;
             int n = order.Length;
-            if (_helpOrder.Length != n) { _helpOrder = new int[n]; _helpRank = new int[n]; }
+            if (_helpOrder.Length != n) { _helpOrder = new int[n]; _helpRank = new long[n]; _helpDist = new int[n]; }
+            EnsurePlanDist(ctx.Map);
+            Logistics.DistanceMap(ctx.Map, w.Tile, _planDist);
             for (int k = 0; k < n; k++)
             {
-                int rank = int.MaxValue;
+                int rank = s.OrderQueue.Count < 2 ? 0 : int.MaxValue;
                 string process = s.Stations[order[k]].Process;
-                for (int j = 0; j < s.Items.Count; j++)
+                for (int j = 0; j < s.Items.Count && s.OrderQueue.Count >= 2; j++)
                 {
                     var it = s.Items[j];
                     if (it.State == ItemState.Loaded || ProductionOps.NextProcess(ctx.Data, it) != process) continue;
                     int r = OrderPriority.Rank(s, it.OrderId);
                     if (r < rank) rank = r;
                 }
+                _helpDist[order[k]] = WalkTo(ctx, order[k]);
+                long key = rank * 1000L + _helpDist[order[k]];
                 int at = k;
-                for (; at > 0 && _helpRank[at - 1] > rank; at--) { _helpRank[at] = _helpRank[at - 1]; _helpOrder[at] = _helpOrder[at - 1]; }
-                _helpRank[at] = rank;
+                for (; at > 0 && _helpRank[at - 1] > key; at--) { _helpRank[at] = _helpRank[at - 1]; _helpOrder[at] = _helpOrder[at - 1]; }
+                _helpRank[at] = key;
                 _helpOrder[at] = order[k];
             }
             return _helpOrder;
@@ -207,20 +252,7 @@ namespace SofaSoGood.Core.Systems
             }
 
             // 공급 (처리 중인 아이템이 없을 때만)
-            if (LaneIdle(s, ctx, i) && !LaneUnattended(s, ctx, i, w))
-            {
-                var t = Supply(s, ctx, w, i);
-                if (t != null)
-                {
-                    int bundleCart = t.Kind == HaulKind.Restock ? t.CartId : t.Kind == HaulKind.HandCarry ? InputCartId(s, ctx, i) : t.Kind == HaulKind.Fetch ? FetchSourceCart(s, t) : -1;
-                    StartTask(s, ctx, w, t);
-                    if (w.Task != null)
-                    {
-                        if (helping && bundleCart >= 0) BeginHelp(w, i, bundleCart, -1);
-                        return true;
-                    }
-                }
-            }
+            if (ServeSupply(s, ctx, w, i, helping)) return true;
 
             // 작업 (가공 라인은 작업 자리가 둘: 지금 자리 → 첫 자리 → 남은 자리)
             var lanes = ctx.Spots.Lanes[i];
@@ -228,6 +260,19 @@ namespace SofaSoGood.Core.Systems
             if (at >= 0 && at != i && lanes.Contains(at) && WorkAt(s, ctx, w, at, helping)) return true;
             for (int k = 0; k < lanes.Count; k++) if (WorkAt(s, ctx, w, lanes[k], helping)) return true;
             return false;
+        }
+
+        /// <summary>스테이션 i가 처리 중인 아이템 없이 비어 있으면 공급 일(자재 싣기·당겨 오기·빈 대차·출고 이동)을 찾아 시작한다.</summary>
+        bool ServeSupply(GameState s, StepContext ctx, Worker w, int i, bool helping)
+        {
+            if (!LaneIdle(s, ctx, i) || LaneUnattended(s, ctx, i, w)) return false;
+            var t = Supply(s, ctx, w, i);
+            if (t == null) return false;
+            int bundleCart = t.Kind == HaulKind.Restock ? t.CartId : t.Kind == HaulKind.HandCarry ? InputCartId(s, ctx, i) : t.Kind == HaulKind.Fetch ? FetchSourceCart(s, t) : -1;
+            StartTask(s, ctx, w, t);
+            if (w.Task == null) return false;
+            if (helping && bundleCart >= 0) BeginHelp(w, i, bundleCart, -1);
+            return true;
         }
 
         /// <summary>작업 자리 i에서 일할 것이 있고 빈자리가 있으면 가서 일한다.</summary>

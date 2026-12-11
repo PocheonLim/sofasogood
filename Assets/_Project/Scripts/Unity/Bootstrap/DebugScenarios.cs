@@ -150,7 +150,7 @@ namespace SofaSoGood.Unity.Bootstrap
         }
 
         /// <summary>정해 둔 제안을 바로 넣는다 (캡처용).</summary>
-        static Offer AddOffer(Simulation sim, string client, string product, int qty, int fee, int lead)
+        internal static Offer AddOffer(Simulation sim, string client, string product, int qty, int fee, int lead)
         {
             var s = sim.State;
             var o = new Offer { Id = s.NextOfferId++, ClientId = client, ProductId = product, Qty = qty, UnitFee = fee, LeadDays = lead, CreatedDay = s.TotalDays, ExpireDay = s.TotalDays + sim.Data.Offers.OfferExpireDays };
@@ -159,7 +159,7 @@ namespace SofaSoGood.Unity.Bootstrap
         }
 
         /// <summary>수락한 것처럼 주문과 트럭을 만든다 (캡처용).</summary>
-        static Order Accept(Simulation sim, Offer o)
+        internal static Order Accept(Simulation sim, Offer o)
         {
             sim.Enqueue(new AcceptOfferCommand(o.Id));
             sim.ApplyCommands();

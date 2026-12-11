@@ -5,6 +5,8 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 ## 현재 위치
 
 - 마일스톤: **M1 — 생산 프로토타입 완료, 침대 공장 5차 피드백 1·2단계(자동화 원칙·주문 순위, 직원 통과 금지) 반영**. 사용자 확인 대기
+- **침대 공장 6차 (진행 중)**: 코드와 테스트(EditMode 342개)는 끝. 남은 것: 캡처 6종 눈으로 확인하고 장수 맞추기(four_worker_cycle 8장), waitForNextSeconds 3.0으로 장시간 테스트 다시, PlayMode, Windows 빌드, SPEC 7.3·스키마(`waitForNextSeconds`, `nearWorkTiles`)와 `docs/specs/M1R-logistics.md` 갱신, 보고.
+- 6차 질문 답: 침대 단가는 M8에서 맞춘다. 비켜 가기 0.5초는 플레이해 보고 다시 말하기로 함.
 - 다음 작업: 침대 공장 확인 → M2 명세(`docs/specs/M2.md`) 작성 후 확인
 - 마지막 갱신: 2026-12-11
 

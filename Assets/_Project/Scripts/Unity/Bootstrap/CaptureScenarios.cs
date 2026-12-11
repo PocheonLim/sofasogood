@@ -248,6 +248,13 @@ namespace SofaSoGood.Unity.Bootstrap
             Add(new CaptureScenario { Id = "three_worker_flow", Setup = PairScenarios.Get("three_worker_flow"), ShotSeconds = new[] { 1f, 4f, 9.5f, 13f, 15f, 17f } });
             Add(new CaptureScenario { Id = "cut_line_layout", Setup = PairScenarios.Get("cut_line_layout"), ShotSeconds = new[] { 3f, 8f, 14f } });
             Add(new CaptureScenario { Id = "packed_to_truck_side", Setup = PairScenarios.Get("packed_to_truck_side"), ShotSeconds = new[] { 0.5f, 3.5f, 5.2f, 8f } });
+            // 다음 일 예상·2인 대열 (침대 공장 6차)
+            Add(new CaptureScenario { Id = "four_worker_cycle", Setup = PairScenarios.Get("four_worker_cycle"), ShotSeconds = new[] { 2f, 5f, 6f, 7f, 8f, 9f, 10f, 11f, 12f, 13f, 14f, 15f, 16f, 17f } });
+            Add(new CaptureScenario { Id = "idle_stay", Setup = PairScenarios.Get("idle_stay"), ShotSeconds = new[] { 3f, 12f, 16f, 22f, 30f } });
+            Add(new CaptureScenario { Id = "edge_cart_consolidate", Setup = PairScenarios.Get("edge_cart_consolidate"), ShotSeconds = new[] { 0.5f, 3f, 5f, 8f, 14f, 16f, 18f, 20f, 22f, 24f, 26f, 28f, 30f } });
+            Add(new CaptureScenario { Id = "outbound_front_first", Setup = PairScenarios.Get("outbound_front_first"), ShotSeconds = new[] { 9.5f, 11.5f, 12.5f, 13.5f, 14.5f, 15.5f, 16.5f, 18f, 20f } });
+            Add(new CaptureScenario { Id = "pair_formation_diagonal", Setup = PairScenarios.Get("pair_formation_diagonal"), ShotSeconds = new[] { 10.6f, 11.4f, 12.2f, 13f, 13.6f, 14.2f } });
+            Add(new CaptureScenario { Id = "pair_formation_inline", RealStart = true, ConfigureSet = PairScenarios.InlineData, Setup = PairScenarios.Get("pair_formation_inline"), ShotSeconds = new[] { 10.6f, 11.4f, 12f, 12.6f, 13.2f, 13.8f, 14.4f, 15f } });
             // 통과 금지 (침대 공장 5차 2단계): 양쪽에서 걸어옴 · 통로에서 마주침 · 한쪽이 물러나 비켜섬 · 지나감 · 둘 다 도착
             Add(new CaptureScenario
             {

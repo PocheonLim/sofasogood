@@ -140,23 +140,31 @@ namespace SofaSoGood.Core.Systems
         void HandGo(GameState s, StepContext ctx, Worker w, HaulTask t)
         {
             t.Phase = HaulPhase.HandGo;
-            var src = ctx.Spots.Get(t.SourceSpot);
+            var src = t.SourceSpot == null ? null : ctx.Spots.Get(t.SourceSpot);
             var dest = ctx.Spots.Get(t.TargetSpot).Pos;
             GridPos stand;
-            if (src.Kind == SpotKind.Pallet)
+            if (src != null && src.Kind == SpotKind.Pallet)
             {
                 var p = s.PalletAt(src.Id);
                 var k = p == null ? null : Logistics.LoadStandTile(s, ctx, w.Tile, p.ProductId, dest);
                 if (k == null) { FinishTask(s, w); return; }
                 stand = k.Value;
             }
-            else stand = Logistics.GrabTile(s, ctx, w.Tile, src.Pos, dest);
+            else stand = Logistics.GrabTile(s, ctx, w.Tile, HandSourcePos(s, ctx, t), dest);
             if (!PathTo(ctx, w, stand) && !TryStartClear(s, ctx, w, stand)) CancelTask(s, w);
         }
+
+        static GridPos HandSourcePos(GameState s, StepContext ctx, HaulTask t) => t.SourceSpot != null ? ctx.Spots.Get(t.SourceSpot).Pos : s.Cart(t.CartId).ParkPos;
 
         /// <summary>나를 물건 목록 (파렛트 또는 앞 공정 완료 대차). 없어졌으면 null.</summary>
         static System.Collections.Generic.List<int> HandSource(GameState s, StepContext ctx, HaulTask t)
         {
+            if (t.SourceSpot == null)
+            {
+                // 바닥에 세워 둔 대차
+                var parked = s.Cart(t.CartId);
+                return parked != null && parked.Parked && parked.HaulerId < 0 && parked.ReservedBy == t.Id ? parked.Items : null;
+            }
             var src = ctx.Spots.Get(t.SourceSpot);
             if (src.Kind == SpotKind.Pallet) return s.PalletAt(src.Id)?.Items;
             var c = s.CartAt(src.Id);
@@ -173,7 +181,7 @@ namespace SofaSoGood.Core.Systems
                     var list = HandSource(s, ctx, t);
                     if (list == null || list.Count == 0) { FinishTask(s, w); return; }
                     if (!Arrived(w)) return;
-                    Face(w, ctx.Spots.Get(t.SourceSpot).Pos);
+                    Face(w, HandSourcePos(s, ctx, t));
                     t.Phase = HaulPhase.HandPick;
                     t.Remaining = L.CartLoadSecondsPerUnit;
                     w.State = WorkerState.Handling;
@@ -198,8 +206,9 @@ namespace SofaSoGood.Core.Systems
                         it.Location = "worker." + w.Id;
                         t.Load.Add(it.Id);
                         ProductionOps.NoteProgress(s);
-                        var src = ctx.Spots.Get(t.SourceSpot);
-                        if (src.Kind != SpotKind.Pallet) s.CartAt(src.Id).ResetIfEmpty();
+                        var src = t.SourceSpot == null ? null : ctx.Spots.Get(t.SourceSpot);
+                        if (src == null) s.Cart(t.CartId).ResetIfEmpty();
+                        else if (src.Kind != SpotKind.Pallet) s.CartAt(src.Id).ResetIfEmpty();
                         else if (list.Count == 0) s.Pallets.Remove(s.PalletAt(src.Id));
                         if (t.Load.Count < max && list.Count > 0) { t.Remaining = L.CartLoadSecondsPerUnit; return; }
                     }
@@ -269,6 +278,8 @@ namespace SofaSoGood.Core.Systems
                     var left = HandSource(s, ctx, t);
                     if (left != null && left.Count > 0 && CartTakes(s, ctx, cart, s.Item(left[0]))) { HandGo(s, ctx, w, t); return; }
                     FinishTask(s, w);
+                    var clear = t.SourceSpot == null && !w.Fired ? FindClearEmptied(s, ctx, t.StationIndex, t.CartId) : null;
+                    if (clear != null) StartTask(s, ctx, w, clear);
                     return;
                 }
             }

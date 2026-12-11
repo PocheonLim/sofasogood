@@ -114,12 +114,16 @@ namespace SofaSoGood.Core.Systems
             return false;
         }
 
+        /// <summary>물건·대차가 놓이거나 트럭 일을 하는 칸인지 (쉬는 사람이 서 있지 않는다).</summary>
+        static bool IsThingTile(StepContext ctx, GridPos p)
+            => ctx.Spots.At(p) != null || IsUnloadSpot(ctx, p) || (ctx.Factory.DockOut != null && System.Array.IndexOf(ctx.Factory.DockOut.WorkSpots, p) >= 0);
+
         /// <summary>할 일 없이 선 직원이 대차가 들어올 칸에 있으면 가까운 빈 칸으로 비킨다. 비키는 중이면 true.</summary>
         bool StepAside(GameState s, StepContext ctx, Worker w, bool offSpots = false)
         {
             if (w.Aside && w.Path.Count > 0) return true;
             w.Aside = false;
-            if (!CartWants(s, w, w.Tile) && !(offSpots && Logistics.IsOperatorTile(ctx, w.Tile))) return false;
+            if (!CartWants(s, w, w.Tile) && !IsThingTile(ctx, w.Tile) && !(offSpots && Logistics.IsOperatorTile(ctx, w.Tile))) return false;
             int n = ctx.Map.Width * ctx.Map.Height;
             if (_clearDist.Length < n) _clearDist = new int[n];
             Logistics.DistanceMap(ctx.Map, w.Tile, _clearDist);
@@ -129,7 +133,7 @@ namespace SofaSoGood.Core.Systems
             {
                 if (_clearDist[i] == 0 || _clearDist[i] >= best) continue;
                 var p = new GridPos(i % ctx.Map.Width, i / ctx.Map.Width);
-                if (!ctx.Map.IsWalkable(p) || CartWants(s, w, p) || OtherWorkerOn(s, w, p) || (offSpots && Logistics.IsOperatorTile(ctx, p))) continue;
+                if (!ctx.Map.IsWalkable(p) || CartWants(s, w, p) || IsThingTile(ctx, p) || OtherWorkerOn(s, w, p) || (offSpots && Logistics.IsOperatorTile(ctx, p))) continue;
                 best = _clearDist[i];
                 to = p;
             }
@@ -155,13 +159,15 @@ namespace SofaSoGood.Core.Systems
                 case HaulPhase.PlanAttach: go = HaulPhase.PlanGo; break;
                 default: return false;
             }
+            bool first = t.Phase == HaulPhase.AttachFirst || t.Phase == HaulPhase.AttachParked || t.Phase == HaulPhase.FetchAttachFull;
+            var c = s.Cart(t.Phase == HaulPhase.PlanAttach ? t.Plan[0].CartId : first ? t.CartId : t.SwapCartId);
+            var pos = c == null ? null : Logistics.CartPos(ctx, c);
+            // 둘이 물건을 들고 그 대차 위를 지나가는 중이면 지나갈 때까지 기다린다
+            if (t.Attached < 0 && pos != null && OccupantOf(s, w, pos.Value) != null) return true;
             if (t.Attached >= 0 || t.Remaining - ctx.Dt > 1e-9 || Logistics.TowerOn(s, w, w.Tile) == null) { w.AttachWait = 0; return false; }
             w.AttachWait += ctx.Dt;
             if (w.AttachWait < ctx.Data.Balance.Logistics.TowWaitSeconds) return true;
             w.AttachWait = 0;
-            bool first = t.Phase == HaulPhase.AttachFirst || t.Phase == HaulPhase.AttachParked || t.Phase == HaulPhase.FetchAttachFull;
-            var c = s.Cart(t.Phase == HaulPhase.PlanAttach ? t.Plan[0].CartId : first ? t.CartId : t.SwapCartId);
-            var pos = c == null ? null : Logistics.CartPos(ctx, c);
             if (pos == null) return false;
             for (int d = 0; d < 4; d++)
             {

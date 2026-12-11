@@ -27,11 +27,17 @@ namespace SofaSoGood.Core.Systems
         public static bool Occupies(Worker o, GridPos p)
         {
             if (Logistics.TowOccupies(o, p)) return true;
+            if (LeadsPair(o) && o.Task.HasPose)
+            {
+                var t = o.Task;
+                if (InPose(t.Pose, p) || (PoseProgress(o) > 1e-9 && t.Poses.Count > 0 && InPose(t.Poses[0], p))) return true;
+            }
             if (p.X < Math.Floor(o.X + 1e-9) || p.X > Math.Ceiling(o.X - 1e-9)) return false;
             double y0 = Math.Floor(o.Y + 1e-9), y1 = Math.Ceiling(o.Y - 1e-9);
-            if (LeadsPair(o)) y1 += 2;
             return p.Y >= y0 && p.Y <= y1;
         }
+
+        static bool InPoseOf(Worker o, LiftPose q) => Occupies(o, q.Lead) || Occupies(o, q.Item) || Occupies(o, q.Mate);
 
         /// <summary>w와 w의 짝이 아닌 직원 중 p 칸을 차지한 직원. 없으면 null.</summary>
         static Worker OccupantOf(GameState s, Worker w, GridPos p)
@@ -50,11 +56,11 @@ namespace SofaSoGood.Core.Systems
         /// <summary>w가 next 칸으로 한 걸음 가는 것을 막는 직원. 없으면 null.</summary>
         static Worker StepBlocker(GameState s, Worker w, GridPos next, GridPos cartNext)
         {
-            var o = Occupies(w, next) && !LeadsPair(w) ? null : OccupantOf(s, w, next);
+            if (LeadsPair(w)) return w.Task.Poses.Count > 0 ? PoseBlocker(s, w, w.Task.Poses[0]) : null;
+            var o = Occupies(w, next) ? null : OccupantOf(s, w, next);
             if (o != null) return o;
             if (w.TowCart >= 0) return cartNext.Equals(next) ? null : OccupantOf(s, w, cartNext);
-            if (!LeadsPair(w)) return null;
-            return OccupantOf(s, w, new GridPos(next.X, next.Y + 1)) ?? OccupantOf(s, w, new GridPos(next.X, next.Y + 2));
+            return null;
         }
 
         /// <summary>지금 막고 있는 직원 (다음 걸음 기준).</summary>
@@ -94,6 +100,12 @@ namespace SofaSoGood.Core.Systems
             if (FollowsPair(w) || w.Path.Count == 0) return;
             var o = CurrentBlocker(s, w);
             if (o == null) return;
+            if (LeadsPair(w) && w.Task.Poses.Count > 0 && !InPoseOf(o, w.Task.Poses[0]))
+            {
+                // 다른 팀이 그 물건을 막 들려는 참이다: 밀어내지 않고 기다린다 (오래 걸리면 돌아간다)
+                if (w.TowWait >= ctx.Data.Balance.Logistics.TowWaitSeconds * 2) Detour(s, ctx, w);
+                return;
+            }
             if (FollowsPair(o)) o = s.Worker(o.Task.PartnerId) ?? o;
             var L = ctx.Data.Balance.Logistics;
             bool idle = o.Path.Count == 0 && o.State == WorkerState.Idle && Pushable(o);
@@ -128,8 +140,8 @@ namespace SofaSoGood.Core.Systems
             bool ok = false;
             if (pair)
             {
-                var end = w.Path[w.Path.Count - 1];
-                ok = Centered(w) && FormationPath(s, ctx, new GridPos(w.Tile.X, w.Tile.Y + 1), new GridPos(end.X, end.Y + 1), _liftPath) && _liftPath.Count > 0;
+                var task = w.Task;
+                ok = Centered(w) && task.Poses.Count > 0 && FormationRoute(s, ctx, w, s.Worker(task.PartnerId), task, task.Pose, task.Poses[task.Poses.Count - 1].Item) && _liftRoute.Count > 0;
             }
             else if (w.HasTargetSpot)
             {
@@ -143,7 +155,15 @@ namespace SofaSoGood.Core.Systems
                 }
             }
             Unmark(ctx);
-            var way = pair ? _liftPath : _probe;
+            if (pair)
+            {
+                if (!ok || PoseBlocker(s, w, _liftRoute[0]) != null) return false;
+                SetLiftRoute(w, w.Task, w.Task.Pose);
+                w.TowWait = 0;
+                w.TowHold = 0;
+                return true;
+            }
+            var way = _probe;
             if (!ok || (!way[0].Equals(w.Tile) && StepBlocker(s, w, way[0], way[0]) != null)) return false;
             w.ClearPath();
             w.Path.AddRange(way);
@@ -169,7 +189,11 @@ namespace SofaSoGood.Core.Systems
                     if (o.HasTowNext) { Mark(map, o.TowNext, keep); Mark(map, o.CartNext, keep); }
                 }
                 int x0 = (int)Math.Floor(o.X + 1e-9), x1 = (int)Math.Ceiling(o.X - 1e-9), y0 = (int)Math.Floor(o.Y + 1e-9), y1 = (int)Math.Ceiling(o.Y - 1e-9);
-                if (LeadsPair(o)) y1 += 2;
+                if (LeadsPair(o))
+                {
+                    MarkPose(map, o.Task.Pose, keep);
+                    if (o.Task.Poses.Count > 0) MarkPose(map, o.Task.Poses[0], keep);
+                }
                 for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) Mark(map, new GridPos(x, y), keep);
             }
         }
@@ -195,7 +219,7 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < o.Path.Count; i++)
             {
                 var q = o.Path[i];
-                if (q.Equals(p) || (pair && q.X == p.X && p.Y >= q.Y && p.Y <= q.Y + 2)) return true;
+                if (q.Equals(p) || (pair && i < o.Task.Poses.Count && InPose(o.Task.Poses[i], p))) return true;
             }
             for (int i = 0; i < o.CartPath.Count; i++) if (o.CartPath[i].Equals(p)) return true;
             return false;
@@ -359,8 +383,8 @@ namespace SofaSoGood.Core.Systems
                         if (!Occupies(w, p)) continue;
                         var o = OccupantOf(s, w, p);
                         if (o != null && !FollowsPair(w)) return $"직원 {w.Id}와 {o.Id}가 {p}에 겹침";
-                        bool item = LeadsPair(w) && !w.Tile.Equals(p) && Math.Abs(p.Y - w.Y - 1) < 1 - 1e-9;
-                        if (!item && !ctx.Map.IsWalkable(p)) return $"직원 {w.Id}가 {p}에서 {(ctx.Map.IsCartBlocked(p) ? "대차" : ctx.Map.IsObjectBlocked(p) ? "물건" : "기계")}와 겹침";
+                        bool item = LeadsPair(w) && OnlyItemAt(w, p);
+                        if (!item && !ctx.Map.IsWalkable(p)) return $"직원 {w.Id}가 {p}에서 {(ctx.Map.IsCartBlocked(p) ? "대차" : ctx.Map.IsObjectBlocked(p) ? "물건" : "기계")}와 겹침" + (LeadsPair(w) ? $" 모양 {w.Task.Pose.Lead}{w.Task.Pose.Item}{w.Task.Pose.Mate} → {(w.Task.Poses.Count > 0 ? w.Task.Poses[0].Lead + "" + w.Task.Poses[0].Item + w.Task.Poses[0].Mate : "-")}" : "");
                     }
             }
             return null;

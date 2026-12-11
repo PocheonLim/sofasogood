@@ -200,6 +200,7 @@ namespace SofaSoGood.Core.Systems
                     ClearGrab(s, ctx, w, j.Dest, j.Home);
                     return;
                 case ClearPhase.WalkBack:
+                    if (j.HomeSpot == null && j.OwnCart < 0 && !Logistics.KeyTilesConnected(s, ctx, j.Home)) { EndClear(s, ctx, w); return; } // 원래 자리가 길을 막는 칸이다: 치운 곳에 둔다
                     if (!ClearAt(s, ctx, w, j.Dest, j.Home)) return;
                     Face(w, j.Dest);
                     NextClear(w, ClearPhase.AttachBack, attach);

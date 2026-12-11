@@ -538,6 +538,8 @@ namespace SofaSoGood.Core.Data
             NonNegative(e, F, "logistics.handCarryTrips", l.HandCarryTrips);
             NonNegative(e, F, "logistics.keepSpareCarts", l.KeepSpareCarts);
             NonNegative(e, F, "logistics.ownerYieldSeconds", l.OwnerYieldSeconds);
+            NonNegative(e, F, "logistics.waitForNextSeconds", l.WaitForNextSeconds);
+            NonNegative(e, F, "logistics.nearWorkTiles", l.NearWorkTiles);
             NonNegative(e, F, "logistics.mergeMaxItems", l.MergeMaxItems);
             NonNegative(e, F, "logistics.stockMaxCarts", l.StockMaxCarts);
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);

@@ -185,7 +185,14 @@ namespace SofaSoGood.Core.Systems
             int w = map.Width, n = map.Width * map.Height;
             if (_seen.Length < n) _seen = new bool[n];
             System.Array.Clear(_seen, 0, n);
-            bool Open(int x, int y) => map.IsWalkable(x, y) && !(extra.HasValue && extra.Value.X == x && extra.Value.Y == y);
+            bool Open(int x, int y)
+            {
+                if (!map.IsWalkable(x, y)) return false;
+                // 투입·완료 대차 자리는 잠깐 비었어도 곧 대차가 들어온다
+                var sp = ctx.Spots.At(new GridPos(x, y));
+                if (sp != null && (sp.Kind == SpotKind.StationIn || sp.Kind == SpotKind.StationOut)) return false;
+                return !(extra.HasValue && extra.Value.X == x && extra.Value.Y == y);
+            }
             GridPos start = default;
             bool found = false;
             foreach (var st in f.Stations)

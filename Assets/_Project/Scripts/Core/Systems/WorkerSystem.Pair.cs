@@ -38,6 +38,7 @@ namespace SofaSoGood.Core.Systems
         {
             int pack = Logistics.CarryTarget(ctx, asm);
             if (pack < 0 || s.Stations[pack].Current >= 0 || LoadPackLiftActive(s) || Logistics.CarryHeadingTo(s, pack) || !PackedPlace(s, ctx, pack, it)) return false;
+            if (TeamAt(s, ctx, pack) >= 2) return false; // 포장 팀이 따로 있다: 내려놓으면 포장 팀이 올린다
             var first = Logistics.EarliestOnDrops(s, ctx, asm, out _);
             return first == null || OrderPriority.Rank(s, first.OrderId) >= OrderPriority.Rank(s, it.OrderId);
         }
@@ -80,7 +81,8 @@ namespace SofaSoGood.Core.Systems
                 if (!here) return false;
                 mate = o;
             }
-            int half = step == HandlingStep.DropPacked && mate != null ? HalfStaffed(s, ctx, i) : -1;
+            bool team = mate != null && Role(ctx, w) == i && Role(ctx, mate) == i; // 포장 팀은 흩어지지 않는다
+            int half = step == HandlingStep.DropPacked && mate != null && !team ? HalfStaffed(s, ctx, i) : -1;
             if (half >= 0)
             {
                 var go = Leaver(s, w, mate, half, i);
@@ -95,7 +97,7 @@ namespace SofaSoGood.Core.Systems
                     return true;
                 }
             }
-            return TryStartLift(s, ctx, w, i, step, it.Id, null, -1, mate ?? IdleMate(s, w));
+            return TryStartLift(s, ctx, w, i, step, it.Id, null, -1, mate ?? LiftMate(s, ctx, w, LiftStepStation(ctx, i, step)));
         }
 
         /// <summary>둘 중 to 스테이션으로 갈 사람: to 담당 → from 담당이 아닌 쪽 → ID가 작은 쪽.</summary>
@@ -107,18 +109,7 @@ namespace SofaSoGood.Core.Systems
             return a.Id < b.Id ? a : b;
         }
 
-        /// <summary>할 일이 없어 쉬고 있는 직원 중 가장 가까운 사람. 없으면 null.</summary>
-        static Worker IdleMate(GameState s, Worker w)
-        {
-            Worker best = null;
-            for (int i = 0; i < s.Workers.Count; i++)
-            {
-                var o = s.Workers[i];
-                if (o == w || !Resting(o) || (best != null && Far(o.Tile, w.Tile) >= Far(best.Tile, w.Tile))) continue;
-                best = o;
-            }
-            return best;
-        }
+        static int LiftStepStation(StepContext ctx, int i, HandlingStep step) => step == HandlingStep.LoadPack ? Logistics.CarryTarget(ctx, i) : i;
 
         /// <summary>일 없이 쉬는 중인지 (지난 판단에서 할 일을 찾지 못했다).</summary>
         static bool Resting(Worker o) => !o.Fired && o.Task == null && o.Clear == null && o.State == WorkerState.Idle && o.RestSeconds > 0;
@@ -130,7 +121,7 @@ namespace SofaSoGood.Core.Systems
             int asm = ctx.Spots.InputFrom[pack];
             var next = Logistics.EarliestOnDrops(s, ctx, asm, out var sp);
             if (next == null || !NeedsPair(s, ctx, next.ProductId, HandlingStep.LoadPack) || !PackedPlace(s, ctx, pack, next)) return false;
-            return TryStartLift(s, ctx, w, asm, HandlingStep.LoadPack, next.Id, sp.Id, -1, IdleMate(s, w));
+            return TryStartLift(s, ctx, w, asm, HandlingStep.LoadPack, next.Id, sp.Id, -1, LiftMate(s, ctx, w, pack));
         }
 
         /// <summary>작업 자리 i에 서서 할 일이 있는지 (2인 물건의 포장대는 물건이 올라온 뒤에만).</summary>
@@ -165,11 +156,12 @@ namespace SofaSoGood.Core.Systems
         {
             int asm = ctx.Spots.InputFrom[pack];
             if (asm < 0 || s.Stations[asm].Current >= 0 || !CanWork(s, ctx, asm)) return;
+            if (Role(ctx, a) == pack && Role(ctx, b) == pack) return; // 포장 팀은 흩어지지 않는다
             Worker third = null;
             for (int i = 0; i < s.Workers.Count; i++)
             {
                 var o = s.Workers[i];
-                if (o == a || o == b || o.Fired || o.Task != null || o.Clear != null || o.TargetStation != null) continue;
+                if (o == a || o == b || o.Fired || o.Task != null || o.Clear != null || o.TargetStation != null || Role(ctx, o) == asm) continue;
                 if (third == null || (o.Assignment == s.Stations[pack].Id && third.Assignment != o.Assignment)) third = o;
             }
             if (third == null) return;
@@ -264,7 +256,8 @@ namespace SofaSoGood.Core.Systems
                 if (c.Items.Count >= ProductionOps.Capacity(s, ctx.Data, c) || ctx.Data.Product(c.ProductId).HandCarryMaxFor(ProductionOps.Stage(ctx.Data, s.Item(c.Items[0]))) <= 0) continue;
                 int up = Logistics.Upstream(ctx, i);
                 string src = null;
-                int cart = -1;
+                int cart = NearbyCart(s, ctx, i, c);
+                if (cart >= 0) return new HaulTask { Kind = HaulKind.HandCarry, StationIndex = i, TargetSpot = inSpot.Id, CartId = cart, Wait = true };
                 if (up < 0)
                 {
                     int left = 0;
@@ -289,6 +282,51 @@ namespace SofaSoGood.Core.Systems
             }
             return null;
         }
+
+        /// <summary>투입 대차 into와 합치면 대차 하나에 다 들어가는, 근처 바닥에 세워 둔 같은 공정행 대차의 ID. 없으면 -1.</summary>
+        static int NearbyCart(GameState s, StepContext ctx, int i, Cart into)
+        {
+            int best = -1, bestD = int.MaxValue;
+            var at = ctx.Spots.StationIn[i].Pos;
+            for (int k = 0; k < s.Carts.Count; k++)
+            {
+                var o = s.Carts[k];
+                if (!o.Parked || o.IsEmpty || o.HaulerId >= 0 || o.ReservedBy >= 0 || s.CartOrderFor(o.Id) != null || o.ProductId != into.ProductId) continue;
+                if (o.Items.Count + into.Items.Count > ProductionOps.Capacity(s, ctx.Data, into) || ProductionOps.NextProcess(ctx.Data, s.Item(o.Items[0])) != s.Stations[i].Process) continue;
+                int d = Far(o.ParkPos, at);
+                if (d > NearCartTiles || d >= bestD) continue;
+                best = o.Id;
+                bestD = d;
+            }
+            return best;
+        }
+
+        /// <summary>합친 뒤 빈 대차를 치운다: 앞 공정 완료 자리가 비었으면 그리로, 아니면 빈 대기 칸, 그것도 없으면 남는 대차 칸으로.</summary>
+        HaulTask FindClearEmptied(GameState s, StepContext ctx, int station, int cartId)
+        {
+            var c = s.Cart(cartId);
+            if (c == null || !c.Parked || !c.IsEmpty || c.HaulerId >= 0 || c.ReservedBy >= 0) return null;
+            int up = Logistics.Upstream(ctx, station);
+            var to = up < 0 ? null : ctx.Spots.StationOut[up];
+            if (to == null || !Logistics.SpotFree(s, to.Id))
+            {
+                to = null;
+                var all = ctx.Spots.All;
+                for (int k = 0; k < all.Count && to == null; k++) if (all[k].Kind == SpotKind.Stage && Logistics.SpotFree(s, all[k].Id)) to = all[k];
+            }
+            if (to != null) return new HaulTask { Kind = HaulKind.ReturnEmpty, StationIndex = station, CartId = cartId, TargetSpot = to.Id };
+            // 자리가 다 찼으면 남는 대차가 처음 서 있던 빈 칸으로
+            foreach (var p in ctx.Factory.Carts)
+                {
+                    if (ctx.Spots.At(p) != null || !Logistics.IsFreeFloor(s, ctx, p)) continue;
+                    if (s.CartOrderFor(cartId) == null) s.CartOrders.Add(new CartOrder { CartId = cartId, Target = p, Auto = true });
+                    return Logistics.FindCartOrder(s, ctx);
+                }
+            return null;
+        }
+
+        /// <summary>투입 대차 근처로 보는 거리(칸).</summary>
+        const int NearCartTiles = 5;
 
         /// <summary>그 자리에서 손으로 나르는 직원이 이미 있는지.</summary>
         static bool HandSourceTaken(GameState s, string spotId)

@@ -29,6 +29,7 @@ namespace SofaSoGood.Core.Systems
                 w.PrevX = w.X;
                 w.PrevY = w.Y;
                 w.TotalSeconds += ctx.Dt;
+                if (LeadsPair(w) && !w.Task.HasPose) RestorePose(w);
                 if (w.ClearWait > 0) w.ClearWait -= ctx.Dt;
                 if (w.Clear != null)
                 {
@@ -61,6 +62,7 @@ namespace SofaSoGood.Core.Systems
             {
                 var w = s.Workers[i];
                 FaceStation(ctx, w);
+                NoteWork(s, w);
                 w.RestSeconds = w.Task == null && w.Clear == null && w.State == WorkerState.Idle ? w.RestSeconds + ctx.Dt : 0;
             }
         }
@@ -91,8 +93,8 @@ namespace SofaSoGood.Core.Systems
             var leader = s.Worker(t.PartnerId);
             if (leader == null) return;
             w.X = leader.X;
-            // 2인 들기: 짝은 물건을 사이에 두고 앞사람 반대편 칸 (키패드 8과 2)
-            w.Y = t.Kind == HaulKind.Lift ? leader.Y + 2 : leader.Y;
+            w.Y = leader.Y;
+            if (t.Kind == HaulKind.Lift && LeadsPair(leader)) MatePos(leader, out w.X, out w.Y); // 2인 들기: 대열의 짝 자리
             w.State = leader.State == WorkerState.PairCarrying ? WorkerState.PairCarrying : WorkerState.Handling;
         }
 
@@ -1309,43 +1311,15 @@ namespace SofaSoGood.Core.Systems
             return false;
         }
 
+        /// <summary>할 일이 없다: 그 자리에 선다 (걷는 중이면 지금 칸에서). 대차가 들어올 칸이나 물건 자리·하역·상차 칸이면 가까운 빈 칸으로 비킨다.</summary>
         void GoIdle(GameState s, StepContext ctx, Worker w)
         {
-            var f = ctx.Factory;
-            GridPos home;
-            bool hasHome = false;
-            var ownDef = WorkerOps.FindStation(f, w.Assignment);
-            home = default;
-            if (ownDef != null)
-            {
-                // 지금 서 있는(가는) 자리가 담당 스테이션 자리면 그대로
-                if (w.HasTargetSpot)
-                    foreach (var p in ownDef.OperatorSpots)
-                        if (p.Equals(w.TargetSpot)) { home = p; hasHome = true; break; }
-                if (!hasHome)
-                    foreach (int k in ctx.Spots.Lanes[WorkerOps.StationIndex(f, w.Assignment)])
-                        if (NearestFreeSpot(s, ctx, f.Stations[k], w, out home)) { hasHome = true; break; }
-            }
             w.Helping = false;
             w.TargetStation = null;
-            if (hasHome && IsPairStation(ctx, WorkerOps.StationIndex(f, w.Assignment)))
-            {
-                // 둘이 물건을 들고 오가는 작업대: 작업 자리를 비워 두고 한 칸 뒤에서 쉰다
-                var back = new GridPos(home.X, home.Y + (home.Y < ownDef.Pos.Y ? -1 : 1));
-                if (AtSpot(w) && !IsOperatorSpot(ownDef, w.Tile) && Far(w.Tile, ownDef.Pos) <= 3) home = w.Tile;
-                else if (ctx.Map.IsWalkable(back) && Occupant(s, back, w) == null) home = back;
-                else home = NearFreeTile(s, ctx, ownDef, w);
-            }
-            if (!hasHome)
-            {
-                // 담당 없음 또는 자리 없음: 그 자리에 선다 (걷는 중이면 지금 칸에서 멈춘다). 대차가 들어올 칸이면 비켜 준다
-                if (StepAside(s, ctx, w)) return;
-                w.HasTargetSpot = false;
-                if (w.Path.Count > 0) StopAtNearestTile(w);
-                if (w.Path.Count == 0) w.State = WorkerState.Idle;
-                return;
-            }
-            SetTarget(s, ctx, w, home, false);
+            if (StepAside(s, ctx, w)) return;
+            w.HasTargetSpot = false;
+            if (w.Path.Count > 0) StopAtNearestTile(w);
+            if (w.Path.Count == 0) w.State = WorkerState.Idle;
         }
 
         static void StopAtNearestTile(Worker w)
@@ -1528,7 +1502,12 @@ namespace SofaSoGood.Core.Systems
             if (w.Clear == null && w.Task != null && w.Task.Kind == HaulKind.Lift && w.Task.Phase == HaulPhase.LiftCarry && !w.Task.Solo)
             {
                 // 둘이 든 물건은 정한 모양 경로를 그대로 간다: 다음 칸 둘 중 하나가 막혔으면 서서 기다린다
-                if (w.Path.Count > 0 && !LiftStepClear(ctx, w)) return;
+                if (w.Path.Count > 0 && !LiftStepClear(ctx, w))
+                {
+                    // 길이 바뀌었다: 잠깐 기다려 보고, 그래도 막혀 있으면 대열을 돌리거나 돌아가는 길을 찾는다
+                    w.TowWait += ctx.Dt;
+                    if (w.TowWait < ctx.Data.Balance.Logistics.TowWaitSeconds * 0.5 || !Detour(s, ctx, w)) return;
+                }
             }
             else if (!follower && w.HasTargetSpot && !AtSpot(w) && (w.Path.Count == 0 || !PathClear(ctx, w))) Replan(s, ctx, w);
             else if (w.Path.Count > 0 && !PathClear(ctx, w)) Replan(s, ctx, w);
@@ -1598,6 +1577,7 @@ namespace SofaSoGood.Core.Systems
                     w.TowWait += ctx.Dt;
                     return;
                 }
+                if (LeadsPair(w) && !LiftStepClear(ctx, w)) return; // 걸음 중간에 다음 칸이 막혔다
                 if (!hauling && StepBlocker(s, w, next, next) != null)
                 {
                     // 다음 칸에 다른 직원이 있다: 비킬 때까지 기다린다 (한 칸에 하나만)
@@ -1618,6 +1598,7 @@ namespace SofaSoGood.Core.Systems
                 {
                     w.FaceX = Math.Sign(dx);
                     w.FaceY = Math.Sign(dy);
+                    if (LeadsPair(w)) FacePair(s, w);
                 }
                 double len = Math.Abs(dx) + Math.Abs(dy); // 축 방향 이동만 하므로 맨해튼 = 유클리드
                 if (len <= dist + 1e-12)
@@ -1627,6 +1608,11 @@ namespace SofaSoGood.Core.Systems
                     dist -= len;
                     w.Path.RemoveAt(0);
                     if (planned) w.CartPath.RemoveAt(0);
+                    if (LeadsPair(w) && t.Poses.Count > 0)
+                    {
+                        t.Pose = t.Poses[0];
+                        t.Poses.RemoveAt(0);
+                    }
                     // 직원이 새 칸에 닿으면 대차도 다음 칸에 닿는다 (당기면 직원이 떠난 칸, 밀면 대차 앞 칸)
                     if (hauling && !next.Equals(w.TrailTo))
                     {

@@ -178,7 +178,7 @@ namespace SofaSoGood.Unity.View
             bool on = t != null && (t.Phase == HaulPhase.CarryToTable || t.Phase == HaulPhase.CarryOutWalk) && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
             int itemId = on ? t.ItemId : -1;
             if (!on && t != null && (t.Kind == HaulKind.TruckLoad || t.Kind == HaulKind.HandCarry) && t.Load.Count > 0) { on = true; itemId = t.Load[0]; } // 상차: 손에 든 포장품 (M1.6)
-            // 2인 들기 (M1 침대 공장): 앞사람(위 칸) 쪽에서 두 사람 사이 칸(아래로 한 칸)에 물건을 그린다. 짝은 그리지 않는다
+            // 2인 들기 (M1 침대 공장): 앞사람 쪽에서 물건 칸에 그린다. 짝은 그리지 않는다
             bool lift = t != null && t.Kind == HaulKind.Lift && t.Leader && t.Phase == HaulPhase.LiftCarry && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
             if (lift) { on = true; itemId = t.ItemId; }
             if (b.Box.enabled != on) b.Box.enabled = on;
@@ -188,9 +188,16 @@ namespace SofaSoGood.Unity.View
             if (!_colorIds.TryGetValue(key, out var id)) { id = "item_" + ProductionOps.Stage(_sim.Data, it); _colorIds[key] = id; }
             b.Box.color = PlaceholderSprites.ColorOf(id);
             // 2인 운반이면 상자는 리더 몸에서 반 칸 되돌아간 가운데(물건 칸)에 그린다
-            var side = IsPair(t) ? -b.PairPerp * PairSideTiles : lift && !t.Solo ? new Vector2(0, 1) : Vector2.zero;
+            var side = IsPair(t) ? -b.PairPerp * PairSideTiles : lift && !t.Solo ? LiftSide(w) : Vector2.zero;
             var off = IsoMapper.GridToWorld(side.x, side.y) - IsoMapper.GridToWorld(0, 0);
             b.Box.transform.localPosition = new Vector3(off.x, off.y + (float)(BodyDiameterPx + CarryBoxRaisePx - CarryBoxH) / PlaceholderSprites.PixelsPerUnit, 0);
+        }
+
+        /// <summary>앞사람에서 둘이 든 물건까지의 칸 차이.</summary>
+        static Vector2 LiftSide(Worker w)
+        {
+            WorkerSystem.LiftItemPos(w, out double x, out double y);
+            return new Vector2((float)(x - w.X), (float)(y - w.Y));
         }
 
         /// <summary>직원 상태 색 (물류 담당 초상도 같은 색을 쓴다).</summary>

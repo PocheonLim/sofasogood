@@ -143,6 +143,68 @@ namespace SofaSoGood.Unity.Bootstrap
             }
         }
 
+        /// <summary>four_worker_cycle: 조립 2·포장 2. 조립 팀이 내려놓고 포장 팀이 올리는 일을 되풀이한다.</summary>
+        public static void FourCycle(Simulation sim)
+        {
+            Crew(sim, "st_asm", "st_asm", "st_pack", "st_pack");
+            for (int i = 0; i < 4; i++) StandAtTable(sim, sim.State.Workers[i], i < 2 ? "st_asm" : "st_pack", i % 2);
+            Load(sim, "st_asm.in", 2, 6);
+        }
+
+        /// <summary>idle_stay: 가공·엣지 담당이 침대 하나를 조립·포장하고 나서 그 자리에 있는다.</summary>
+        public static void IdleStay(Simulation sim)
+        {
+            Crew(sim, "st_cut", "st_edge");
+            Load(sim, "st_asm.in", 2, 1);
+        }
+
+        /// <summary>edge_cart_consolidate: 엣지가 끝나 남은 완료 대차(3개)를 조립대 옆으로 옮기고, 합쳐도 한도 안이면 손으로 옮겨 담는다.</summary>
+        public static void EdgeConsolidate(Simulation sim)
+        {
+            Crew(sim, "st_asm", "st_asm", "st_edge");
+            for (int i = 0; i < 2; i++) StandAtTable(sim, sim.State.Workers[i], "st_asm", i);
+            StandAtTable(sim, sim.State.Workers[2], "st_edge", 0);
+            Load(sim, "st_asm.in", 2, 6);
+            Load(sim, "st_edge.out", 2, 3);
+        }
+
+        /// <summary>출고 칸(x)마다 침대를 n개씩 쌓고 곧 픽업 트럭이 온다. 포장 담당 둘이 싣는다.</summary>
+        static void TruckBeds(Simulation sim, int n, params int[] cells)
+        {
+            Crew(sim, "st_pack", "st_pack");
+            var s = sim.State;
+            var order = DebugScenarios.Accept(sim, DebugScenarios.AddOffer(sim, "client_a", "bed", cells.Length * n, 380, 1));
+            s.Trucks.RemoveAll(t => t.OrderId == order.Id && t.Kind == TruckKind.Material);
+            foreach (int x in cells)
+            {
+                var sp = sim.Spots.At(new GridPos(x, 6));
+                var f = new FloorStack { SpotId = sp.Id, ProductId = "bed" };
+                for (int i = 0; i < n; i++)
+                {
+                    var it = new Item { Id = s.NextItemId++, OrderId = order.Id, ProductId = "bed", StepIndex = sim.Data.Product("bed").Route.Length, PickupDay = order.PickupDay, State = ItemState.OnFloor, Location = sp.Id };
+                    s.Items.Add(it);
+                    f.Items.Add(it.Id);
+                }
+                s.FloorStacks.Add(f);
+            }
+        }
+
+        /// <summary>outbound_front_first: 네 출고 칸 중 트럭에 가까운 칸부터 싣는다.</summary>
+        public static void FrontFirst(Simulation sim) => TruckBeds(sim, 1, 4, 3, 2, 1);
+
+        /// <summary>pair_formation_diagonal: 물건 위 칸에 대차가 있어 아래쪽 두 모서리(1·3)에 나란히 서서 든다.</summary>
+        public static void FormationDiagonal(Simulation sim)
+        {
+            TruckBeds(sim, 1, 2);
+            sim.State.Carts.Add(new Cart { Id = 100, Parked = true, ParkPos = new GridPos(2, 5) });
+        }
+
+        /// <summary>pair_formation_inline: 벽을 낀 길이라 앞뒤로 서서 가고, 앞선 사람은 뒷걸음으로 걷는다.</summary>
+        public static void FormationInline(Simulation sim) => TruckBeds(sim, 1, 4);
+
+        /// <summary>pair_formation_inline의 공장: 출고 칸 위쪽에 벽.</summary>
+        public static void InlineData(DataSet d) => d.Factory("tier1").Walls = new[] { new GridPos(2, 5), new GridPos(3, 5), new GridPos(4, 5) };
+
         /// <summary>이름으로 장면을 찾는다.</summary>
         public static System.Action<Simulation> Get(string id)
         {
@@ -154,6 +216,12 @@ namespace SofaSoGood.Unity.Bootstrap
                 case "cut_line_layout": return CutLine;
                 case "packed_to_truck_side": return PackedToTruck;
                 case "order_priority": return Priority;
+                case "four_worker_cycle": return FourCycle;
+                case "idle_stay": return IdleStay;
+                case "edge_cart_consolidate": return EdgeConsolidate;
+                case "outbound_front_first": return FrontFirst;
+                case "pair_formation_diagonal": return FormationDiagonal;
+                case "pair_formation_inline": return FormationInline;
                 default: return Group;
             }
         }

@@ -414,6 +414,12 @@ namespace SofaSoGood.Core.Data
         /// <summary>돕는 직원이 쉬는 담당에게 양보하는 시간(초): 담당이 이보다 오래 쉬고 있으면 할 수 없는 일로 보고 대신한다.</summary>
         public double OwnerYieldSeconds;
 
+        /// <summary>담당이나 방금 하던 공정에 이 시간(초) 안에 물건이 넘어올 예정이면 멀리 있는 다른 일을 잡지 않고 그 자리에서 기다린다.</summary>
+        public double WaitForNextSeconds;
+
+        /// <summary>기다리는 동안에도 하는 가까운 일의 거리(걸음).</summary>
+        public int NearWorkTiles;
+
         /// <summary>합치기: 앞 공정 완료 대차(또는 파렛트)에 남은 물건이 이 수 이하면, 일 없는 직원이 하나씩 들어 작업 중인 투입 대차로 옮긴다.</summary>
         public int MergeMaxItems;
 

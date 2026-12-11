@@ -159,6 +159,34 @@ namespace SofaSoGood.Core.Systems
             return null;
         }
 
+        /// <summary>
+        /// 엣지 완료 대차 미리 옮기기: 엣지에 더 들어올 물건이 없는데 완료 대차에 물건이 남았고 조립이 아직 투입 대차를 쓰고 있으면,
+        /// 그 대차를 조립 투입 대차 옆 빈 칸에 가져다 둔다. 없으면 null.
+        /// </summary>
+        public static HaulTask FindBringLast(GameState s, StepContext ctx)
+        {
+            for (int asm = 0; asm < s.Stations.Count; asm++)
+            {
+                int up = ctx.Spots.StationDrops[asm].Count > 0 ? Upstream(ctx, asm) : -1;
+                if (up < 0) continue;
+                var src = ctx.Spots.StationOut[up];
+                var c = s.CartAt(src.Id);
+                var inCart = s.CartAt(ctx.Spots.StationIn[asm].Id);
+                if (c == null || c.IsEmpty || c.ReservedBy >= 0 || inCart == null || inCart.IsEmpty || HasMore(s, ctx, up)) continue;
+                var at = ctx.Spots.StationIn[asm].Pos;
+                for (int r = 1; r <= 4; r++)
+                    for (int dy = -r; dy <= r; dy++)
+                        for (int k = 0; k < 2; k++)
+                        {
+                            int dx = r - System.Math.Abs(dy);
+                            if (k == 1 && dx == 0) continue;
+                            var p = new GridPos(at.X + (k == 0 ? dx : -dx), at.Y + dy);
+                            if (IsFreeFloor(s, ctx, p)) return new HaulTask { Kind = HaulKind.Stock, StationIndex = asm, CartId = c.Id, SourceSpot = src.Id, ParkPos = p, HasPark = true };
+                        }
+            }
+            return null;
+        }
+
         /// <summary>트럭에서 product 자재를 지금 내리고 있는지 (곧 파렛트에 더 놓인다).</summary>
         public static bool UnloadingMore(GameState s, string product)
         {
@@ -177,7 +205,7 @@ namespace SofaSoGood.Core.Systems
         }
 
         /// <summary>투입 자리로 아이템을 실은 대차가 오고 있는지 (싣고 오는 중·끌고 오는 중).</summary>
-        static bool InboundLoaded(GameState s, StepContext ctx, int index)
+        internal static bool InboundLoaded(GameState s, StepContext ctx, int index)
         {
             var inSpot = ctx.Spots.StationIn[index];
             if (inSpot == null) return false;

@@ -177,6 +177,20 @@ namespace SofaSoGood.Core.Model
         public string Spot;
     }
 
+    /// <summary>둘이 든 모양: 앞사람(경로를 따르는 사람)·물건·짝의 칸.</summary>
+    [Serializable]
+    public struct LiftPose
+    {
+        /// <summary>앞사람 칸.</summary>
+        public GridPos Lead;
+
+        /// <summary>물건 칸.</summary>
+        public GridPos Item;
+
+        /// <summary>짝 칸.</summary>
+        public GridPos Mate;
+    }
+
     /// <summary>직원이 잡은 운반 일. 잡히지 않은 후보는 상태에 저장하지 않는다.</summary>
     [Serializable]
     public sealed class HaulTask
@@ -252,6 +266,15 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>2인 들기: 위쪽 칸(앞사람, 경로를 따름)인지.</summary>
         public bool Leader;
+
+        /// <summary>2인 들기: 둘이 든 지금 모양 (앞사람의 일에만). 걷는 중이면 떠나는 모양.</summary>
+        public LiftPose Pose;
+
+        /// <summary>Pose가 유효한지.</summary>
+        public bool HasPose;
+
+        /// <summary>2인 들기: 앞으로 갈 모양들 (Worker.Path와 길이가 같다).</summary>
+        public System.Collections.Generic.List<LiftPose> Poses = new System.Collections.Generic.List<LiftPose>();
 
         /// <summary>2인 들기를 혼자 하는지 (짝이 없어 느리게 든다).</summary>
         public bool Solo;

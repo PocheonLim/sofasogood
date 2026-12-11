@@ -129,7 +129,7 @@ namespace SofaSoGood.Core.Systems
                 var list = LoadList(s, sp.Id);
                 if (list == null || !Has(s, ctx, list, order.Id)) continue;
                 int d = Math.Abs(sp.Pos.X - dock.X) + Math.Abs(sp.Pos.Y - dock.Y);
-                if (d >= bestD || !FormationPath(s, ctx, sp.Pos, dock, _liftPath)) continue;
+                if (d >= bestD || !CanCarry(s, ctx, sp.Pos, dock)) continue;
                 best = sp;
                 bestD = d;
                 for (int i = 0; i < list.Count; i++) if (Ready(ctx, s.Item(list[i]), order.Id)) { item = list[i]; break; }

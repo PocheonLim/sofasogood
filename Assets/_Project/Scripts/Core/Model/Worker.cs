@@ -118,6 +118,15 @@ namespace SofaSoGood.Core.Model
         /// <summary>도우러 가서 처리하기 시작한 아이템 (조립·포장은 1건이 한 묶음). 없으면 -1.</summary>
         public int HelpItem = -1;
 
+        /// <summary>마지막으로 일한 작업 자리 (스테이션 ID).</summary>
+        public string LastStation;
+
+        /// <summary>그 작업 자리에서 이어서 다룬 물건 수.</summary>
+        public int LastCount;
+
+        /// <summary>마지막으로 다룬 물건.</summary>
+        public int LastItem = -1;
+
         /// <summary>할 일 없이 쉬고 있는 시간(초).</summary>
         public double RestSeconds;
 

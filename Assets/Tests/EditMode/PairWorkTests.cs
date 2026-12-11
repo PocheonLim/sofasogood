@@ -165,7 +165,7 @@ namespace SofaSoGood.Tests
             Assert.Greater(SimTestKit.RunUntil(sim, () => pack.Current == x.Id && At(helper, "st_pack") && At(third, "st_pack") && At(a, "st_asm") && asm.Current >= 0 && asm.Current != x.Id, 600), 0, "B·C가 포장, A는 다음 조립\n" + D());
             Assert.Greater(SimTestKit.RunUntil(sim, () => s.Workers.Any(w => w.Task != null && w.Task.Solo && w.Task.ItemId == x.Id), 400), 0, "한 명이 혼자 내린다\n" + D());
             Assert.Greater(SimTestKit.RunUntil(sim, () => s.Workers.Count(w => At(w, "st_asm")) == 2, 400), 0, "다시 조립을 돕는다\n" + D());
-            Assert.Greater(SimTestKit.RunUntil(sim, () => beds.All(q => q.StepIndex >= 4 && q.State == ItemState.OnCart), 4000), 0, D());
+            Assert.Greater(SimTestKit.RunUntil(sim, () => beds.All(q => q.StepIndex >= 4 && (q.State == ItemState.OnCart || q.State == ItemState.OnFloor)), 4000), 0, D());
         }
 
         /// <summary>엣지 완료 대차가 찼는데 조립 투입 대차가 차 있으면, 남는 빈 대차가 있는 한 조립대 쪽에 모아 둔다.</summary>
