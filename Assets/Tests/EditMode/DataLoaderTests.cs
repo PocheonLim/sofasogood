@@ -21,7 +21,7 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(2, bed.Need(HandlingStep.DropAssembled), "조립 완료 침대 내려놓기는 2인");
             Assert.AreEqual(2, bed.Need(HandlingStep.LoadPack), "포장대에 올리기는 2인");
             Assert.AreEqual(2, bed.Need(HandlingStep.DropPacked), "포장 완료 침대 내려놓기는 2인");
-            Assert.AreEqual(3, bed.AssembledStackCap);
+            Assert.AreEqual(7, bed.AssembledStackCap);
             Assert.AreEqual(2, bed.Need(HandlingStep.LoadTruck), "침대 상차는 2인");
             Assert.AreEqual(1, d.Product("nightstand").Need(HandlingStep.DropPacked), "협탁은 모두 1인");
             Assert.AreEqual(2, d.Balance.Logistics.PrestageMaxCarts);

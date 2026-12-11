@@ -111,7 +111,7 @@ namespace SofaSoGood.Core.Systems
         {
             var truck = TruckSystem.DockedTruck(s, TruckKind.Pickup);
             var order = truck == null ? null : s.Order(truck.OrderId);
-            if (order == null || order.Delivered >= order.Qty || OpenLift(s, w) != null) return false;
+            if (order == null || order.Delivered >= order.Qty) return false;
             return PairLoadSource(s, ctx, order, out var from, out int item) && TryStartLift(s, ctx, w, -1, HandlingStep.LoadTruck, item, from.Id, truck.Id);
         }
 

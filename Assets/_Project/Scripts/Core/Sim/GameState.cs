@@ -92,6 +92,12 @@ namespace SofaSoGood.Core.Sim
         /// <summary>오는 중이거나 서 있는 트럭 (떠나면 지운다, M1.6).</summary>
         public List<Truck> Trucks = new List<Truck>();
 
+        /// <summary>진행 주문의 순위: 앞에서부터 먼저 처리하는 묶음(함께 진행하는 주문 ID들) 목록 (OrderPriority).</summary>
+        public List<List<int>> OrderQueue = new List<List<int>>();
+
+        /// <summary>유저가 순위를 바꿨는지 (아니면 픽업일 순으로 자동 정렬).</summary>
+        public bool OrderQueueManual;
+
         /// <summary>다음 제안 ID.</summary>
         public int NextOfferId = 1;
 

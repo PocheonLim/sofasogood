@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using SofaSoGood.Core.Data;
 using SofaSoGood.Core.Model;
@@ -297,11 +298,94 @@ namespace SofaSoGood.Core.Sim
                 AcceptedDay = s.TotalDays, PickupDay = today + offer.LeadDays, State = Model.OrderState.Active,
             };
             s.Orders.Add(order);
+            OrderPriority.Refresh(s);
             // 첫날 쉬운 주문은 자재 트럭이 바로 온다 (firstOffer.materialDelayDays, M1 플레이테스트 피드백)
             double delay = offer.First && ctx.Data.Offers.FirstOffer != null ? ctx.Data.Offers.FirstOffer.MaterialDelayDays : ctx.Data.Offers.MaterialTruckDelayDays;
             s.Trucks.Add(new Model.Truck { Id = s.NextTruckId++, Kind = Model.TruckKind.Material, OrderId = order.Id, ArriveDay = delay <= 0 ? s.TotalDays : today + delay, Remaining = order.Qty });
             s.Trucks.Add(new Model.Truck { Id = s.NextTruckId++, Kind = Model.TruckKind.Pickup, OrderId = order.Id, ArriveDay = order.PickupDay });
             ctx.Events.Emit(new OrderAccepted(order.Id));
+        }
+    }
+
+    /// <summary>주문(묶음째)의 순위를 한 칸 올리거나(-1) 내린다(+1). 그 뒤로는 자동 정렬하지 않는다.</summary>
+    public sealed class MoveOrderCommand : ICommand
+    {
+        /// <summary>주문 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>움직일 칸 수 (음수 = 먼저).</summary>
+        public readonly int Delta;
+
+        /// <summary>주문과 칸 수로 만든다.</summary>
+        public MoveOrderCommand(int orderId, int delta) { OrderId = orderId; Delta = delta; }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            OrderPriority.Refresh(s);
+            int i = OrderPriority.Rank(s, OrderId);
+            if (i == int.MaxValue) return;
+            int to = Math.Max(0, Math.Min(s.OrderQueue.Count - 1, i + Delta));
+            if (to == i) return;
+            var g = s.OrderQueue[i];
+            s.OrderQueue.RemoveAt(i);
+            s.OrderQueue.Insert(to, g);
+            s.OrderQueueManual = true;
+        }
+    }
+
+    /// <summary>같은 품목의 두 주문을 "함께 진행"으로 묶는다 (같은 순위: 둘 중 높은 쪽). 품목이 다르면 무시.</summary>
+    public sealed class GroupOrdersCommand : ICommand
+    {
+        /// <summary>첫 주문 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>함께 진행할 주문 ID.</summary>
+        public readonly int OtherId;
+
+        /// <summary>두 주문으로 만든다.</summary>
+        public GroupOrdersCommand(int orderId, int otherId) { OrderId = orderId; OtherId = otherId; }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            OrderPriority.Refresh(s);
+            int a = OrderPriority.Rank(s, OrderId), b = OrderPriority.Rank(s, OtherId);
+            if (a == b || a == int.MaxValue || b == int.MaxValue || s.Order(OrderId).ProductId != s.Order(OtherId).ProductId) return;
+            int to = Math.Min(a, b), from = Math.Max(a, b);
+            s.OrderQueue[to].AddRange(s.OrderQueue[from]);
+            s.OrderQueue.RemoveAt(from);
+        }
+    }
+
+    /// <summary>묶은 주문 하나를 묶음에서 뺀다 (바로 다음 순위가 된다).</summary>
+    public sealed class UngroupOrderCommand : ICommand
+    {
+        /// <summary>주문 ID.</summary>
+        public readonly int OrderId;
+
+        /// <summary>주문으로 만든다.</summary>
+        public UngroupOrderCommand(int orderId) { OrderId = orderId; }
+
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            int i = OrderPriority.Rank(s, OrderId);
+            if (i == int.MaxValue || s.OrderQueue[i].Count < 2) return;
+            s.OrderQueue[i].Remove(OrderId);
+            s.OrderQueue.Insert(i + 1, new List<int> { OrderId });
+            OrderPriority.Refresh(s);
+        }
+    }
+
+    /// <summary>주문 순위를 다시 픽업일 순 자동 정렬로 돌린다 (묶음은 그대로).</summary>
+    public sealed class AutoSortOrdersCommand : ICommand
+    {
+        /// <inheritdoc />
+        public void Execute(GameState s, StepContext ctx)
+        {
+            s.OrderQueueManual = false;
+            OrderPriority.Refresh(s);
         }
     }
 

@@ -39,7 +39,7 @@ namespace SofaSoGood.Core.Model
     {
         /// <summary>진행 중.</summary>
         Active,
-        /// <summary>픽업 트럭이 다 싣지 못하고 떠났다 (다시 온다).</summary>
+        /// <summary>픽업일이 지나도 다 싣지 못했다 (다 모이면 트럭이 온다).</summary>
         Late,
         /// <summary>모두 상차하고 대금을 받았다.</summary>
         Done,
@@ -116,12 +116,6 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>자재 트럭: 아직 내리지 않은 수량.</summary>
         public int Remaining;
-
-        /// <summary>픽업 트럭: 이 시각(누적 일수)이 지나면 실은 만큼 가지고 떠난다.</summary>
-        public double LeaveDay;
-
-        /// <summary>픽업일이 됐는데 실을 것이 없어 오지 않은 적이 있는지.</summary>
-        public bool Skipped;
     }
 
     /// <summary>월말 정산 결과 (SPEC 7.6).</summary>

@@ -551,6 +551,34 @@ MonoBehaviour:
     m_Key: notice.cart_reject.path
     m_Metadata:
       m_Items: []
+  - m_Id: 1065368243425280
+    m_Key: ui.orders.rank
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1065368285368320
+    m_Key: ui.orders.rank.group
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1065368285368321
+    m_Key: ui.orders.up
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1065368285368322
+    m_Key: ui.orders.down
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1065368285368323
+    m_Key: ui.orders.group
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1065368285368324
+    m_Key: ui.orders.ungroup
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1065368285368325
+    m_Key: ui.orders.auto_sort
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

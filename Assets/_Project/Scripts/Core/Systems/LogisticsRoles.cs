@@ -222,8 +222,6 @@ namespace SofaSoGood.Core.Systems
             var c = s.CartAt(t.SourceSpot);
             if (c == null || c.IsEmpty || c.ReservedBy >= 0) return null;
             int up = ctx.Spots.Get(t.SourceSpot).StationIndex;
-            // 조립을 나중에 둘이 할 때는 조금씩 나르지 않고, 가득 차거나 앞 공정이 끝났을 때 한 번에
-            if (up >= 0 && WorkerSystem.Batching(s, ctx, Downstream(ctx, up), s.Item(c.Items[0]))) return c.Closed || !HasMore(s, ctx, up) ? c : null;
             if (c.Items.Count >= ctx.Data.Balance.Logistics.PullMinItems || c.Closed) return c;
             return up >= 0 && !HasMore(s, ctx, up) ? c : null;
         }

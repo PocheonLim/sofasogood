@@ -2,13 +2,14 @@ using System;
 using System.Text;
 using SofaSoGood.Core.Model;
 using SofaSoGood.Core.Sim;
+using SofaSoGood.Core.Systems;
 using SofaSoGood.Unity.Localization;
 using UnityEngine.UIElements;
 
 namespace SofaSoGood.Unity.UI
 {
     /// <summary>
-    /// 주문 패널 (M1.6, SPEC 9장): HUD의 "주문" 버튼으로 연다. 위는 제안 목록(수락·거절), 아래는 진행 주문.
+    /// 주문 패널 (M1.6, SPEC 9장): HUD의 "주문" 버튼으로 연다. 위는 제안 목록(수락·거절), 아래는 진행 주문 (순위 순서, 순위 올리기·내리기·함께 진행).
     /// 진행 주문이 maxActiveOrders면 수락 버튼을 끄고 이유를 보여 준다. 상태가 바뀔 때만 다시 그린다.
     /// </summary>
     public sealed class OrdersPanel
@@ -78,6 +79,12 @@ namespace SofaSoGood.Unity.UI
             foreach (var o in s.Offers) _sb.Append(o.Id).Append(',');
             _sb.Append('|');
             foreach (var o in s.Orders) _sb.Append(o.Id).Append(':').Append((int)o.State).Append(':').Append(o.Delivered).Append(':').Append(o.ReadyDay).Append(',');
+            _sb.Append(s.OrderQueueManual ? 'M' : 'A');
+            foreach (var g in s.OrderQueue)
+            {
+                _sb.Append('/');
+                foreach (int id in g) _sb.Append(id).Append(',');
+            }
             string sig = _sb.ToString();
             if (sig == _sig) return;
             _sig = sig;
@@ -115,27 +122,70 @@ namespace SofaSoGood.Unity.UI
 
             _orders.Clear();
             int shown = 0;
+            // 진행 주문은 순위 순서로
+            for (int i = 0; i < s.OrderQueue.Count; i++)
+                for (int k = 0; k < s.OrderQueue[i].Count; k++)
+                {
+                    var o = s.Order(s.OrderQueue[i][k]);
+                    if (o == null || o.State == OrderState.Done) continue;
+                    shown++;
+                    _orders.Add(OrderRow(o, today, sym, i));
+                }
+            if (s.OrderQueueManual && s.OrderQueue.Count > 0) _orders.Add(Btn("ui.orders.auto_sort", () => _sim.Enqueue(new AutoSortOrdersCommand())));
             foreach (var o in s.Orders)
             {
                 // 끝난 주문은 7일 동안만 보여 준다
-                if (o.State == OrderState.Done && today - o.PickupDay - o.LateDays > 7) continue;
+                if (o.State != OrderState.Done || today - o.PickupDay - o.LateDays > 7) continue;
                 shown++;
-                var row = Row();
-                row.Add(Text(Loc.Get("ui.orders.order.line1", ClientName(o.ClientId), ProductName(o.ProductId), o.Delivered, o.Qty)));
-                string sub;
-                switch (o.State)
-                {
-                    case OrderState.Done: sub = Loc.Get("ui.orders.order.done", MoneyFormat.Format(o.Paid, sym), o.LateDays); break;
-                    case OrderState.Late: sub = Loc.Get("ui.orders.order.late", Math.Max(1, today - o.PickupDay)); break;
-                    case OrderState.Active when o.ReadyDay >= 0: sub = Loc.Get("ui.orders.order.ready", MoneyFormat.Format((long)o.UnitFee * o.Qty, sym)); break;
-                    default: sub = Loc.Get("ui.orders.order.active", Math.Max(0, o.PickupDay - today), MoneyFormat.Format((long)o.UnitFee * o.Qty, sym)); break;
-                }
-                var l = Sub(sub);
-                if (o.State == OrderState.Late) l.AddToClassList("row-warn");
-                row.Add(l);
-                _orders.Add(row);
+                _orders.Add(OrderRow(o, today, sym, -1));
             }
             if (shown == 0) _orders.Add(Muted(Loc.Get("ui.orders.no_orders")));
+        }
+
+        /// <summary>주문 한 줄. rank가 0 이상이면 순위와 순위 버튼을 붙인다.</summary>
+        VisualElement OrderRow(Order o, int today, string sym, int rank)
+        {
+            var s = _sim.State;
+            var row = Row();
+            if (rank >= 0) row.Add(Sub(Loc.Get(s.OrderQueue[rank].Count > 1 ? "ui.orders.rank.group" : "ui.orders.rank", rank + 1)));
+            row.Add(Text(Loc.Get("ui.orders.order.line1", ClientName(o.ClientId), ProductName(o.ProductId), o.Delivered, o.Qty)));
+            string sub;
+            switch (o.State)
+            {
+                case OrderState.Done: sub = Loc.Get("ui.orders.order.done", MoneyFormat.Format(o.Paid, sym), o.LateDays); break;
+                case OrderState.Late: sub = Loc.Get("ui.orders.order.late", Math.Max(1, today - o.PickupDay)); break;
+                case OrderState.Active when o.ReadyDay >= 0: sub = Loc.Get("ui.orders.order.ready", MoneyFormat.Format((long)o.UnitFee * o.Qty, sym)); break;
+                default: sub = Loc.Get("ui.orders.order.active", Math.Max(0, o.PickupDay - today), MoneyFormat.Format((long)o.UnitFee * o.Qty, sym)); break;
+            }
+            var l = Sub(sub);
+            if (o.State == OrderState.Late) l.AddToClassList("row-warn");
+            row.Add(l);
+            if (rank < 0 || s.OrderQueue.Count < 2 && s.OrderQueue[rank].Count < 2) return row;
+            var buttons = new VisualElement();
+            buttons.AddToClassList("row-buttons");
+            int id = o.Id;
+            var up = Btn("ui.orders.up", () => _sim.Enqueue(new MoveOrderCommand(id, -1)));
+            up.SetEnabled(rank > 0);
+            buttons.Add(up);
+            var down = Btn("ui.orders.down", () => _sim.Enqueue(new MoveOrderCommand(id, 1)));
+            down.SetEnabled(rank < s.OrderQueue.Count - 1);
+            buttons.Add(down);
+            if (s.OrderQueue[rank].Count > 1) buttons.Add(Btn("ui.orders.ungroup", () => _sim.Enqueue(new UngroupOrderCommand(id))));
+            var other = OrderPriority.GroupCandidate(s, id);
+            if (other != null)
+            {
+                int otherId = other.Id;
+                buttons.Add(Btn("ui.orders.group", () => _sim.Enqueue(new GroupOrdersCommand(id, otherId))));
+            }
+            row.Add(buttons);
+            return row;
+        }
+
+        static Button Btn(string key, Action onClick)
+        {
+            var b = new Button(onClick) { text = Loc.Get(key) };
+            b.AddToClassList("hud-btn");
+            return b;
         }
 
         string ClientName(string id)

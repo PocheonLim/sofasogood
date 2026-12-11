@@ -92,6 +92,9 @@ Game.Unity (MonoBehaviour)
 | `SetSpeed` | speedIndex | 0, 1, 2, 4배 |
 | `AcceptOffer` | offerId | 제안 → 진행 주문, 자재 트럭 예약 |
 | `DeclineOffer` | offerId | 제안 삭제 (코드 이름 `RejectOfferCommand`) |
+| `MoveOrder` | orderId, delta | 주문(묶음)의 순위를 올리거나 내린다 (이후 자동 정렬 끔) |
+| `GroupOrders` · `UngroupOrder` | orderId, otherId / orderId | 같은 품목 주문을 함께 진행으로 묶기 · 풀기 |
+| `AutoSortOrders` | | 픽업일 순 자동 정렬로 되돌리기 |
 | `AssignWorker` | workerId, stationId / null | 담당 지정. null = 담당 없음. M1.10R: 물류 담당(`"logistics"`)을 없앴다 (그 값은 무시) |
 | `SetMultitask` | bool | 전체 겸업 허용 토글 (기본 true) |
 | `HireCandidate` | candidateId | 고용 (한도 확인) |
@@ -260,7 +263,7 @@ docs/
 [
   {
     "id": "nightstand", "nameKey": "product.nightstand.name", "size": "small",
-    "palletCap": 20, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 8 }, "floorStackCap": 16, "assembledStackCap": 4,
+    "palletCap": 20, "loadCap": {"raw": {"cart": 8}, "cut": {"cart": 8}, "edged": {"cart": 8}, "assembled": {"cart": 8, "floor": 4}, "packed": {"cart": 8, "floor": 16}},
     "handling": { "loadAssemble": 1, "dropAssembled": 1, "loadPack": 1, "dropPacked": 1, "loadTruck": 1 },
     "route": [
       { "process": "cut",      "baseTime": 4.0, "requiredWorkers": 1 },
@@ -272,7 +275,7 @@ docs/
   },
   {
     "id": "bookshelf", "nameKey": "product.bookshelf.name", "size": "small",
-    "palletCap": 20, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 6 }, "floorStackCap": 12, "assembledStackCap": 4,
+    "palletCap": 20, "loadCap": {"raw": {"cart": 8}, "cut": {"cart": 8}, "edged": {"cart": 8}, "assembled": {"cart": 6, "floor": 4}, "packed": {"cart": 6, "floor": 12}},
     "handling": { "loadAssemble": 1, "dropAssembled": 1, "loadPack": 1, "dropPacked": 1, "loadTruck": 1 },
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
@@ -284,7 +287,7 @@ docs/
   },
   {
     "id": "bed", "nameKey": "product.bed.name", "size": "large",
-    "palletCap": 10, "cartCap": { "raw": 8, "cut": 8, "edged": 8, "packed": 8 }, "handCarryMax": { "raw": 1, "cut": 1, "edged": 1 }, "floorStackCap": 10, "assembledStackCap": 3,
+    "palletCap": 10, "loadCap": {"raw": {"cart": 8}, "cut": {"cart": 8}, "edged": {"cart": 8}, "assembled": {"cart": 6, "floor": 7}, "packed": {"cart": 8, "floor": 10}}, "handCarryMax": { "raw": 1, "cut": 1, "edged": 1 },
     "handling": { "loadAssemble": 1, "dropAssembled": 2, "loadPack": 2, "dropPacked": 2, "loadTruck": 2 },
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
@@ -298,9 +301,9 @@ docs/
 ```
 
 - **(M1 침대 공장)** `handling`: 단계별로 물건을 들 때 필요한 사람 수 (1 또는 2, 검증함). `loadAssemble` 조립대에 올리기 · `dropAssembled` 조립 완료품 내려놓기 · `loadPack` 포장대에 올리기 · `dropPacked` 포장품을 완료 대차에 내려놓기 · `loadTruck` 트럭에 싣기. 2면 두 사람이 함께 든다 (7.1 2인 들기).
-- **(M1 침대 공장)** `assembledStackCap`(≥ 1): 내려놓는 자리 한 칸에 쌓는 수. 칸 하나에는 한 품목만.
+- **(침대 공장 5차)** `loadCap[단계]`: 품목·단계별 적재 한도. `cart` = 대차 하나(`raw` 자재, `cut`·`edged` 공정 사이, `assembled` 조립품, `packed` 포장품), `floor` = 바닥 한 칸(`assembled` 내려놓는 자리, `packed` 출고 더미). 예전 `cartCap`·`floorStackCap`·`assembledStackCap`을 합쳤다. 침대: 자재 대차 8, 조립품 대차 6·바닥 7, 포장품 대차 8·바닥 10. 지금 조립품은 바닥에만 놓으므로 `assembled.cart`는 아직 쓰이지 않는다. 칸 하나에는 한 품목만.
 - **(침대 공장 3차)** `handCarryMax[stage]`(≥ 0, 선택): 한 사람이 자재·부품을 한 번에 손으로 드는 수 (`raw`·`cut`·`edged`). 없는 단계는 손으로 나르지 않는다.
-- `palletCap`: 자재 파렛트 하나에 실리는 수. `cartCap[stage]`: 대차 하나의 적재 한도 (`raw`와 대차로 내보내는 공정의 `doneStage`마다 필요, 검증함). `floorStackCap`: 출고 영역 바닥 더미 하나의 한도 (M1.5R.6).
+- `palletCap`: 자재 파렛트 하나에 실리는 수. `loadCap`의 `cart`는 `raw`와 대차로 내보내는 공정의 `doneStage`마다 필요하다 (검증함).
 - M1.10R 대차 크기를 다시 키운 이유: 흐름은 당겨 오기 규칙(`pullMinItems`, 다음 공정이 쉬면 2개만 있어도 가져가고 바쁘면 대차가 가득 찬다)이 정하므로 대차를 작게 할 필요가 없어졌다. 협탁·책장 raw/cut/edged 8, 침대 헤드 4. packed는 협탁 8, 책장 6, 침대 헤드 4.
 - 대차에는 **한 품목만** 싣는다 (7.1).
 - M1.6R: 대차를 작게(협탁·책장 4, 침대 헤드 2, 포장품은 조금 크게) 해서 공정 사이로 물건이 자주 흐르게 했다. "앞 공정이 쉬면 덜 찬 대차도 가져온다" 규칙은 그대로다.
@@ -315,7 +318,7 @@ docs/
     "materialIn": {
       "truckPos": [-1, 0], "workSpots": [[1, 1]],
       "palletSpots": [[0, 0], [1, 0], [2, 0]],
-      "stageCells": [[1, 3], [2, 3]]
+      "stageCells": [[0, 3], [1, 3]]
     },
     "outbound": {
       "cells": [[4, 6], [3, 6], [2, 6], [1, 6]],
@@ -323,8 +326,8 @@ docs/
     },
     "dockOut": { "truckPos": [-1, 7], "workSpots": [[0, 7]] },
     "stations": [
-      { "id": "st_cut",  "process": "cut",      "pos": [4, 1], "footprint": [1, 1],
-        "operatorSides": [2], "operatorSpots": [[4, 2]], "inputCart": [5, 1], "outputCart": [3, 1] },
+      { "id": "st_cut",  "process": "cut",      "pos": [4, 1], "footprint": [2, 1],
+        "operatorSides": [2], "operatorSpots": [[4, 2]], "inputCart": [5, 2], "outputCart": [3, 2] },
       { "id": "st_edge", "process": "edge",     "pos": [10, 1], "footprint": [3, 1],
         "operatorSides": [2], "operatorSpots": [[10, 2]], "inputCart": [9, 2], "outputCart": [13, 1], "autoOutput": true },
       { "id": "st_asm",  "process": "assemble", "pos": [10, 6], "footprint": [2, 1],
@@ -332,9 +335,9 @@ docs/
       { "id": "st_pack", "process": "pack",     "pos": [6, 6], "footprint": [1, 1],
         "operatorSides": [8, 2], "operatorSpots": [[6, 5], [6, 7]], "inputFrom": "st_asm", "outputCart": [5, 6] },
       { "id": "st_cut2", "process": "cut",      "pos": [6, 1], "footprint": [1, 1], "laneOf": "st_cut",
-        "operatorSides": [2], "operatorSpots": [[6, 2]], "outputCart": [7, 1] }
+        "operatorSides": [2], "operatorSpots": [[6, 2]], "outputCart": [7, 2] }
     ],
-    "carts": [[5, 1], [3, 1], [9, 2], [13, 1], [12, 6], [5, 6], [1, 3], [2, 3], [0, 2], [8, 0], [7, 1]],
+    "carts": [[5, 2], [3, 2], [9, 2], [13, 1], [12, 6], [5, 6], [0, 3], [1, 3], [0, 2], [8, 0], [7, 2]],
     "walls": []
   }
 ]
@@ -343,7 +346,7 @@ docs/
 - **(M1 침대 공장, 아래 옛 설명보다 우선)**
   - 그리드 14×9. 가공과 엣지 사이를 한 칸 더 벌렸다.
   - **(2차 피드백) 작업 자리는 작업대를 사이에 둔 마주 보는 두 변(키패드 8·2)뿐이다.** 4·6·대각선은 안 된다. `operatorSides`: 스테이션이 허용하는 변 (8, 2 중 하나 이상, 필수). `operatorSpots`는 모두 이 변에 있어야 한다 (검증함).
-  - **(4차) 가공은 3칸 라인이다.** 가운데 (5,1)이 원자재 투입 대차, 양 끝 (4,1)·(6,1)이 작업대, 그 바깥 (3,1)·(7,1)이 각자의 완료 대차. `laneOf`: 이 스테이션은 그 스테이션의 두 번째 자리다 — 투입 대차(`inputCart` 생략)·담당·고장을 주 스테이션과 함께 쓰고 완료 대차만 따로 둔다. 주 스테이션과 공정이 같아야 하고, 다른 자리의 자리일 수 없다 (검증함). 침대 엣지는 1인이라 작업 자리가 (10,2) 하나다.
+  - **(5차) 가공은 3칸 작업대다.** 작업대는 (4,1)~(6,1)(키패드 4·5·6). 직원은 같은 쪽 변의 양 끝 (4,2)·(6,2)(키패드 1·3)에 서고, 두 직원 사이 (5,2)(키패드 2)에 원자재 투입 대차, 각자 바깥쪽 (3,2)·(7,2)에 완료 대차를 둔다. 1명이면 한쪽만 쓴다. 데이터는 `st_cut`(2칸) + `st_cut2`(1칸, `laneOf`)이고 화면에는 한 블록으로 그린다. 자재 미리 싣기 자리는 자재 구역 길목(2,3)을 막지 않게 (0,3)·(1,3)으로 옮겼다. `laneOf`: 이 스테이션은 그 스테이션의 두 번째 자리다 — 투입 대차(`inputCart` 생략)·담당·고장을 주 스테이션과 함께 쓰고 완료 대차만 따로 둔다. 주 스테이션과 공정이 같아야 하고, 다른 자리의 자리일 수 없다 (검증함). 침대 엣지는 1인이라 작업 자리가 (10,2) 하나다.
   - 4·6 쪽 변은 대차·내려놓는 자리용이다. **(3차) 포장 완료 대차는 포장대의 출고 쪽(키패드 4)에 둔다.**
   - 조립대·포장대는 작업자가 위·아래(8·2)에 서고, 대차와 내려놓는 자리는 작업대 양 끝에 둔다. 조립 `dropSpots`는 조립대와 포장대 사이 한 줄 3칸.
   - `materialIn.cartSpot`은 없앴다. `stageCells`: 자재를 미리 실은 대차를 세우는 칸 (가공 옆).
@@ -393,11 +396,12 @@ docs/
 
 ```json
 [
-  { "id": "client_a", "nameKey": "client.a.name", "products": { "bed": 1, "nightstand": 0, "bookshelf": 0 }, "qty": [4, 10], "leadDays": [18, 26], "feeMultiplier": 1.0 },
-  { "id": "client_b", "nameKey": "client.b.name", "products": { "bed": 1, "bookshelf": 0 }, "qty": [3, 8], "leadDays": [22, 32], "feeMultiplier": 1.1 }
+  { "id": "client_a", "nameKey": "client.a.name", "dealType": "subcontract", "products": { "bed": 1, "nightstand": 0, "bookshelf": 0 }, "qty": [4, 10], "leadDays": [18, 26], "feeMultiplier": 1.0 },
+  { "id": "client_b", "nameKey": "client.b.name", "dealType": "subcontract", "products": { "bed": 1, "bookshelf": 0 }, "qty": [3, 8], "leadDays": [22, 32], "feeMultiplier": 1.1 }
 ]
 ```
 
+- (침대 공장 5차) `dealType`: 거래 성격 — `subcontract`(하청: 적은 마진, 대량) · `store`(매장: 소량, 높은 마진) · `direct`(대기업 직거래). `qty` 최대는 출고 영역에 다 들어가는 수(출고 칸 × 포장품 대차 한도)까지 키울 수 있다 (검증함). 지금의 작은 수량은 테스트용이다.
 - (M1 침대 공장) `products` 가중치 0 = 당분간 주문하지 않음. 1단계 거래처는 침대만 주문한다 (협탁·책장 데이터는 남겨 둔다). 거래처마다 가중치 합은 1 이상.
 - 침대는 자재 1묶음 = 침대 1개 (부품 흐름은 `docs/specs/parts-assembly.md`, M2~M3 후보). 침대 엣지는 1인(기계), 조립은 2인 작업.
 
@@ -444,7 +448,6 @@ docs/
     "carrySpeedMultiplier": { "small": 0.9, "large": 0.6 },
     "pairCarrySpeedMultiplier": 0.6,
     "soloLargeCarrySpeedMultiplier": 0.4,
-    "pairWaitTimeout": 5.0,
     "stallWarnSeconds": 30.0,
     "prestageMaxItems": 1,
     "pullMinItems": 2,
@@ -458,7 +461,8 @@ docs/
     "handCarryTrips": 4,
     "keepSpareCarts": 2,
     "stockMaxCarts": 3,
-    "teamRestSeconds": 2.0
+    "ownerYieldSeconds": 1.0,
+    "mergeMaxItems": 2
   },
   "money": { "clerkMarginBands": [0.0, 0.1, 0.25], "clerkVariants": 2 }
 }
@@ -473,6 +477,7 @@ docs/
 - `logistics.towWaitSeconds` (> 0): 끄는 대차가 다른 끌려가는 대차에 막혀 이만큼 기다리면 다른 길을 찾거나 비켜선다. `towYieldSeconds` (> 0): 비켜서서 기다리는 최대 시간. `clearRetrySeconds` (> 0): 막는 대차 치우기를 다시 시도하는 간격. `clearStuckSeconds` (> 0): 치우다 이만큼 나아가지 못하면 그만둔다.
 - (침대 공장 3차) `logistics.regripSeconds` (≥ 0): 대차를 밀다가 당기기로(또는 반대로) 잡는 방향을 바꾸는 시간. `directCarryMaxTiles` (≥ 0): 포장대에서 출고 칸까지 이 칸 수 안이면 포장품을 손으로 바로 옮길 수 있다. `handCarryTrips` (≥ 0): 자재·부품을 손으로 나르는 최대 왕복 횟수.
 - (침대 공장 4차) `logistics.keepSpareCarts` (≥ 0): 남겨 두려는 빈 대차 수. 남는 빈 대차가 이 수 이상이면 포장품을 대차째 출고에 두고, 이보다 적으면 앞 공정이 막히기 직전으로 보고 2인 조립을 시작한다. `stockMaxCarts` (≥ 0): 조립대 쪽에 모아 두는 엣지 완료 대차 한도. `teamRestSeconds` (≥ 0): 이만큼 할 일 없이 쉰 직원은 짝이 될 수 있다.
+- (침대 공장 5차) `logistics.ownerYieldSeconds` (≥ 0): 쉬는 담당에게 일을 양보하는 시간. 이보다 오래 쉬고 있으면 다른 직원이 그 일을 한다. `mergeMaxItems` (≥ 0): 합치기 — 이 수 이하로 남은 대차의 물건을 작업 중인 대차로 옮긴다.
 - `logistics.prestageMaxCarts` (M1 침대 공장, ≥ 0): 할 일 없는 직원이 미리 실어 가공 옆(`stageCells`)에 세워 두는 대차 수 한도.
 
 - `packHaulAlert*`(물류 담당 권유 알림)는 M1.10R에서 물류 담당과 함께 없앴다.
@@ -554,13 +559,15 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - **포장 → 출고**: 출고 칸이 `directCarryMaxTiles` 안이고 비용이 낮으면 손으로 바로(침대는 둘이) 출고 칸에 내려놓는다. 아니면 포장 완료 대차에 쌓는다.
 - **트럭 최우선** (`WorkerSystem.Truck`, 아래 "도크 일"의 1순위·보조 규칙을 대신한다): 트럭이 있으면 하역 1명, 상차 1명(`loadTruck` 2면 2명)을 바로 부른다. 순서는 쉬는 직원 → 담당 일을 막 하려던 직원·기다리는 직원 → 대차를 끌던 직원(그 칸에 세우고 감), 같으면 가까운 순. 작업 중인 직원은 지금 물건 하나를 끝내고, 손에 물건을 든 직원은 그것을 내려놓은 뒤 간다.
 
-**M1 침대 공장 4차: 2인 팀 (위 규칙보다 우선).** 구현은 `WorkerSystem.Team`.
-- **팀**: 조립·포장이 2인 작업인 물건(침대)은 두 직원이 팀(`Worker.MateId`)이 되어 조립 → 들어 옮기기 → 포장 → 내려놓기를 그 물건이 끝날 때까지 같이 한다. 팀원은 다른 들기에 끼지 않고 트럭에도 불려 가지 않는다 (상차할 다른 직원이 2명이 안 될 때만 팀이 같이 간다). 팀이 끝나고 할 2인 일이 남아 있으면 같은 팀이 이어 한다.
-- **속도**: 2명이면 1.0배, 1명이면 0.5배 (`understaffMultiplier` 2). 옮기기·내려놓기는 2명일 때만. 직원이 1명뿐일 때만 혼자 느리게 한다.
-- **짝**: 조립·포장 담당 2명이 먼저, 그다음 자기 담당에 할 일이 없는 직원 중 가까운 순. 자기 담당에 일이 있는 직원은 부르지 않는다. 예외는 빈 대차가 모자라 앞 공정이 어차피 막힐 때다.
-- **시작 시점**: 2인 조립은 다음 중 하나일 때 시작한다 — 앞 공정(가공·엣지)에 할 일이 없음 / 남는 빈 대차가 `keepSpareCarts`보다 적음 / 조립·포장 담당이 합쳐 2명 이상. 그 전에는 앞 공정을 하고, 찬 엣지 완료 대차를 조립대 쪽 빈 바닥에 모은다 (`HaulTask.Stock`, 최대 `stockMaxCarts`대). 앞 공정이 다시 생겨도 이미 시작한 물건은 끝낸다.
-- **싣기**: 대차에는 `cartCap`까지, 남은 것이 그보다 적으면 남은 전부를 싣는다. 하역이 끝나지 않았으면 기다렸다 싣는다.
-- **포장 완료품**: 포장대 옆에 대차가 있으면 거기에 모은다. 대차가 차거나 그 주문 수량이 다 모이면 한 번에 출고로 옮긴다. 남는 빈 대차가 `keepSpareCarts` 이상이면 대차째 두고, 모자라면 내려 쌓고 빈 대차를 가져온다. 포장대 옆에 대차가 없을 때만 둘이 바로 출고로 들고 간다.
+**M1 침대 공장 5차: 공장 자동화 원칙 (위·아래 규칙보다 우선).** 원칙은 CLAUDE.md "공장 자동화 원칙". 구현은 `WorkerSystem.Pair`. 4차의 2인 팀(`MateId`)·시작 시점 규칙은 없앴다.
+- **판단 순서**: 트럭 → 서 있는 작업대의 다 만든 물건 옮기기 → 하던 도움 → 자기 담당 → 다른 공정(높은 순위 주문의 물건이 기다리는 곳부터, 같으면 공정 순서) → 가까운 혼자 들기에 짝 되기 → 대차 옮기기 지시 → 합치기 → 미리 싣기 → 앞 공정 기다리기 → 쉬기. 다른 공정의 담당이 쉰 지 `ownerYieldSeconds`가 안 됐거나 도크 일 중이면 먼저 다른 일을 찾고, 다른 일이 없으면 도크 일 중인 담당의 일은 대신한다.
+- **2인 작업**: 조립·포장은 혼자도 시작한다 (0.5배). 빈 작업 자리가 있으면 손이 빈 직원이 합류해 2배가 된다. 정원 2명 — 작업 자리가 둘이고 들기의 짝도 한 명뿐이다.
+- **들기**: 같은 작업대 건너편 사람 → 쉬는 직원 순으로 짝이 된다. 아무도 없으면 기다리지 않고 혼자 든다 (`HaulTask.Solo`, `soloLargeCarrySpeedMultiplier`).
+- **조립 → 포장**: 포장대가 비었고 바닥에 먼저 할 물건이 없으면 내려놓지 않고 바로 포장대에 올린다.
+- **나눠 가기**: 둘이 포장대에 올린 뒤 다음 조립이 남았고 쉬는 셋째가 있으면, 한 명(조립 담당)은 조립을 시작하러 가고 셋째가 포장에 들어간다. 포장을 마친 둘 중 한 명은 혼자 조립하는 사람을 도우러 가고 남은 사람이 혼자 내린다.
+- **합치기**: 앞 공정 완료 대차(첫 공정은 파렛트)에 `mergeMaxItems`개 이하가 남았고 다음 공정 투입 대차가 쓰이는 중이면, 일 없는 직원이 손으로 들어 그 투입 대차로 옮긴다.
+- **싣기**: 대차에는 `loadCap`까지, 남은 것이 그보다 적으면 남은 전부를 싣는다. 하역이 끝나지 않았으면 기다렸다 싣는다.
+- **포장 완료품**: 포장대 옆 대차에 모은다. 대차가 차거나 그 주문 수량이 다 모이면 한 번에 **픽업 트럭에 가장 가까운 빈 출고 칸**으로 옮긴다. 남는 빈 대차가 `keepSpareCarts` 이상이면 대차째 두고, 모자라면 내려 쌓고 빈 대차를 가져온다. 다른 품목이 나오면 대차를 닫아 먼저 치운다.
 
 **M1.10R 담당 우선순위 (아래 M1.6R·우선순위 목록보다 우선).** 상세: `docs/specs/M1R-logistics.md` 15장 (공정별 동작은 14장).
 - 담당은 "우선순위"다. 물류 담당은 없다 (M1.10R 제거). 담당 값은 스테이션 ID 또는 null.
@@ -644,19 +651,16 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 - 제안 생성: 매일 확률 `1 / meanDaysBetweenOffers`. 거래처를 무작위로 고르고 `products` 가중치로 품목을 고른다. 수량과 납기는 범위 안에서, 단가 = `subcontractFee` 범위 안 무작위 × `feeMultiplier` (10 단위 반올림).
 - 열린 제안이 `maxOpenOffers`면 만들지 않는다. 제안은 `offerExpireDays` 뒤 사라진다.
 - 진행 중 주문이 `maxActiveOrders`면 수락할 수 없다 (UI 버튼 비활성 + 이유 표시).
+- **순위·묶기 (침대 공장 5차, `OrderPriority`)**: `GameState.OrderQueue`는 순위 순서의 묶음 목록이다. 기본은 픽업일 순 자동 정렬이고, 유저가 주문 패널에서 순위를 올리고 내리거나 같은 품목 주문을 "함께 진행"으로 묶을 수 있다 (다른 품목은 안 됨). 모든 공정은 순위가 높은 주문의 물건부터 처리한다: 순위 → (묶음 안에서) 수량이 적은 주문 → 픽업일 → ID. 대차는 한 품목만 싣지만 다른 주문 물건이 섞일 수 있다.
 - 주문 = `Order { id, clientId, productId, qty, unitFee, acceptedDay, pickupDay, delivered, state }`.
 
 ### 7.5 트럭
 
 - **자재 트럭**: 수락 `materialTruckDelayDays`일 뒤 시작 시각에 (첫 제안은 `firstOffer.materialDelayDays`, 0이면 바로) `materialIn` 앞에 도착한다. 직원이 하역(7.3 도크 일)을 끝내면 떠난다. 도크마다 트럭은 한 대씩이고, 먼저 예약된 트럭이 먼저 댄다.
-- **(침대 공장 3차) 픽업 트럭은 그 주문의 포장 완료품이 출고 영역에 하나라도 있을 때만 온다.** 없으면 오지 않고(`Truck.Skipped`) 다음 날 다시 확인한다. 지연 판정은 그대로다: 픽업일 + `pickupWaitDays`까지 오지 못했으면 `Late`.
-- **픽업 트럭**: 픽업일 시작 시각에 `dockOut`에 도착한다. 창고에 그 주문의 완성품이 있으면 상차한다. `pickupWaitDays` 동안 기다리며 그동안 완성되는 것도 싣는다. 시간이 지나면 실은 만큼 가지고 떠난다.
+- **픽업 트럭 (침대 공장 5차)**: 그 주문의 남은 수량이 **모두 출고 영역에 있을 때만** 온다. 일부만 싣지 않고, 다 실을 때까지 떠나지 않는다. 픽업일이 지나도 다 모일 때까지 오지 않고(`retryTruckEveryDays`마다 다시 본다) 지연 패널티는 계속 붙는다. 픽업일 + `pickupWaitDays`까지 다 싣지 못하면 `Late`. 여러 트럭이 올 수 있으면 순위가 높은 주문의 트럭이 먼저 댄다.
 - **일찍 가져가기 (M1.7R)**: 진행 주문의 완성품이 남은 수량만큼 모두 출고 영역(바닥 더미, 출고 칸에 세운 대차)에 모이면 "납품 준비 완료"(`Order.ReadyDay`, 이벤트 `OrderReady`, 토스트·주문 패널 표시)가 되고, 픽업일 전이라도 **다음 날 시작에** 픽업 트럭이 온다 (예약된 픽업 트럭의 도착일을 당긴다). 상차가 끝나면 바로 입금하고 지연은 0이다. 다음 날이 이미 픽업일이면 그대로 픽업일에 온다.
-- 일찍 온 트럭이 기다림 안에 다 싣지 못하고 떠나도 픽업일 전이면 늦은 게 아니다 (`Late`가 되지 않고 `retryTruckEveryDays` 뒤 다시 온다). 픽업일까지 준비가 안 되면 지금처럼 픽업일에 오고 아래 지연 규칙을 적용한다.
 - 동시 진행 주문은 `maxActiveOrders` 3 유지 (4건은 2단계 공장 해금 보상, GDD 메모).
-- 픽업 트럭은 기다림이 끝나고 상차 중인 직원이 없을 때 떠난다 (들고 오는 중이면 다 싣고 떠난다).
-- 픽업일 이후 다 싣지 못하고 떠나면 주문은 `Late`가 된다. `retryTruckEveryDays`마다 다시 와서 남은 수량을 싣는다 (다음 날 시작 시각).
-- 지연 일수 = 첫 트럭이 기다리는 동안 다 실으면 0, `Late`였으면 max(1, 다 실은 날 − 픽업일).
+- 지연 일수 = `Late`가 되기 전에 다 실으면 0, `Late`였으면 max(1, 다 실은 날 − 픽업일).
 - 실린 아이템은 주문이 끝날 때 공장에서 지운다.
 - 주문이 끝나면 대금 = `unitFee * qty * (1 - min(maxPenalty, penaltyPerDay * lateDays))`. 입금은 마지막 상차 때 한다.
 
@@ -733,7 +737,7 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | 상단 HUD | 회사명, 날짜, 현금, 배속 버튼(일시정지/1/2/4), 줌 버튼 |
 | 시작 카메라 | 맵 중심에서 `StartHudOffsetPx`(16 월드 픽셀)만큼 맵을 아래로 내려 맨 위 파렛트 개수 라벨이 HUD에 가리지 않게 한다 |
 | 오른쪽 패널 탭 | 주문(제안 목록 + 진행 주문, 수락·거절), 직원(목록·지원자·고용·해고), 공장(스테이션 상태, 수리 호출, 겸업 토글) |
-| 주문 패널 (M1.6 구현) | HUD 현금 옆 "주문" 버튼으로 연다. 제안: 거래처·품목·수량, 단가·합계·납기·마감까지 남은 일, 수락·거절. 한도가 차면 수락을 끄고 "진행 주문이 가득 찼습니다 (최대 n건)". 진행 주문: 납품 수/수량, 픽업까지 남은 일·대금, 늦음은 빨간 글자, 끝난 주문은 7일 동안 입금액과 지연 일수를 보여 준다. 겸업 토글은 UI에 두지 않는다 (테스트용) |
+| 주문 패널 (M1.6 구현) | HUD 현금 옆 "주문" 버튼으로 연다. 제안: 거래처·품목·수량, 단가·합계·납기·마감까지 남은 일, 수락·거절. 한도가 차면 수락을 끄고 "진행 주문이 가득 찼습니다 (최대 n건)". 진행 주문: 납품 수/수량, 픽업까지 남은 일·대금, 늦음은 빨간 글자, 끝난 주문은 7일 동안 입금액과 지연 일수를 보여 준다. **(5차)** 진행 주문은 순위 순서로 보이고 주문마다 순위 올리기·내리기·함께 진행(같은 품목이 있을 때)·묶음 풀기 버튼, 유저가 바꿨으면 "픽업일 순으로 되돌리기". 겸업 토글은 UI에 두지 않는다 (테스트용) |
 | 트럭 (M1.6 구현) | 도크 바깥 칸에 1×2 상자(자재 흰색, 픽업 남색)로 0.6초 동안 들어오고, 라벨 "자재 n"(남은 수) · "상차 a/b" |
 | 직원 카드 | 이름, 능력치 4개 막대, 월급, 담당, 상태 |
 | 토스트 | 화면 왼쪽 아래, 최대 4개, 4초 |
@@ -764,7 +768,8 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 | `LogisticsSoakTests` | (M1.5R.8) 시작 직원 + 조립 1명, 주마다 디버그 주문 2개월 + 비우기, 하루 한 번 출고 완성품을 실어 감(트럭 대신): 매 스텝 아이템 보존, 정체 경고 0, 모두 출하, 같은 시드 같은 결과. 운반 시간 비율 측정 출력 |
 | `ShippingAssignTests` | (M1.5R.7, M1.7R) logistics 배치와 대기 자리, 끌기 전 운반 일 놓기, 물류 담당이 출고 이동·자재 싣기·배달, 바쁠 때 생산 직원이 대신, 미리 세워 두기, 없으면 포장 작업자, 옛 값 warehouse 무시 |
 | `OutboundTests` | (M1.5R.6) 같은 품목 덜 찬 더미 먼저, `floorStackCap`·품목 섞지 않음, 내리는 시간, 바닥 가득 → 대차째 두기와 빈 대차 반납, 자리 생기면 정리 |
-| `PairTeamTests` | (침대 공장 4차) 2인 팀, 멈춤 재현, 짝 부르기, 2인 공정 시작 시점, 8개 싣기, 포장품 모으기, 가공 라인, 2~6명 12주 |
+| `PairWorkTests` | (침대 공장 5차) 혼자 조립 → 합류, 정원 2명, 2배, 담당 선호, 합치기, 바로 포장대로, 3명 흐름, 2~6명 12주 |
+| `OrderPriorityTests` | (침대 공장 5차) 4개 먼저·8개 먼저·묶기, 자동 정렬, 섞인 대차, 트럭에 가까운 출고 칸 |
 | `AssemblyDropTests`, `PairCarryTests` | (M1.5R.5) 조립 → 내려놓는 자리, 포장 들어 오기, 2인 운반 조건·속도·짝 기다림 |
 | `MaterialTests` | (M1.5R.4) 파렛트 단위·넘침 경고, 싣는 시간, 픽업일 우선, 일부만 찬 대차 당겨 가기, 자재 적재 자리 빈 대차 |
 | `DeadlockTests` | (M1.5R) 교착 방지 세 경우, 자재 적재 자리 반납 제한, 정체 경고 한 번·초기화 |

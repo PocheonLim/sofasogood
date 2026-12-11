@@ -1,4 +1,4 @@
 [
-  { "id": "client_a", "nameKey": "client.a.name", "products": { "bed": 1, "nightstand": 0, "bookshelf": 0 }, "qty": [4, 10], "leadDays": [18, 26], "feeMultiplier": 1.0 },
-  { "id": "client_b", "nameKey": "client.b.name", "products": { "bed": 1, "bookshelf": 0 }, "qty": [3, 8], "leadDays": [22, 32], "feeMultiplier": 1.1 }
+  { "id": "client_a", "nameKey": "client.a.name", "dealType": "subcontract", "products": { "bed": 1, "nightstand": 0, "bookshelf": 0 }, "qty": [4, 10], "leadDays": [18, 26], "feeMultiplier": 1.0 },
+  { "id": "client_b", "nameKey": "client.b.name", "dealType": "subcontract", "products": { "bed": 1, "bookshelf": 0 }, "qty": [3, 8], "leadDays": [22, 32], "feeMultiplier": 1.1 }
 ]

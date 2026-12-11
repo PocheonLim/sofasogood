@@ -67,7 +67,7 @@ namespace SofaSoGood.Core.Systems
 
     /// <summary>
     /// 트럭 도착·출발과 대금 (SPEC 7.5, M1.6). 하역·상차 동작은 직원이 한다 (WorkerSystem.Dock).
-    /// 자재 트럭은 수락 다음 날 시작에, 픽업 트럭은 픽업일 시작에, 출고 영역에 실을 것이 있을 때만 온다 (없으면 생긴 다음 날). 같은 도크에는 한 대씩 선다 (나머지는 순서를 기다림).
+    /// 자재 트럭은 수락 다음 날 시작에, 픽업 트럭은 픽업일 시작에, 주문 수량이 모두 출고 영역에 있을 때만 온다 (아니면 다음 날 다시 보고, 지연 패널티는 계속 붙는다). 같은 도크에는 한 대씩 선다 (나머지는 순서를 기다림).
     /// 일찍 가져가기 (M1.7R): 주문 수량이 모두 출고 영역에 모이면 픽업일 전이라도 다음 날 시작에 픽업 트럭이 온다.
     /// </summary>
     public sealed class TruckSystem : ISimSystem
@@ -76,67 +76,63 @@ namespace SofaSoGood.Core.Systems
         public void Step(GameState s, StepContext ctx)
         {
             var ev = ctx.Data.Events;
+            OrderPriority.Refresh(s);
             CheckReady(s, ctx);
-            for (int i = 0; i < s.Trucks.Count; i++)
-            {
-                var t = s.Trucks[i];
-                if (t.Docked || t.ArriveDay > s.TotalDays + 1e-9 || DockedTruck(s, t.Kind) != null) continue;
-                if (t.Kind == TruckKind.Pickup && !MayCome(s, ctx, t)) continue;
-                t.Docked = true;
-                if (t.Kind == TruckKind.Pickup) t.LeaveDay = s.TotalDays + ev.Truck.PickupWaitDays;
-                ctx.Events.Emit(new TruckArrived(t.Id, t.Kind, t.OrderId));
-            }
+            Dock(s, ctx, TruckKind.Material);
+            Dock(s, ctx, TruckKind.Pickup);
             for (int i = s.Trucks.Count - 1; i >= 0; i--)
             {
                 var t = s.Trucks[i];
                 if (!t.Docked) continue;
                 if (t.Kind == TruckKind.Material)
                 {
-                    if (t.Remaining > 0) continue;
-                    Leave(s, ctx, i);
+                    if (t.Remaining <= 0) Leave(s, ctx, i);
                     continue;
                 }
                 var order = s.Order(t.OrderId);
                 if (order == null) { Leave(s, ctx, i); continue; }
-                if (order.Delivered >= order.Qty)
-                {
-                    Complete(s, ctx, order);
-                    Leave(s, ctx, i);
-                    continue;
-                }
-                // 기다릴 시간이 지났고 지금 손에 들고 오는 사람이 없으면 실은 만큼 가지고 떠난다
-                if (s.TotalDays + 1e-9 < t.LeaveDay || LoaderActive(s, t.Id)) continue;
-                // 일찍 온 트럭이 다 못 실었으면 늦은 게 아니다 (픽업일 전): 다음 날 다시 온다
-                if (order.State == OrderState.Active && s.TotalDays + 1e-9 >= order.PickupDay)
-                {
-                    order.State = OrderState.Late;
-                    ctx.Events.Emit(new OrderLate(order.Id));
-                }
+                if (order.Delivered < order.Qty) continue; // 다 실을 때까지 서 있는다 (일부만 싣고 떠나지 않는다)
+                Complete(s, ctx, order);
                 Leave(s, ctx, i);
-                s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Pickup, OrderId = order.Id, ArriveDay = Math.Floor(s.TotalDays + 1e-9) + ev.Late.RetryTruckEveryDays });
+            }
+            // 픽업일 + pickupWaitDays까지 다 싣지 못하면 늦은 주문 (트럭이 왔든 안 왔든)
+            for (int i = 0; i < s.Orders.Count; i++)
+            {
+                var o = s.Orders[i];
+                if (o.State != OrderState.Active || s.TotalDays + 1e-9 < o.PickupDay + ev.Truck.PickupWaitDays) continue;
+                o.State = OrderState.Late;
+                ctx.Events.Emit(new OrderLate(o.Id));
             }
         }
 
-        /// <summary>
-        /// 픽업 트럭이 지금 와도 되는지: 그 주문에 실을 포장 완료품이 출고 영역에 하나라도 있을 때만. 없으면 오지 않고 다음 날 다시 본다.
-        /// 지연 판정은 그대로다: 픽업일 + pickupWaitDays까지 실은 것이 없으면 늦은 주문이 된다.
-        /// </summary>
+        /// <summary>그 종류의 도크가 비었으면 도착한 트럭 중 주문 순위가 가장 높은 것을 세운다. 픽업 트럭은 주문 수량이 출고에 다 모였을 때만 온다.</summary>
+        static void Dock(GameState s, StepContext ctx, TruckKind kind)
+        {
+            if (DockedTruck(s, kind) != null) return;
+            Truck best = null;
+            int bestRank = 0;
+            for (int i = 0; i < s.Trucks.Count; i++)
+            {
+                var t = s.Trucks[i];
+                if (t.Kind != kind || t.ArriveDay > s.TotalDays + 1e-9) continue;
+                if (kind == TruckKind.Pickup && !MayCome(s, ctx, t)) continue;
+                int rank = OrderPriority.Rank(s, t.OrderId);
+                if (best != null && rank >= bestRank) continue;
+                best = t;
+                bestRank = rank;
+            }
+            if (best == null) return;
+            best.Docked = true;
+            ctx.Events.Emit(new TruckArrived(best.Id, best.Kind, best.OrderId));
+        }
+
+        /// <summary>픽업 트럭이 지금 와도 되는지: 주문 수량이 모두 출고 영역에 있을 때만. 아니면 오지 않고 retryTruckEveryDays 뒤에 다시 본다.</summary>
         static bool MayCome(GameState s, StepContext ctx, Truck t)
         {
             var order = s.Order(t.OrderId);
-            if (order == null) return true;
-            bool any = CountInOutbound(s, ctx, order) > 0;
-            if (!any)
-            {
-                t.Skipped = true;
-                t.ArriveDay = Math.Floor(s.TotalDays + 1e-9) + 1;
-            }
-            if (t.Skipped && order.State == OrderState.Active && s.TotalDays + 1e-9 >= order.PickupDay + ctx.Data.Events.Truck.PickupWaitDays)
-            {
-                order.State = OrderState.Late;
-                ctx.Events.Emit(new OrderLate(order.Id));
-            }
-            return any;
+            if (order == null || CountInOutbound(s, ctx, order) >= order.Qty - order.Delivered) return true;
+            t.ArriveDay = Math.Floor(s.TotalDays + 1e-9) + ctx.Data.Events.Late.RetryTruckEveryDays;
+            return false;
         }
 
         /// <summary>

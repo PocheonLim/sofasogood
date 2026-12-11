@@ -344,70 +344,6 @@ namespace SofaSoGood.Core.Systems
             return new HaulTask { Kind = HaulKind.Carry, StationIndex = index, ItemId = bi.Id, SourceSpot = best.Id };
         }
 
-        /// <summary>
-        /// 조립 완료 직후 2인 운반 판단 (M1R 2.5): 큰 가구, 받는 스테이션 담당 없음, 그 작업대가 비었고 들고 오는 사람 없음,
-        /// 조립 자리에 작업 중인 직원 2명 → 둘이 들고 출발. 한 명뿐이고 짝(그 공정 담당)이 다른 일 중이면 pairWaitTimeout까지 기다린다.
-        /// </summary>
-        public static PairResult TryPairCarry(GameState s, StepContext ctx, int index, Item item)
-        {
-            int to = CarryTarget(ctx, index);
-            if (to < 0 || ctx.Data.Product(item.ProductId).Size != "large") return PairResult.No;
-            var toDef = ctx.Factory.Stations[to];
-            for (int i = 0; i < s.Workers.Count; i++) if (s.Workers[i].Assignment == toDef.Id) return PairResult.No;
-            if (s.Stations[to].Current >= 0 || CarryHeadingTo(s, to)) return PairResult.No;
-            var st = s.Stations[index];
-            Worker a = null, b = null;
-            for (int i = 0; i < s.Workers.Count; i++)
-            {
-                var w = s.Workers[i];
-                if (!w.IsWorkingAt(st.Id)) continue;
-                if (a == null) a = w;
-                else if (b == null) b = w;
-            }
-            if (b != null)
-            {
-                StartPair(s, ctx, to, item, a, b);
-                return PairResult.Started;
-            }
-            if (a != null && st.PairWait < ctx.Data.Balance.Logistics.PairWaitTimeout - 1e-9)
-            {
-                for (int i = 0; i < s.Workers.Count; i++)
-                {
-                    var o = s.Workers[i];
-                    if (o != a && o.Assignment == st.Id && !o.IsWorkingAt(st.Id))
-                    {
-                        st.PairWait += ctx.Dt;
-                        return PairResult.Wait;
-                    }
-                }
-            }
-            return PairResult.No;
-        }
-
-        static void StartPair(GameState s, StepContext ctx, int to, Item item, Worker leader, Worker follower)
-        {
-            var ops = ctx.Factory.Stations[to].OperatorSpots;
-            item.State = ItemState.Carried;
-            item.Location = "worker." + leader.Id;
-            leader.Task = new HaulTask { Id = s.NextTaskId++, Kind = HaulKind.PairCarry, StationIndex = to, ItemId = item.Id, PartnerId = follower.Id, Phase = HaulPhase.CarryToTable };
-            follower.Task = new HaulTask { Id = s.NextTaskId++, Kind = HaulKind.PairCarry, StationIndex = to, ItemId = item.Id, PartnerId = leader.Id, Phase = HaulPhase.PairFollow };
-            ClearForTask(leader);
-            ClearForTask(follower);
-            leader.TargetSpot = ops[0];
-            leader.HasTargetSpot = true; // 경로는 다음 스텝 WorkerSystem이 만든다
-            follower.HasTargetSpot = false;
-            follower.X = leader.X; // 시뮬레이션 위치는 리더와 같다 (Prev는 그대로 두어 화면에서 붙어 오게)
-            follower.Y = leader.Y;
-            ProductionOps.NoteProgress(s);
-        }
-
-        static void ClearForTask(Worker w)
-        {
-            w.TargetStation = null;
-            w.Helping = false;
-            w.ClearPath();
-        }
-
         // ───────────── 당겨 오기 ─────────────
 
         /// <summary>
@@ -468,7 +404,7 @@ namespace SofaSoGood.Core.Systems
         {
             spot = null;
             Cart best = null;
-            double bestDay = 0;
+            Item bestItem = null;
             var all = ctx.Spots.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -480,10 +416,10 @@ namespace SofaSoGood.Core.Systems
                 var first = s.Item(c.Items[ProductionOps.PickEarliest(s, c.Items)]);
                 if (ProductionOps.NextProcess(ctx.Data, first) != process) continue;
                 if (!IsPullable(s, ctx, sp, c)) continue;
-                if (best == null || first.PickupDay < bestDay)
+                if (best == null || OrderPriority.Before(s, first, bestItem))
                 {
                     best = c;
-                    bestDay = first.PickupDay;
+                    bestItem = first;
                     spot = sp;
                 }
             }
@@ -563,20 +499,32 @@ namespace SofaSoGood.Core.Systems
         /// <summary>예약되지 않은 빈 대차가 서 있는 출고 칸 (맞바꾸기용). 없으면 null.</summary>
         public static Spot OutboundWithEmptyCart(GameState s, StepContext ctx, out Cart cart)
         {
+            cart = null;
+            Spot best = null;
             foreach (var sp in ctx.Spots.Outbound)
             {
                 var c = s.CartAt(sp.Id);
-                if (c != null && c.IsEmpty && c.ReservedBy < 0 && !SpotTargeted(s, sp.Id)) { cart = c; return sp; }
+                if (c == null || !c.IsEmpty || c.ReservedBy >= 0 || SpotTargeted(s, sp.Id) || (best != null && TruckDist(ctx, sp) >= TruckDist(ctx, best))) continue;
+                cart = c;
+                best = sp;
             }
-            cart = null;
-            return null;
+            return best;
         }
 
-        /// <summary>출고 영역의 첫 빈 칸. 없으면 null.</summary>
+        /// <summary>출고 영역의 빈 칸 중 픽업 트럭에 가장 가까운 칸. 없으면 null.</summary>
         public static Spot FreeOutbound(GameState s, StepContext ctx)
         {
-            foreach (var sp in ctx.Spots.Outbound) if (SpotFree(s, sp.Id)) return sp;
-            return null;
+            Spot best = null;
+            foreach (var sp in ctx.Spots.Outbound)
+                if (SpotFree(s, sp.Id) && (best == null || TruckDist(ctx, sp) < TruckDist(ctx, best))) best = sp;
+            return best;
+        }
+
+        /// <summary>출고 칸에서 상차 자리까지의 거리.</summary>
+        static int TruckDist(StepContext ctx, Spot sp)
+        {
+            var d = ctx.Factory.DockOut.WorkSpots[0];
+            return System.Math.Abs(sp.Pos.X - d.X) + System.Math.Abs(sp.Pos.Y - d.Y);
         }
 
         // ───────────── 바닥 더미 (M1.5R.6) ─────────────
@@ -592,8 +540,7 @@ namespace SofaSoGood.Core.Systems
                 var f = s.FloorAt(sp.Id);
                 if (f != null && f.ProductId == productId && f.Items.Count < cap && s.CartAt(sp.Id) == null) return sp;
             }
-            foreach (var sp in ctx.Spots.Outbound) if (SpotFree(s, sp.Id)) return sp;
-            return null;
+            return FreeOutbound(s, ctx);
         }
 
         /// <summary>대차에서 픽업일이 빠른 포장품 하나를 그 칸의 바닥 더미에 내린다 (없으면 더미를 만든다).</summary>

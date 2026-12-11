@@ -78,11 +78,27 @@ namespace SofaSoGood.Unity.View
                 var process = data.Process(st.Process);
                 int h = HeightFor(process);
                 string spriteId = "station_" + st.Process;
-                var t = MakeBlock(st.Id, spriteId, st.Pos, st.Footprint, h);
+                if (!string.IsNullOrEmpty(st.LaneOf)) continue; // 가공 라인의 두 번째 자리: 본 스테이션 블록에 이어 그린다
+                var pos = st.Pos;
+                var size = st.Footprint;
+                foreach (var lane in factory.Stations)
+                {
+                    if (lane.LaneOf != st.Id) continue;
+                    int x0 = Mathf.Min(pos.X, lane.Pos.X), x1 = Mathf.Max(pos.X + size.X, lane.Pos.X + lane.Footprint.X);
+                    pos = new GridPos(x0, pos.Y);
+                    size = new GridPos(x1 - x0, size.Y);
+                }
+                var t = MakeBlock(st.Id, spriteId, pos, size, h);
+                foreach (var lane in factory.Stations)
+                    if (lane.LaneOf == st.Id)
+                    {
+                        _stations[lane.Id] = Anchor(lane.Id, FootprintCenter(lane.Pos, lane.Footprint));
+                        _heights[lane.Id] = h;
+                    }
                 _stations[st.Id] = t;
                 _heights[st.Id] = h;
                 // 라벨은 블록 윗면 위에 얹는다 (대차·작업자를 가리지 않게)
-                if (string.IsNullOrEmpty(st.LaneOf)) labels?.Add(t, new Vector3(0, (h + StationLabelRaisePx) / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get(process.NameKey), "station-label");
+                labels?.Add(t, new Vector3(0, (h + StationLabelRaisePx) / PlaceholderSprites.PixelsPerUnit, 0), Loc.Get(process.NameKey), "station-label");
             }
 
             if (labels != null)

@@ -170,13 +170,10 @@ namespace SofaSoGood.Tests
                     Assert.AreEqual(leader.X, follower.X, 1e-9, "들고 가는 동안 두 사람은 같은 열");
                     Assert.AreEqual(leader.Y + 2, follower.Y, 1e-9, "물건을 사이에 둔 모양 그대로");
                 }
-                return item.State == ItemState.OnDropSpot;
-            }, 30, "내려놓는 자리에 내려놓음");
+                Assert.AreNotEqual(ItemState.OnDropSpot, item.State, "포장대가 비었으면 중간에 내려놓지 않는다");
+                return item.State == ItemState.InProcess && item.Location == "st_pack";
+            }, 30, "둘이 바로 포장대에 올려 포장 시작");
             Assert.Greater(carried * sim.Data.Config.SimStep, 0.5, "들고 걸어간다 (순간 이동 없음)");
-            var dropPos = sim.Spots.Get(item.Location).Pos;
-            Assert.AreEqual(new GridPos(dropPos.X, dropPos.Y - 1), leader.Tile, "물건 칸 위에서 내려놓는다");
-            Assert.AreEqual(1, System.Math.Abs(dropPos.X - mid.X), "조립대 끝 바로 옆 칸 (키패드 4)");
-            RunUntil(sim, inv, () => item.State == ItemState.InProcess && item.Location == "st_pack", 30, "둘이 포장대에 올려 포장 시작");
             RunUntil(sim, inv, () => item.State == ItemState.OnCart && s.CartAt("st_pack.out") != null && s.CartAt("st_pack.out").Items.Contains(item.Id), 30, "포장대 옆 대차에 모은다: 둘이 가까운 출고 칸에 바로 내려놓음");
         }
 

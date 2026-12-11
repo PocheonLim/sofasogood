@@ -172,21 +172,28 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void ShortLead_TruckLeavesPartial_OrderLate_RetryTruckFinishes_WithPenalty()
+        public void ShortLead_OrderLate_TruckComesOnlyWhenAllReady_WithPenalty()
         {
             var sim = NewGame();
             var s = sim.State;
             var order = Accept(sim, "nightstand", 8, 3, fee: 100);
             var events = new List<SimEvent>();
             bool late = false;
+            int trucks = 0;
             Assert.IsTrue(RunUntil(sim, () =>
             {
                 sim.DrainEvents(events);
                 if (events.OfType<OrderLate>().Any()) late = true;
+                foreach (var e in events.OfType<TruckArrived>().Where(e => e.Kind == TruckKind.Pickup))
+                {
+                    trucks++;
+                    Assert.AreEqual(8, s.Items.Count(i => i.OrderId == order.Id && ProductionOps.IsFinished(_data, i)), "다 만들기 전에 트럭이 왔다");
+                }
                 events.Clear();
                 return order.State == OrderState.Done;
             }, _data.Config.SecondsPerDay * 40), SimTestKit.Dump(sim));
-            Assert.IsTrue(late, "픽업 트럭이 다 싣지 못하고 떠나면 Late");
+            Assert.IsTrue(late, "픽업일이 지나면 Late");
+            Assert.AreEqual(1, trucks, "한 번 와서 전부 싣는다");
             Assert.Greater(order.LateDays, 0);
             var L = _data.Events.Late;
             double pen = System.Math.Min(L.MaxPenalty, L.PenaltyPerDay * order.LateDays);
@@ -194,38 +201,36 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void PickupTruck_NothingPacked_DoesNotCome_ComesDayAfterFirstPacked_LateRuleUnchanged()
+        public void PickupTruck_PartlyPacked_DoesNotCome_ComesDayAfterAllPacked()
         {
             var sim = NewGame();
             var s = sim.State;
             s.Workers.Clear();
             var order = Accept(sim, "nightstand", 4, 2);
+            PutFinishedOnFloor(sim, order, 3);
             double day = _data.Config.SecondsPerDay, wait = _data.Events.Truck.PickupWaitDays;
-            Assert.IsFalse(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, day * (2 + wait) - 1), "실을 것이 없으면 오지 않는다");
+            Assert.IsFalse(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, day * (2 + wait) - 1), "3/4개로는 오지 않는다");
             Assert.AreEqual(OrderState.Active, order.State);
             Assert.IsFalse(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, 2));
-            Assert.AreEqual(OrderState.Late, order.State, "늦는 때는 트럭이 와서 기다리다 떠나는 때와 같다");
+            Assert.AreEqual(OrderState.Late, order.State, "트럭이 오지 않아도 늦은 주문");
             Assert.IsFalse(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, day * 1.5));
             PutFinishedOnFloor(sim, order, 1);
             double made = s.TotalDays;
             Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, day * 1.2));
-            Assert.AreEqual(System.Math.Floor(made) + 1, s.TotalDays, 0.02, "생기면 다음 날 온다");
+            Assert.AreEqual(System.Math.Floor(made) + 1, s.TotalDays, 0.02, "다 모이면 다음 날 온다");
         }
 
+        /// <summary>온 트럭은 다 실을 때까지 떠나지 않는다 (실을 사람이 없어도 일부만 싣고 가지 않는다).</summary>
         [Test]
-        public void PickupTruck_WaitsWhileNotAllReady_ThenLeavesAfterPickupWaitDays()
+        public void PickupTruck_StaysUntilAllLoaded()
         {
             var sim = NewGame();
             var s = sim.State;
             var order = Accept(sim, "nightstand", 4, 1);
-            PutFinishedOnFloor(sim, order, 1);
+            s.Workers.Clear();
+            PutFinishedOnFloor(sim, order, 4);
             Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, _data.Config.SecondsPerDay * 1.5));
-            double arrived = s.TotalDays;
-            Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) == null, _data.Config.SecondsPerDay * 3));
-            Assert.AreEqual(_data.Events.Truck.PickupWaitDays, s.TotalDays - arrived, 0.01);
-            Assert.AreEqual(OrderState.Late, order.State);
-            var retry = s.Trucks.Single(t => t.Kind == TruckKind.Pickup && t.OrderId == order.Id);
-            Assert.AreEqual(System.Math.Floor(s.TotalDays + 1e-9) + _data.Events.Late.RetryTruckEveryDays, retry.ArriveDay, 1e-9);
+            Assert.IsFalse(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) == null, _data.Config.SecondsPerDay * 5));
         }
 
         /// <summary>완성품 n개를 출고 첫 칸 바닥 더미로 둔다 (그 주문, 포장까지 끝난 것).</summary>
@@ -293,7 +298,7 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void EarlyTruck_CannotFinish_NotLate_ComesAgainNextDay()
+        public void EarlyTruck_WaitsForLoading_NotLate()
         {
             var sim = NewGame();
             var s = sim.State;
@@ -302,10 +307,9 @@ namespace SofaSoGood.Tests
             PutFinishedOnFloor(sim, order, 4);
             s.Workers.Clear(); // 실을 사람이 없다
             Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) != null, _data.Config.SecondsPerDay * 1.5));
-            Assert.IsTrue(RunUntil(sim, () => TruckSystem.DockedTruck(s, TruckKind.Pickup) == null, _data.Config.SecondsPerDay * 2));
-            Assert.AreEqual(OrderState.Active, order.State, "픽업일 전에 일찍 온 트럭이 못 실었으면 늦은 게 아니다");
-            var again = s.Trucks.Single(t => t.Kind == TruckKind.Pickup && t.OrderId == order.Id);
-            Assert.AreEqual(System.Math.Floor(s.TotalDays + 1e-9) + _data.Events.Late.RetryTruckEveryDays, again.ArriveDay, 1e-9);
+            RunUntil(sim, () => false, _data.Config.SecondsPerDay * 3);
+            Assert.IsNotNull(TruckSystem.DockedTruck(s, TruckKind.Pickup));
+            Assert.AreEqual(OrderState.Active, order.State, "픽업일 전에 일찍 온 트럭은 늦은 게 아니다");
         }
 
         [Test]

@@ -67,14 +67,16 @@ namespace SofaSoGood.Core.Data
         /// <summary>파렛트 하나에 실리는 자재 수.</summary>
         public int PalletCap;
 
-        /// <summary>단계(raw 또는 doneStage)별 대차 하나의 적재 한도.</summary>
-        public Dictionary<string, int> CartCap;
+        /// <summary>단계(raw 또는 doneStage)별 적재 한도: 대차 하나, 바닥 한 칸.</summary>
+        public Dictionary<string, LoadCapDef> LoadCap;
 
-        /// <summary>출고 영역 바닥 더미 하나의 한도 (포장품).</summary>
-        public int FloorStackCap;
+        /// <summary>출고 영역 바닥 더미 하나의 한도 (포장품, loadCap.packed.floor).</summary>
+        [JsonIgnore]
+        public int FloorStackCap { get => FloorCapFor("packed"); set => SetFloorCap("packed", value); }
 
-        /// <summary>조립 완료품을 내려놓는 자리 한 칸에 쌓는 최대 개수 (M1 침대 공장).</summary>
-        public int AssembledStackCap;
+        /// <summary>조립 완료품을 내려놓는 자리 한 칸에 쌓는 최대 개수 (loadCap.assembled.floor).</summary>
+        [JsonIgnore]
+        public int AssembledStackCap { get => FloorCapFor("assembled"); set => SetFloorCap("assembled", value); }
 
         /// <summary>물건을 옮기는 인원 규칙 (1 = 혼자 가능, 2 = 반드시 둘이). 없으면 모두 1.</summary>
         public HandlingDef Handling;
@@ -94,13 +96,34 @@ namespace SofaSoGood.Core.Data
         }
 
         /// <summary>단계별 대차 적재 한도. 없으면 0.</summary>
-        public int CartCapFor(string stage) => CartCap != null && stage != null && CartCap.TryGetValue(stage, out var v) ? v : 0;
+        public int CartCapFor(string stage) => LoadCap != null && stage != null && LoadCap.TryGetValue(stage, out var v) && v != null ? v.Cart : 0;
+
+        /// <summary>단계별 바닥 한 칸의 적재 한도. 없으면 0.</summary>
+        public int FloorCapFor(string stage) => LoadCap != null && stage != null && LoadCap.TryGetValue(stage, out var v) && v != null ? v.Floor : 0;
+
+        void SetFloorCap(string stage, int n)
+        {
+            if (LoadCap == null) LoadCap = new Dictionary<string, LoadCapDef>();
+            if (!LoadCap.TryGetValue(stage, out var v) || v == null) LoadCap[stage] = v = new LoadCapDef();
+            v.Floor = n;
+        }
 
         /// <summary>한 사람이 한 번에 손으로 들 수 있는 수 (단계 ID → 개수). 없는 단계는 손으로 나르지 않는다.</summary>
         public Dictionary<string, int> HandCarryMax;
 
         /// <summary>단계의 handCarryMax. 정해지지 않았으면 0.</summary>
         public int HandCarryMaxFor(string stage) => HandCarryMax != null && stage != null && HandCarryMax.TryGetValue(stage, out var v) ? v : 0;
+    }
+
+    /// <summary>products.json loadCap: 한 단계의 적재 한도 (0 = 쓰지 않음).</summary>
+    [Serializable]
+    public sealed class LoadCapDef
+    {
+        /// <summary>대차 하나에 싣는 수.</summary>
+        public int Cart;
+
+        /// <summary>바닥 한 칸에 쌓는 수.</summary>
+        public int Floor;
     }
 
     /// <summary>운반 단계 (products.json handling의 키).</summary>
@@ -257,6 +280,9 @@ namespace SofaSoGood.Core.Data
         public IntRange Qty;
         public IntRange LeadDays;
         public double FeeMultiplier;
+
+        /// <summary>거래 성격 (GDD "사업 단계"): subcontract 하청(적은 마진·대량), store 매장(적은 수량·높은 마진), direct 대기업 직거래(대량·더 좋은 마진).</summary>
+        public string DealType;
     }
 
     /// <summary>offers.json — 주문 제안 규칙.</summary>
@@ -311,6 +337,7 @@ namespace SofaSoGood.Core.Data
     [Serializable]
     public sealed class TruckDef
     {
+        /// <summary>픽업일에서 이 날 수가 지나도 다 못 실었으면 늦은 주문.</summary>
         public double PickupWaitDays;
         public double LoadSecondsPerUnit;
         public double UnloadSecondsPerUnit;
@@ -384,8 +411,11 @@ namespace SofaSoGood.Core.Data
         /// <summary>큰 가구를 짝 없이 혼자 들고 걸을 때 걷기 속도 배율 (M1.10R 후속, 2인 운반보다 느림).</summary>
         public double SoloLargeCarrySpeedMultiplier;
 
-        /// <summary>2인 운반 짝을 기다리는 최대 시간(초).</summary>
-        public double PairWaitTimeout;
+        /// <summary>돕는 직원이 쉬는 담당에게 양보하는 시간(초): 담당이 이보다 오래 쉬고 있으면 할 수 없는 일로 보고 대신한다.</summary>
+        public double OwnerYieldSeconds;
+
+        /// <summary>합치기: 앞 공정 완료 대차(또는 파렛트)에 남은 물건이 이 수 이하면, 일 없는 직원이 하나씩 들어 작업 중인 투입 대차로 옮긴다.</summary>
+        public int MergeMaxItems;
 
         /// <summary>이 시간(게임 초) 동안 진행이 없으면 정체 경고.</summary>
         public double StallWarnSeconds;
@@ -421,8 +451,6 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>남는 빈 대차가 이만큼 있으면 포장품을 대차째 출고에 둔다 (모자라면 바닥에 내리고 빈 대차를 가져온다).</summary>
         public int KeepSpareCarts = 2;
-        /// <summary>이만큼 할 일 없이 쉰 직원은 담당 일이 있어 보여도 짝이 될 수 있다 (초).</summary>
-        public double TeamRestSeconds = 2;
 
         /// <summary>엣지를 마친 찬 대차를 조립대 쪽 바닥에 모아 둘 수 있는 대수.</summary>
         public int StockMaxCarts = 3;

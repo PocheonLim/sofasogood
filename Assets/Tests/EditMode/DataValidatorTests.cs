@@ -134,7 +134,7 @@ namespace SofaSoGood.Tests
         public void AssembledStackCapPositive()
         {
             _d.Product("bed").AssembledStackCap = 0;
-            AssertHas(DataErrorCodes.OutOfRange, DataLoader.ProductsFile, "[bed].assembledStackCap");
+            AssertHas(DataErrorCodes.OutOfRange, DataLoader.ProductsFile, "[bed].loadCap[assembled].floor");
         }
 
         [Test]
@@ -193,7 +193,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void MissingCartCapForStage()
         {
-            _d.Product("bookshelf").CartCap.Remove("edged");
+            _d.Product("bookshelf").LoadCap.Remove("edged");
             AssertHas(DataErrorCodes.MissingId, DataLoader.ProductsFile, "bookshelf");
         }
 

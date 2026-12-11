@@ -188,7 +188,7 @@ namespace SofaSoGood.Unity.View
             if (!_colorIds.TryGetValue(key, out var id)) { id = "item_" + ProductionOps.Stage(_sim.Data, it); _colorIds[key] = id; }
             b.Box.color = PlaceholderSprites.ColorOf(id);
             // 2인 운반이면 상자는 리더 몸에서 반 칸 되돌아간 가운데(물건 칸)에 그린다
-            var side = IsPair(t) ? -b.PairPerp * PairSideTiles : lift ? new Vector2(0, 1) : Vector2.zero;
+            var side = IsPair(t) ? -b.PairPerp * PairSideTiles : lift && !t.Solo ? new Vector2(0, 1) : Vector2.zero;
             var off = IsoMapper.GridToWorld(side.x, side.y) - IsoMapper.GridToWorld(0, 0);
             b.Box.transform.localPosition = new Vector3(off.x, off.y + (float)(BodyDiameterPx + CarryBoxRaisePx - CarryBoxH) / PlaceholderSprites.PixelsPerUnit, 0);
         }

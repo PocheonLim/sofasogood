@@ -4,7 +4,7 @@ using SofaSoGood.Core.Systems;
 
 namespace SofaSoGood.Unity.Bootstrap
 {
-    /// <summary>침대 공장 4차 (2인 팀·가공 라인·포장 완료품 모으기) 캡처 장면의 시작 상태.</summary>
+    /// <summary>침대 공장 5차 (자동화 원칙·주문 순위·가공 라인) 캡처 장면의 시작 상태.</summary>
     public static class PairScenarios
     {
         /// <summary>assignments 담당의 직원만 둔다.</summary>
@@ -58,55 +58,72 @@ namespace SofaSoGood.Unity.Bootstrap
             w.State = WorkerState.Working;
         }
 
-        /// <summary>pair_team_full: 조립 담당과 포장 담당 둘이 침대를 하나씩 끝까지.</summary>
-        public static void TeamFull(Simulation sim)
+        /// <summary>three_worker_flow: 조립 담당·담당 없는 직원·포장 담당가 침대를 이어서 만든다.</summary>
+        public static void ThreeFlow(Simulation sim)
         {
-            Crew(sim, "st_asm", "st_pack");
-            Load(sim, "st_asm.in", 2, 2);
+            Crew(sim, "st_asm", null, "st_pack");
+            Load(sim, "st_asm.in", 2, 4);
         }
 
-        /// <summary>pair_bug_fixed: 둘이 포장하는 동안 조립대의 침대도 끝나 짝을 기다린다 (예전에 한 명이 떠나 멈추던 장면).</summary>
-        public static void BugFixed(Simulation sim)
+        /// <summary>solo_then_pair_assemble: 조립 담당이 혼자 조립을 시작하고, 가공을 마친 직원이 합류한다.</summary>
+        public static void SoloThenPair(Simulation sim)
         {
-            Crew(sim, "st_pack", "st_pack", "st_asm");
-            OnTable(sim, "st_pack", 3, 0.4);
-            OnTable(sim, "st_asm", 2, 0.98);
-            StandAtTable(sim, sim.State.Workers[0], "st_pack", 0);
-            StandAtTable(sim, sim.State.Workers[1], "st_pack", 1);
-            StandAtTable(sim, sim.State.Workers[2], "st_asm", 0);
-            sim.State.Workers[0].CommitItem = sim.State.Workers[1].CommitItem = sim.State.Station("st_pack").Current;
+            Crew(sim, "st_cut", "st_asm");
+            Load(sim, "st_asm.in", 2, 1);
+            Load(sim, "st_cut.in", 0, 1);
         }
 
-        /// <summary>cut_line_two: 가공 담당 2명, 가운데 원자재 대차에 침대 6개.</summary>
-        public static void CutTwo(Simulation sim)
+        /// <summary>merge_cart: 한 명이 엣지를 하는 동안, 일 없는 직원이 물건 1개만 남은 대차에서 들어 작업 중인 대차로 옮긴다.</summary>
+        public static void Merge(Simulation sim)
+        {
+            Crew(sim, "st_edge", "st_cut");
+            Load(sim, "st_edge.in", 1, 4);
+            Load(sim, "st_cut2.out", 1, 1);
+        }
+
+        /// <summary>cut_line_layout: 가공 담당 2명, 가운데 원자재 대차에 침대 6개.</summary>
+        public static void CutLine(Simulation sim)
         {
             Crew(sim, "st_cut", "st_cut");
             sim.State.Multitask = false;
             Load(sim, "st_cut.in", 0, 6);
         }
 
-        /// <summary>batch_before_assembly: 가공·조립 담당 2명. 조립 투입 대차와 엣지 완료 대차가 찼고 앞 공정 일이 남았다.</summary>
-        public static void Batch(Simulation sim)
-        {
-            Crew(sim, "st_cut", "st_asm");
-            Load(sim, "st_asm.in", 2, 3);
-            Load(sim, "st_edge.out", 2, 8, true);
-            Load(sim, "st_edge.in", 1, 3);
-        }
-
-        /// <summary>packed_cart_collect: 조립·포장 담당 둘이 침대 3개를 만들어 포장대 옆 대차에 모은다.</summary>
-        public static void Collect(Simulation sim)
+        /// <summary>packed_to_truck_side: 다 찬 포장품 대차를 픽업 트럭에 가장 가까운 출고 칸으로 옮긴다.</summary>
+        public static void PackedToTruck(Simulation sim)
         {
             Crew(sim, "st_asm", "st_pack");
-            Load(sim, "st_asm.in", 2, 3);
+            Load(sim, "st_pack.out", 4, 8, true);
         }
 
-        /// <summary>cart_full_load: 가공 담당 1명, 남은 자재 6개.</summary>
-        public static void FullLoad(Simulation sim)
+        /// <summary>침대 주문 두 개 (4개·8개, 픽업일 같음)를 자재까지 내려놓은 상태로 만든다.</summary>
+        static void TwoOrders(Simulation sim)
         {
-            Crew(sim, "st_cut");
-            sim.State.Multitask = false;
-            sim.Enqueue(new DebugAddMaterialCommand("bed", 6, sim.State.TotalDays + 20));
+            Crew(sim, "st_cut", "st_edge", "st_asm", "st_pack");
+            var s = sim.State;
+            foreach (int qty in new[] { 8, 4 })
+            {
+                var o = new Order { Id = s.NextOrderId++, ClientId = qty == 8 ? "client_a" : "client_b", ProductId = "bed", Qty = qty, UnitFee = 440, AcceptedDay = 0, PickupDay = 25, State = OrderState.Active };
+                s.Orders.Add(o);
+                ProductionOps.AddMaterial(s, sim.Data, sim.Spots, o.Id, "bed", qty, o.PickupDay);
+                s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Pickup, OrderId = o.Id, ArriveDay = o.PickupDay });
+            }
+            OrderPriority.Refresh(s);
+        }
+
+        /// <summary>order_priority: 나중에 받은 4개짜리 주문을 1순위로 올린다.</summary>
+        public static void Priority(Simulation sim)
+        {
+            TwoOrders(sim);
+            sim.Enqueue(new MoveOrderCommand(2, -1));
+            sim.ApplyCommands();
+        }
+
+        /// <summary>order_group: 같은 품목 두 주문을 함께 진행으로 묶는다.</summary>
+        public static void Group(Simulation sim)
+        {
+            TwoOrders(sim);
+            sim.Enqueue(new GroupOrdersCommand(1, 2));
             sim.ApplyCommands();
         }
 
@@ -115,12 +132,13 @@ namespace SofaSoGood.Unity.Bootstrap
         {
             switch (id)
             {
-                case "pair_team_full": return TeamFull;
-                case "pair_bug_fixed": return BugFixed;
-                case "cut_line_two": return CutTwo;
-                case "batch_before_assembly": return Batch;
-                case "packed_cart_collect": return Collect;
-                default: return FullLoad;
+                case "three_worker_flow": return ThreeFlow;
+                case "solo_then_pair_assemble": return SoloThenPair;
+                case "merge_cart": return Merge;
+                case "cut_line_layout": return CutLine;
+                case "packed_to_truck_side": return PackedToTruck;
+                case "order_priority": return Priority;
+                default: return Group;
             }
         }
     }

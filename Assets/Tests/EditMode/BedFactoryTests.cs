@@ -172,8 +172,8 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(OrderState.Done, order.State, "침대 1개가 출하됐다\n" + SimTestKit.Dump(sim));
             Assert.IsTrue(loadedTouching, "자재 싣기를 했다");
             Assert.IsTrue(prevLifted);
-            CollectionAssert.AreEquivalent(new[] { HandlingStep.DropAssembled, HandlingStep.LoadPack, HandlingStep.DropPacked, HandlingStep.LoadTruck }, liftsSeen,
-                "조립 완료품 내려놓기·포장대에 올리기·포장 완료품 내려놓기·상차를 모두 둘이 했다");
+            CollectionAssert.AreEquivalent(new[] { HandlingStep.LoadPack, HandlingStep.DropPacked, HandlingStep.LoadTruck }, liftsSeen,
+                "조립대에서 (내려놓지 않고) 포장대에 올리기·포장 완료품 내려놓기·상차를 모두 둘이 했다");
             Assert.AreEqual(0, order.LateDays);
         }
     }

@@ -11,7 +11,8 @@
     "carrySpeedMultiplier": { "small": 0.9, "large": 0.6 },
     "pairCarrySpeedMultiplier": 0.6,
     "soloLargeCarrySpeedMultiplier": 0.4,
-    "pairWaitTimeout": 5.0,
+    "ownerYieldSeconds": 1.0,
+    "mergeMaxItems": 2,
     "stallWarnSeconds": 30.0,
     "prestageMaxItems": 1,
     "pullMinItems": 2,
@@ -24,8 +25,7 @@
     "directCarryMaxTiles": 3,
     "handCarryTrips": 4,
     "keepSpareCarts": 2,
-    "stockMaxCarts": 3,
-    "teamRestSeconds": 2.0
+    "stockMaxCarts": 3
   },
   "money": { "clerkMarginBands": [0.0, 0.1, 0.25], "clerkVariants": 2 }
 }

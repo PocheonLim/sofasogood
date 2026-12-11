@@ -128,8 +128,6 @@ namespace SofaSoGood.Core.Systems
             {
                 var t = s.Workers[k].Task;
                 if (t != null && t.Kind == HaulKind.Carry && t.StationIndex == index && t.ItemId >= 0 && s.Item(t.ItemId).State == ItemState.Carried) n++;
-                // 2인 들기로 포장대에 올리는 중인 물건 (앞사람 기준 한 번만)
-                if (t != null && t.Kind == HaulKind.Lift && t.Leader && t.LiftStep == HandlingStep.LoadPack && t.Phase == HaulPhase.LiftCarry && spots.InputFrom[index] == t.StationIndex) n++;
             }
             // 완료 대차가 다음 아이템을 받을 수 없으면 지금 할 수 있는 일이 없다 (대차를 배달해야 한다)
             if (n > 0)
@@ -169,7 +167,7 @@ namespace SofaSoGood.Core.Systems
                 foreach (int id in s.Drop(sp.Id).Items)
                 {
                     var it = s.Item(id);
-                    if (best == null || it.PickupDay < best.PickupDay || (it.PickupDay == best.PickupDay && it.Id < best.Id)) best = it;
+                    if (OrderPriority.Before(s, it, best)) best = it;
                 }
             return best == null ? -1 : best.Id;
         }
@@ -258,7 +256,7 @@ namespace SofaSoGood.Core.Systems
         {
             var f = ctx.Factory;
             var cfg = ctx.Data.Workers;
-            if (w.Fired) { BreakTeam(s, w); GoIdle(s, ctx, w); return; } // 떠나기 전에는 새 일을 잡지 않는다 (M1.9)
+            if (w.Fired) { GoIdle(s, ctx, w); return; } // 떠나기 전에는 새 일을 잡지 않는다 (M1.9)
             int own = WorkerOps.StationIndex(f, w.Assignment);
             int ownWork = own >= 0 && !MachineDown(s, ctx, own) ? WorkCount(s, ctx.Spots, own) : 0;
 
@@ -277,7 +275,7 @@ namespace SofaSoGood.Core.Systems
             if (!Logistics.IsCarryFed(ctx, index)) return false;
             int from = ctx.Spots.InputFrom[index];
             var next = Logistics.EarliestOnDrops(s, ctx, from, out _);
-            if (next != null && NeedsPair(s, ctx, next.ProductId, HandlingStep.LoadPack)) return false; // 포장대에 올리기는 팀이 둘이
+            if (next != null && NeedsPair(s, ctx, next.ProductId, HandlingStep.LoadPack)) return false; // TryLoadPack
             var t = Logistics.FindCarry(s, ctx, index);
             if (t == null) return false;
             StartTask(s, ctx, w, t);
@@ -1288,6 +1286,14 @@ namespace SofaSoGood.Core.Systems
             }
             w.Helping = false;
             w.TargetStation = null;
+            if (hasHome && IsPairStation(ctx, WorkerOps.StationIndex(f, w.Assignment)))
+            {
+                // 둘이 물건을 들고 오가는 작업대: 작업 자리를 비워 두고 한 칸 뒤에서 쉰다
+                var back = new GridPos(home.X, home.Y + (home.Y < ownDef.Pos.Y ? -1 : 1));
+                if (AtSpot(w) && !IsOperatorSpot(ownDef, w.Tile) && Far(w.Tile, ownDef.Pos) <= 3) home = w.Tile;
+                else if (ctx.Map.IsWalkable(back) && Occupant(s, back, w) == null) home = back;
+                else home = NearFreeTile(s, ctx, ownDef, w);
+            }
             if (!hasHome)
             {
                 // 담당 없음 또는 자리 없음: 그 자리에 선다 (걷는 중이면 지금 칸에서 멈춘다). 대차가 들어올 칸이면 비켜 준다
@@ -1376,7 +1382,7 @@ namespace SofaSoGood.Core.Systems
             {
                 bool moving = w.Path.Count > 0;
                 var ph = w.Task.Phase;
-                if (ph == HaulPhase.LiftCarry) w.State = moving ? WorkerState.PairCarrying : WorkerState.Handling;
+                if (ph == HaulPhase.LiftCarry) w.State = moving ? (w.Task.Solo ? WorkerState.Carrying : WorkerState.PairCarrying) : WorkerState.Handling;
                 else if (ph == HaulPhase.PairFollow) w.State = WorkerState.PairCarrying;
                 else w.State = moving ? WorkerState.Walking : WorkerState.Handling;
                 return;
@@ -1457,7 +1463,7 @@ namespace SofaSoGood.Core.Systems
         void ShortenPath(GameState s, StepContext ctx, Worker w)
         {
             if (w.Clear != null || w.TowCart >= 0 || !w.HasTargetSpot || w.Path.Count < 3 || !Centered(w)) return;
-            if (w.Task != null && w.Task.Kind == HaulKind.Lift && w.Task.Phase == HaulPhase.LiftCarry) return;
+            if (w.Task != null && w.Task.Kind == HaulKind.Lift && w.Task.Phase == HaulPhase.LiftCarry && !w.Task.Solo) return;
             var here = w.Tile;
             if (!w.Path[w.Path.Count - 1].Equals(w.TargetSpot)) return;
             if (Math.Abs(here.X - w.TargetSpot.X) + Math.Abs(here.Y - w.TargetSpot.Y) >= w.Path.Count) return; // 이미 가장 짧다
@@ -1472,7 +1478,7 @@ namespace SofaSoGood.Core.Systems
             bool hauling = w.TowCart >= 0;
             if (hauling && !AtSpot(w) && HoldYield(s, ctx, w)) return;
             if (hauling && w.TowWait > 0) ResolveTow(s, ctx, w);
-            if (w.Clear == null && w.Task != null && w.Task.Kind == HaulKind.Lift && w.Task.Phase == HaulPhase.LiftCarry)
+            if (w.Clear == null && w.Task != null && w.Task.Kind == HaulKind.Lift && w.Task.Phase == HaulPhase.LiftCarry && !w.Task.Solo)
             {
                 // 둘이 든 물건은 정한 모양 경로를 그대로 간다: 다음 칸 둘 중 하나가 막혔으면 서서 기다린다
                 if (w.Path.Count > 0 && !LiftStepClear(ctx, w)) return;
@@ -1494,9 +1500,9 @@ namespace SofaSoGood.Core.Systems
             }
             else if (t != null && t.Kind == HaulKind.Lift && t.Phase == HaulPhase.LiftCarry)
             {
-                var p = s.Worker(t.PartnerId);
+                var p = t.Solo ? null : s.Worker(t.PartnerId);
                 if (p != null) speed = Math.Min(speed, WorkerOps.WalkSpeed(p, ctx.Data.Workers));
-                speed *= L.PairCarrySpeedMultiplier;
+                speed *= t.Solo ? L.SoloLargeCarrySpeedMultiplier : L.PairCarrySpeedMultiplier;
             }
             else if (t != null && (t.Phase == HaulPhase.CarryToTable || t.Phase == HaulPhase.CarryOutWalk))
             {

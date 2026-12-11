@@ -31,7 +31,7 @@ namespace SofaSoGood.Tests
             foreach (var p in f.Outbound.Cells) Assert.IsTrue(_map.IsWalkable(p));
             foreach (var p in f.Carts) Assert.IsTrue(_map.IsWalkable(p));
             // 14x9 = 126칸 - 가공 1 - 엣지 3 - 조립 2 - 포장 1
-            Assert.AreEqual(118, _map.WalkableCount);
+            Assert.AreEqual(117, _map.WalkableCount);
         }
 
         [Test]

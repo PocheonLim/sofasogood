@@ -118,7 +118,7 @@ namespace SofaSoGood.Core.Systems
             if (c.Items.Count >= data.Product(it.ProductId).CartCapFor(Stage(data, it))) c.Closed = true;
         }
 
-        /// <summary>대차에서 픽업일이 가장 빠른 아이템(같으면 ID 작은 것)의 인덱스. 비어 있으면 -1.</summary>
+        /// <summary>목록에서 가장 먼저 처리할 아이템(주문 순위 → 픽업일 → ID)의 인덱스. 비어 있으면 -1.</summary>
         public static int PickEarliest(GameState s, System.Collections.Generic.List<int> ids)
         {
             int best = -1;
@@ -126,7 +126,7 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < ids.Count; i++)
             {
                 var it = s.Item(ids[i]);
-                if (bi == null || it.PickupDay < bi.PickupDay || (it.PickupDay == bi.PickupDay && it.Id < bi.Id))
+                if (OrderPriority.Before(s, it, bi))
                 {
                     best = i;
                     bi = it;

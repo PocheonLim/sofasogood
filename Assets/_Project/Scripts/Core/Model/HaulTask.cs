@@ -253,11 +253,11 @@ namespace SofaSoGood.Core.Model
         /// <summary>2인 들기: 위쪽 칸(앞사람, 경로를 따름)인지.</summary>
         public bool Leader;
 
-        /// <summary>2인 들기: 짝을 기다린 시간(초).</summary>
-        public double WaitSeconds;
+        /// <summary>2인 들기를 혼자 하는지 (짝이 없어 느리게 든다).</summary>
+        public bool Solo;
 
-        /// <summary>2인 들기: 오래 기다려 짝으로 부른 직원 ID. 없으면 -1.</summary>
-        public int CallId = -1;
+        /// <summary>2인 들기: 내려놓을 곳이나 길을 기다린 시간(초).</summary>
+        public double WaitSeconds;
 
         /// <summary>손으로 나르기: 하나만 들고 가서 대차를 거치지 않고 바로 작업대에 올리는지.</summary>
         public bool Single;

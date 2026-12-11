@@ -131,6 +131,7 @@ namespace SofaSoGood.Core.Systems
             t.Single = t.Remaining < 1.5 && !t.Wait;
             t.Wait = false;
             t.Remaining = 0;
+            if (!t.Single && inCart != null && !inCart.IsEmpty && inCart.Items.Count < ProductionOps.Capacity(s, ctx.Data, inCart)) inCart.Closed = false; // 쓰는 중인 투입 대차: 다시 받는다
             if (!t.Single && inCart != null) { t.SwapCartId = inCart.Id; inCart.ReservedBy = t.Id; }
             HandGo(s, ctx, w, t);
         }

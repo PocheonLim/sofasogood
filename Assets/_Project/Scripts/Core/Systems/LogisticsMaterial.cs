@@ -57,7 +57,7 @@ namespace SofaSoGood.Core.Systems
                 foreach (int id in slot.Items)
                 {
                     var it = s.Item(id);
-                    if (best == null || it.PickupDay < best.PickupDay || (it.PickupDay == best.PickupDay && it.Id < best.Id)) { best = it; spot = sp; }
+                    if (OrderPriority.Before(s, it, best)) { best = it; spot = sp; }
                 }
             }
             return best;
@@ -87,7 +87,7 @@ namespace SofaSoGood.Core.Systems
                 for (int k = 0; k < p.Items.Count; k++)
                 {
                     var it = s.Item(p.Items[k]);
-                    if (best == null || it.PickupDay < best.PickupDay || (it.PickupDay == best.PickupDay && it.Id < best.Id)) { best = it; pallet = p; index = k; }
+                    if (OrderPriority.Before(s, it, best)) { best = it; pallet = p; index = k; }
                 }
             }
             return best == null ? -1 : best.Id;
@@ -101,7 +101,7 @@ namespace SofaSoGood.Core.Systems
                 foreach (int id in p.Items)
                 {
                     var it = s.Item(id);
-                    if (best == null || it.PickupDay < best.PickupDay || (it.PickupDay == best.PickupDay && it.Id < best.Id)) best = it;
+                    if (OrderPriority.Before(s, it, best)) best = it;
                 }
             return best?.ProductId;
         }
@@ -206,14 +206,14 @@ namespace SofaSoGood.Core.Systems
             if (inCart != null && (!inCart.IsEmpty || inCart.ReservedBy >= 0)) return null;
             Cart best = null;
             Spot bestSpot = null;
-            double bestDay = 0;
+            Item bestItem = null;
             foreach (var sp in ctx.Spots.Stage)
             {
                 var c = s.CartAt(sp.Id);
                 if (c == null || c.IsEmpty || c.ReservedBy >= 0) continue;
                 var first = s.Item(c.Items[ProductionOps.PickEarliest(s, c.Items)]);
                 if (ProductionOps.NextProcess(ctx.Data, first) != s.Stations[index].Process) continue;
-                if (best == null || first.PickupDay < bestDay) { best = c; bestSpot = sp; bestDay = first.PickupDay; }
+                if (best == null || OrderPriority.Before(s, first, bestItem)) { best = c; bestSpot = sp; bestItem = first; }
             }
             if (best == null) return null;
             return new HaulTask { Kind = HaulKind.Pull, StationIndex = index, CartId = best.Id, SwapCartId = inCart?.Id ?? -1, SourceSpot = bestSpot.Id, TargetSpot = inSpot.Id };

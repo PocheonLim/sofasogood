@@ -8,8 +8,8 @@ using SofaSoGood.Core.Systems;
 
 namespace SofaSoGood.Tests
 {
-    /// <summary>2인 팀 (침대 공장 4차 피드백): 둘이 시작한 침대는 내려놓을 때까지 둘이 끝낸다.</summary>
-    public class PairTeamTests
+    /// <summary>2인 작업 (침대 공장 5차 피드백, 자동화 원칙): 혼자도 하고 둘이면 정확히 2배, 정원 2명, 놀지 않기.</summary>
+    public class PairWorkTests
     {
         DataSet _data;
 
@@ -27,66 +27,6 @@ namespace SofaSoGood.Tests
             return it;
         }
 
-        /// <summary>
-        /// 멈춤 재현: 둘이 포장하는 동안 조립대에서도 침대 하나가 끝나 짝을 기다린다.
-        /// 고치기 전에는 포장하던 한 명이 조립대 침대를 들러 가고, 남은 한 명은 포장대 앞에서 누가 올 때까지 멈췄다.
-        /// </summary>
-        [Test]
-        public void PackPair_PutsItsOwnBedDownTogether_WhenAnotherBedWaitsForPair()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            var s = sim.State;
-            var a = SimTestKit.PlaceWorker(sim, "st_pack", 50, 0);
-            var b = SimTestKit.PlaceWorker(sim, "st_pack", 50, 1);
-            SimTestKit.PlaceWorker(sim, "st_asm", 50, 0);
-            var x = Bed(sim, "st_pack", 0.5);
-            a.CommitItem = b.CommitItem = x.Id;
-            Bed(sim, "st_asm", 0.99);
-            int alone = 0, done = -1;
-            for (int n = 0; n < 600 && x.State != ItemState.OnCart && x.State != ItemState.OnFloor; n++)
-            {
-                sim.Step(_data.Config.SimStep);
-                if (done < 0 && s.Station("st_pack").Progress >= 1) done = n;
-                bool Other(Worker w) => w.Task != null && w.Task.ItemId != x.Id;
-                if (s.Station("st_pack").Current == x.Id && Other(a) != Other(b)) alone++;
-                Assert.IsTrue(a.MateId < 0 || a.MateId == b.Id, "포장하던 짝이 바뀌었다\n" + SimTestKit.Dump(sim));
-                if (x.State != ItemState.Carried && x.State != ItemState.InProcess) break;
-                if (x.State == ItemState.Carried) Assert.IsTrue(a.Task != null && b.Task != null && a.Task.ItemId == x.Id && b.Task.ItemId == x.Id, "포장한 둘이 들지 않는다\n" + SimTestKit.Dump(sim));
-            }
-            Assert.AreEqual(0, alone, "포장하던 둘 중 한 명만 다른 일을 하러 갔다\n" + SimTestKit.Dump(sim));
-            Assert.IsTrue(x.State == ItemState.OnCart || x.State == ItemState.OnFloor, SimTestKit.Dump(sim));
-            Assert.Greater(done, 0);
-        }
-
-        // ---- 팀 ----
-
-        /// <summary>침대 3개: 한 침대의 조립 → 내려놓기 → 올리기 → 포장 → 내려놓기를 두 사람이 끝까지 같이 하고, 혼자 진행되는 순간이 없다.</summary>
-        [Test]
-        public void Team_AssemblesToPutDown_Together()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            var s = sim.State;
-            SimTestKit.PlaceWorker(sim, "st_asm", 50, 0);
-            SimTestKit.PlaceWorker(sim, "st_pack", 50, 0);
-            var beds = SimTestKit.PutOnInput(sim, "st_asm", 3, "bed");
-            var pair = new HashSet<int>();
-            int n = SimTestKit.RunUntil(sim, () =>
-            {
-                foreach (var st in new[] { s.Station("st_asm"), s.Station("st_pack") })
-                    if (st.Current >= 0 && st.Progress > 0 && st.Progress < 1)
-                    {
-                        Assert.AreEqual(2, s.Workers.Count(w => w.MateId >= 0), "팀이 아닌데 침대를 만들고 있다\n" + SimTestKit.Dump(sim));
-                        foreach (var w in s.Workers) Assert.AreEqual(st.Id, w.TargetStation, "한 명만 다른 곳에 있다\n" + SimTestKit.Dump(sim));
-                        pair.Add(st.Current);
-                    }
-                foreach (var b in beds.Where(b => b.State == ItemState.Carried))
-                    Assert.AreEqual(2, s.Workers.Count(w => w.Task != null && w.Task.Kind == HaulKind.Lift && w.Task.ItemId == b.Id));
-                return beds.All(b => b.StepIndex >= 4 && (b.State == ItemState.OnCart || b.State == ItemState.OnFloor));
-            }, 4000);
-            Assert.Greater(n, 0, SimTestKit.Dump(sim));
-            Assert.AreEqual(3, pair.Count);
-        }
-
         [Test]
         public void Pack_TwoWorkers_ExactlyTwiceAsFast()
         {
@@ -100,79 +40,132 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(2.0, Steps(1) / (double)Steps(2), 0.02);
         }
 
-        // ---- 짝 부르기·시작 시점 ----
+        // ---- 놀지 않기 ----
 
-        /// <summary>가공 담당에게 자를 자재가 있으면 부르지 않는다. 다 자른 뒤에 둘이 조립을 시작한다.</summary>
+        /// <summary>앞 공정에 사람이 필요해도 조립 담당은 혼자 조립을 시작하고, 일이 끝난 가공 담당이 합류해 둘이 된다.</summary>
         [Test]
-        public void BusyCutter_IsNotCalled_UpstreamFirst_ThenAssembleTogether()
+        public void Assembly_StartsAlone_OtherJoinsWhenFree()
         {
             var sim = SimTestKit.NewSim(_data);
             var s = sim.State;
             var cutter = SimTestKit.PlaceWorker(sim, "st_cut");
             SimTestKit.PlaceWorker(sim, "st_asm");
-            SimTestKit.PutOnInput(sim, "st_asm", 2, "bed");
-            var raw = SimTestKit.PutOnInput(sim, "st_cut", 4, "bed");
-            Assert.Greater(SimTestKit.RunUntil(sim, () =>
-            {
-                if (s.CartAt("st_cut.in").Items.Count > 0) Assert.Less(cutter.MateId, 0, "투입 대차가 찬 가공 담당을 불렀다\n" + SimTestKit.Dump(sim));
-                if (raw.Any(r => r.StepIndex < 2)) Assert.Less(s.Station("st_asm").Current, 0, "앞 공정에 할 일이 남았는데 조립을 시작했다\n" + SimTestKit.Dump(sim));
-                return s.Station("st_asm").Current >= 0;
-            }, 6000), 0, SimTestKit.Dump(sim));
-            Assert.IsTrue(s.Workers.All(w => w.MateId >= 0));
+            SimTestKit.PutOnInput(sim, "st_asm", 1, "bed");
+            var raw = Bed(sim, "st_cut", 0.2);
+            raw.StepIndex = 0;
+            s.CartAt("st_cut.out").Closed = false;
+            Assert.Greater(SimTestKit.RunUntil(sim, () => s.Station("st_asm").Progress > 0.02, 100), 0, "짝이 없어도 혼자 시작한다\n" + SimTestKit.Dump(sim));
+            Assert.AreEqual("st_cut", cutter.TargetStation, "가공 중인 직원은 부르지 않는다");
+            int edge = SimTestKit.RunUntil(sim, () => s.Workers.Count(w => w.IsWorkingAt("st_asm")) == 2 || s.Station("st_asm").Current < 0, 1500);
+            Assert.Greater(edge, 0);
         }
 
-        /// <summary>엣지에 할 일이 남아 있으면 쉬는 직원이 있어도 조립을 시작하지 않고, 한 번 시작하러 가면 왔다 갔다 하지 않는다.</summary>
+        /// <summary>일 없는 짝이 있으면 조립에 합류해 정확히 2배가 된다.</summary>
         [Test]
-        public void EdgeWorkLeft_IdleCutter_WaitsThenStartsTogether()
+        public void IdleWorker_JoinsAssembly()
         {
             var sim = SimTestKit.NewSim(_data);
             var s = sim.State;
+            SimTestKit.PlaceWorker(sim, "st_asm");
             SimTestKit.PlaceWorker(sim, "st_cut");
-            SimTestKit.PlaceWorker(sim, "st_asm");
-            SimTestKit.PutOnInput(sim, "st_asm", 3, "bed");
-            var edge = SimTestKit.PutOnInput(sim, "st_edge", 3, "bed");
-            int formed = 0;
-            bool was = false;
-            Assert.Greater(SimTestKit.RunUntil(sim, () =>
-            {
-                bool team = s.Workers.All(w => w.MateId >= 0);
-                if (team && !was) formed++;
-                was = team;
-                if (edge.Any(e => e.StepIndex < 2)) Assert.IsFalse(team, "엣지 일이 남았는데 조립하러 갔다\n" + SimTestKit.Dump(sim));
-                return s.Station("st_asm").Current >= 0;
-            }, 3000), 0, SimTestKit.Dump(sim));
-            Assert.AreEqual(1, formed);
+            SimTestKit.PutOnInput(sim, "st_asm", 1, "bed");
+            Assert.Greater(SimTestKit.RunUntil(sim, () => s.Workers.Count(w => w.IsWorkingAt("st_asm")) == 2, 400), 0, SimTestKit.Dump(sim));
+            Assert.Less(s.Station("st_asm").Progress, 0.8);
         }
 
-        /// <summary>조립·포장 담당이 둘이면 앞 공정을 기다리지 않고 바로 시작한다.</summary>
+        /// <summary>조립할 것이 하나뿐이면 셋 중 둘만 조립하고, 셋째는 그리로 가지 않는다.</summary>
         [Test]
-        public void DedicatedPair_StartsRightAway()
+        public void PairWork_CapTwo_ThirdDoesNotJoin()
         {
             var sim = SimTestKit.NewSim(_data);
-            var cutter = SimTestKit.PlaceWorker(sim, "st_cut");
+            var s = sim.State;
+            for (int i = 0; i < 2; i++) SimTestKit.PlaceWorker(sim, "st_asm", 50, i);
+            SimTestKit.PlaceWorker(sim, "st_edge", 50, 0, "st_asm");
+            SimTestKit.PutOnInput(sim, "st_asm", 2, "bed");
+            for (int n = 0; n < 2000; n++)
+            {
+                sim.Step(_data.Config.SimStep);
+                foreach (var st in new[] { "st_asm", "st_pack" })
+                    Assert.LessOrEqual(s.Workers.Count(w => w.TargetStation == st && w.Task == null), 2, SimTestKit.Dump(sim));
+                foreach (var w in s.Workers.Where(w => w.Task != null && w.Task.Kind == HaulKind.Lift))
+                    Assert.LessOrEqual(s.Workers.Count(o => o.Task != null && o.Task.Kind == HaulKind.Lift && o.Task.ItemId == w.Task.ItemId), 2, SimTestKit.Dump(sim));
+            }
+        }
+
+        /// <summary>담당만 있고 담당 공정에 일이 없으면 다른 공정 일을 한다 (담당 때문에 놀지 않는다).</summary>
+        [TestCase("st_cut")]
+        [TestCase("st_edge")]
+        [TestCase("st_asm")]
+        [TestCase("st_pack")]
+        public void AssignmentIsPreference_NobodyIdlesWhileWorkExists(string assignment)
+        {
+            var sim = SimTestKit.NewSim(_data);
+            SimTestKit.PlaceWorker(sim, assignment);
+            var beds = SimTestKit.PutOnInput(sim, "st_cut", 1, "bed");
+            beds.AddRange(SimTestKit.PutOnInput(sim, "st_asm", 1, "bed"));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => beds.All(b => b.StepIndex >= 4 && b.State != ItemState.Carried && b.State != ItemState.InProcess), 6000), 0, SimTestKit.Dump(sim));
+        }
+
+        /// <summary>1개만 남은 앞 공정 대차의 물건을, 일 없는 직원이 들어 작업 중인 투입 대차로 옮긴다.</summary>
+        [Test]
+        public void Merge_OneLeft_CarriedIntoWorkingCart()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            var s = sim.State;
+            SimTestKit.PlaceWorker(sim, "st_edge");
+            SimTestKit.PlaceWorker(sim, "st_cut");
+            var input = SimTestKit.PutCart(sim, "st_edge.in", 3, "edge", "bed", true);
+            var one = SimTestKit.PutCart(sim, "st_cut.out", 1, "edge", "bed");
+            int id = one.Items[0];
+            Assert.Greater(SimTestKit.RunUntil(sim, () => input.Items.Contains(id), 400), 0, SimTestKit.Dump(sim));
+            Assert.IsTrue(one.IsEmpty);
+        }
+
+        /// <summary>조립이 끝나고 포장대가 비었으면 내려놓지 않고 바로 포장대에 올린다.</summary>
+        [TestCase(1)]
+        [TestCase(2)]
+        public void Assembled_GoesStraightToPackTable(int crew)
+        {
+            var sim = SimTestKit.NewSim(_data);
+            for (int i = 0; i < crew; i++) SimTestKit.PlaceWorker(sim, "st_asm", 50, i);
+            SimTestKit.PlaceWorker(sim, "st_cut");
+            var bed = SimTestKit.PutOnInput(sim, "st_asm", 1, "bed")[0];
+            Assert.Greater(SimTestKit.RunUntil(sim, () =>
+            {
+                Assert.AreNotEqual(ItemState.OnFloor, bed.StepIndex == 3 ? bed.State : ItemState.Carried, "중간에 내려놓았다\n" + SimTestKit.Dump(sim));
+                return sim.State.Station("st_pack").Current == bed.Id;
+            }, 2000), 0, SimTestKit.Dump(sim));
+        }
+
+        /// <summary>
+        /// 3명 흐름: A가 혼자 조립 시작 → B가 도움 → 둘이 포장대에 올림 → B와 C가 포장하는 동안 A는 다음 조립 → B는 다시 조립을 돕고 C는 혼자 내린다.
+        /// </summary>
+        [Test]
+        public void ThreeWorkers_Flow()
+        {
+            var sim = SimTestKit.NewSim(_data);
+            var s = sim.State;
             var a = SimTestKit.PlaceWorker(sim, "st_asm", 50, 0);
-            var b = SimTestKit.PlaceWorker(sim, "st_asm", 50, 1);
-            SimTestKit.PutOnInput(sim, "st_asm", 2, "bed");
-            SimTestKit.PutOnInput(sim, "st_cut", 4, "bed");
-            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.Station("st_asm").Current >= 0, 100), 0, SimTestKit.Dump(sim));
-            Assert.AreEqual(b.Id, a.MateId);
-            Assert.Less(cutter.MateId, 0);
-        }
-
-        /// <summary>빈 대차가 모자라 엣지가 막히기 직전이면 앞 공정 일이 남아 있어도 조립을 시작한다.</summary>
-        [Test]
-        public void CartsShort_StartsAssembly_EvenWithUpstreamWork()
-        {
-            var sim = SimTestKit.NewSim(_data);
-            var s = sim.State;
-            SimTestKit.PlaceWorker(sim, "st_cut");
-            SimTestKit.PlaceWorker(sim, "st_asm");
-            s.Carts.RemoveAll(c => c.Parked);
-            SimTestKit.PutOnInput(sim, "st_asm", 4, "bed");
-            SimTestKit.PutCart(sim, "st_edge.out", 8, "assemble", "bed", true);
-            var raw = SimTestKit.PutOnInput(sim, "st_cut", 6, "bed");
-            Assert.Greater(SimTestKit.RunUntil(sim, () => s.Station("st_asm").Current >= 0, 600), 0, SimTestKit.Dump(sim));
-            Assert.IsTrue(raw.Any(r => r.StepIndex == 0), "앞 공정 일이 남아 있다");
+            var b = SimTestKit.PlaceWorker(sim, "st_cut", 50, 0, "st_none");
+            b.Assignment = null;
+            var c = SimTestKit.PlaceWorker(sim, "st_pack", 50, 0);
+            var beds = SimTestKit.PutOnInput(sim, "st_asm", 3, "bed");
+            var asm = s.Station("st_asm");
+            var pack = s.Station("st_pack");
+            string D() => SimTestKit.Dump(sim);
+            bool At(Worker w, string st) => w.IsWorkingAt(st);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => asm.Current >= 0 && At(a, "st_asm") && !At(b, "st_asm") && !At(c, "st_asm"), 200), 0, "A가 혼자 시작\n" + D());
+            Assert.Greater(SimTestKit.RunUntil(sim, () => At(a, "st_asm") && (At(b, "st_asm") || At(c, "st_asm")), 400), 0, "짝 합류\n" + D());
+            var x = s.Item(asm.Current);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => x.State == ItemState.Carried, 600), 0, D());
+            var pair = s.Workers.Where(w => w.Task != null && w.Task.Kind == HaulKind.Lift && w.Task.ItemId == x.Id).ToList();
+            Assert.AreEqual(2, pair.Count, "둘이 올린다\n" + D());
+            var helper = pair.First(w => w != a);
+            var third = s.Workers.First(w => !pair.Contains(w));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => pack.Current == x.Id && At(helper, "st_pack") && At(third, "st_pack") && At(a, "st_asm") && asm.Current >= 0 && asm.Current != x.Id, 600), 0, "B·C가 포장, A는 다음 조립\n" + D());
+            Assert.Greater(SimTestKit.RunUntil(sim, () => s.Workers.Any(w => w.Task != null && w.Task.Solo && w.Task.ItemId == x.Id), 400), 0, "한 명이 혼자 내린다\n" + D());
+            Assert.Greater(SimTestKit.RunUntil(sim, () => s.Workers.Count(w => At(w, "st_asm")) == 2, 400), 0, "다시 조립을 돕는다\n" + D());
+            Assert.Greater(SimTestKit.RunUntil(sim, () => beds.All(q => q.StepIndex >= 4 && q.State == ItemState.OnCart), 4000), 0, D());
         }
 
         /// <summary>엣지 완료 대차가 찼는데 조립 투입 대차가 차 있으면, 남는 빈 대차가 있는 한 조립대 쪽에 모아 둔다.</summary>
@@ -309,9 +302,6 @@ namespace SofaSoGood.Tests
                     {
                         sim.Step(_data.Config.SimStep);
                         SimTestKit.AssertNoCartOverlap(sim);
-                        foreach (var w in s.Workers)
-                            if (w.MateId >= 0 && w.Task != null && w.Task.Kind == HaulKind.Lift)
-                                Assert.IsTrue(s.Worker(w.MateId).Task != null && s.Worker(w.MateId).Task.ItemId == w.Task.ItemId, "들기는 팀이 같이 한다\n" + SimTestKit.Dump(sim));
                     }
                     sim.DrainEvents(ev);
                     Assert.IsFalse(ev.OfType<StallWarning>().Any(), $"멈춤 {crew} 시드 {seed} {day}일\n" + SimTestKit.Dump(sim));

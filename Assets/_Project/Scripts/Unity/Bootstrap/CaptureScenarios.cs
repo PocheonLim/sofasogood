@@ -241,12 +241,13 @@ namespace SofaSoGood.Unity.Bootstrap
             Add(new CaptureScenario { Id = "truck_priority", Setup = DebugScenarios.TruckPriority, ShotSeconds = new[] { 9.7f, 10.5f, 11.5f, 13.5f, 16f } }); // 하던 일 · 트럭 도착 · 바로 감 · 둘이 상차
             Add(new CaptureScenario { Id = "detour_fix", Setup = DebugScenarios.Detour, ShotSeconds = new[] { 0.1f, 1f, 2f, 3f } }); // 포장대 오른쪽 아래에 선 포장 담당이 가까운 아래 자리로
             // 2인 팀·가공 라인·포장 완료품 모으기 (침대 공장 4차)
-            Add(new CaptureScenario { Id = "pair_team_full", Setup = PairScenarios.Get("pair_team_full"), ShotSeconds = new[] { 5f, 10.5f, 12f, 15f, 17.2f, 18.6f } }); // 둘이 조립 · 둘이 듦 · 둘이 포장대로 · 둘이 포장 · 둘이 내려놓으러 · 둘이 다음 침대로
-            Add(new CaptureScenario { Id = "pair_bug_fixed", Setup = PairScenarios.Get("pair_bug_fixed"), ShotSeconds = new[] { 1f, 2.5f, 4f, 5.8f, 10f, 12.6f } }); // 포장 중 (조립대 침대도 끝남) · 포장한 둘이 같이 내려놓음 · 둘이 조립대로 · 둘이 그 침대를 듦 · 포장 · 내려놓음
-            Add(new CaptureScenario { Id = "cut_line_two", Setup = PairScenarios.Get("cut_line_two"), ShotSeconds = new[] { 3f, 8f, 14f } }); // 두 자리에서 각자 가공 · 각자 옆 대차에 쌓음
-            Add(new CaptureScenario { Id = "batch_before_assembly", Setup = PairScenarios.Get("batch_before_assembly"), ShotSeconds = new[] { 7f, 20f, 32f, 38f, 45f, 60f } }); // 찬 엣지 대차를 조립대 쪽에 모아 둠 · 빈 대차로 엣지 계속 · 앞 공정 끝 · 둘이 조립하러 · 조립
-            Add(new CaptureScenario { Id = "packed_cart_collect", Setup = PairScenarios.Get("packed_cart_collect"), ShotSeconds = new[] { 19f, 36f, 52.7f, 54f, 62f } }); // 1개 · 2개 · 3개를 한 번에 출고로 · 대차째 둠 · 빈 대차를 가져옴
-            Add(new CaptureScenario { Id = "cart_full_load", Setup = PairScenarios.Get("cart_full_load"), ShotSeconds = new[] { 2f, 4.6f, 6.05f, 8f, 11f } }); // 파렛트로 · 싣는 중 · 6개 다 실음 · 투입 자리로 · 가공
+            Add(new CaptureScenario { Id = "order_priority", Setup = PairScenarios.Get("order_priority"), SpeedIndex = 2, ViewSetup = boot => boot.Orders.SetVisible(true), ShotSeconds = new[] { 3f, 40f, 70f, 80f } }); // 4개짜리가 1순위 · 4개가 먼저 공정을 지남 · 4개가 출고에
+            Add(new CaptureScenario { Id = "order_group", Setup = PairScenarios.Get("order_group"), SpeedIndex = 2, ViewSetup = boot => boot.Orders.SetVisible(true), ShotSeconds = new[] { 3f, 40f, 80f, 120f } }); // 두 주문이 같은 순위
+            Add(new CaptureScenario { Id = "merge_cart", Setup = PairScenarios.Get("merge_cart"), ShotSeconds = new[] { 1f, 2f, 3f, 4.2f } }); // 1개 남은 대차로 · 듦 · 옮김 · 작업 중인 대차에 놓음
+            Add(new CaptureScenario { Id = "solo_then_pair_assemble", Setup = PairScenarios.Get("solo_then_pair_assemble"), ShotSeconds = new[] { 3f, 10f, 20f, 32f } });
+            Add(new CaptureScenario { Id = "three_worker_flow", Setup = PairScenarios.Get("three_worker_flow"), ShotSeconds = new[] { 1f, 4f, 9.5f, 13f, 15f, 17f } });
+            Add(new CaptureScenario { Id = "cut_line_layout", Setup = PairScenarios.Get("cut_line_layout"), ShotSeconds = new[] { 3f, 8f, 14f } });
+            Add(new CaptureScenario { Id = "packed_to_truck_side", Setup = PairScenarios.Get("packed_to_truck_side"), ShotSeconds = new[] { 0.5f, 3.5f, 5.2f, 8f } });
             Add(new CaptureScenario { Id = "truck_load_pair", Setup = DebugScenarios.TruckLoadPair, ShotSeconds = new[] { 10.6f, 13.6f, 15f, 16f } });
             Add(new CaptureScenario { Id = "layout_overview", Setup = DebugScenarios.LayoutOverview, ShotSeconds = new[] { 0.5f } });
             Add(new CaptureScenario

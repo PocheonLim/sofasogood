@@ -131,16 +131,22 @@ namespace SofaSoGood.Core.Data
                     Positive(e, F, w + ".requiredWorkers", st.RequiredWorkers);
                 }
                 Positive(e, F, $"[{p.Id}].palletCap", p.PalletCap);
-                Positive(e, F, $"[{p.Id}].floorStackCap", p.FloorStackCap);
-                Positive(e, F, $"[{p.Id}].assembledStackCap", p.AssembledStackCap);
+                Positive(e, F, $"[{p.Id}].loadCap[packed].floor", p.FloorStackCap);
+                Positive(e, F, $"[{p.Id}].loadCap[assembled].floor", p.AssembledStackCap);
                 if (p.Handling != null)
                 {
                     var h = p.Handling;
                     foreach (var (k, v) in new[] { ("loadAssemble", h.LoadAssemble), ("dropAssembled", h.DropAssembled), ("loadPack", h.LoadPack), ("dropPacked", h.DropPacked), ("loadTruck", h.LoadTruck) })
                         if (v != 1 && v != 2) e.Add(new DataError(DataErrorCodes.OutOfRange, F, $"[{p.Id}].handling.{k}", v.ToString()));
                 }
-                if (p.CartCap != null)
-                    foreach (var kv in p.CartCap) Positive(e, F, $"[{p.Id}].cartCap[{kv.Key}]", kv.Value);
+                if (p.LoadCap != null)
+                    foreach (var kv in p.LoadCap)
+                    {
+                        if (kv.Value == null) { e.Add(new DataError(DataErrorCodes.Empty, F, $"[{p.Id}].loadCap[{kv.Key}]")); continue; }
+                        if (kv.Key != "raw" && !d.Processes.Exists(x => x?.DoneStage == kv.Key)) e.Add(new DataError(DataErrorCodes.UnknownRef, F, $"[{p.Id}].loadCap", kv.Key));
+                        NonNegative(e, F, $"[{p.Id}].loadCap[{kv.Key}].cart", kv.Value.Cart);
+                        NonNegative(e, F, $"[{p.Id}].loadCap[{kv.Key}].floor", kv.Value.Floor);
+                    }
                 if (p.HandCarryMax != null)
                     foreach (var kv in p.HandCarryMax) NonNegative(e, F, $"[{p.Id}].handCarryMax[{kv.Key}]", kv.Value);
             }
@@ -330,7 +336,7 @@ namespace SofaSoGood.Core.Data
                 {
                     if (p?.Route == null) continue;
                     if (p.CartCapFor("raw") <= 0)
-                        e.Add(new DataError(DataErrorCodes.MissingId, DataLoader.ProductsFile, $"[{p.Id}].cartCap", "raw"));
+                        e.Add(new DataError(DataErrorCodes.MissingId, DataLoader.ProductsFile, $"[{p.Id}].loadCap", "raw"));
                     if (f.Stations == null) continue;
                     foreach (var step in p.Route)
                     {
@@ -338,7 +344,7 @@ namespace SofaSoGood.Core.Data
                         if (proc == null) continue;
                         foreach (var st in f.Stations)
                             if (st != null && st.Process == step.Process && st.OutputCart.HasValue && p.CartCapFor(proc.DoneStage) <= 0)
-                                e.Add(new DataError(DataErrorCodes.MissingId, DataLoader.ProductsFile, $"[{p.Id}].cartCap", proc.DoneStage));
+                                e.Add(new DataError(DataErrorCodes.MissingId, DataLoader.ProductsFile, $"[{p.Id}].loadCap", proc.DoneStage));
                     }
                 }
             }
@@ -429,6 +435,15 @@ namespace SofaSoGood.Core.Data
                 CheckRange(e, F, w + ".qty", c.Qty, 1);
                 CheckRange(e, F, w + ".leadDays", c.LeadDays, 1);
                 Positive(e, F, w + ".feeMultiplier", c.FeeMultiplier);
+                if (c.DealType != "subcontract" && c.DealType != "store" && c.DealType != "direct") e.Add(new DataError(DataErrorCodes.Unsupported, F, w + ".dealType", c.DealType));
+                // 픽업 트럭은 한 번에 전부 싣는다: 주문 하나가 출고 영역에 다 들어가야 한다
+                if (c.Products != null)
+                    foreach (var f in d.Factories)
+                        foreach (var kv in c.Products)
+                        {
+                            int hold = kv.Value > 0 && f?.Outbound?.Cells != null && d.Product(kv.Key) != null ? f.Outbound.Cells.Length * d.Product(kv.Key).CartCapFor("packed") : 0;
+                            if (hold > 0 && c.Qty.Max > hold) e.Add(new DataError(DataErrorCodes.OutOfRange, F, w + ".qty", $"{c.Qty.Max} > {f.Id} outbound {hold} ({kv.Key})"));
+                        }
                 if (c.Products == null || c.Products.Count == 0) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".products"));
                 else
                 {
@@ -522,9 +537,9 @@ namespace SofaSoGood.Core.Data
             NonNegative(e, F, "logistics.directCarryMaxTiles", l.DirectCarryMaxTiles);
             NonNegative(e, F, "logistics.handCarryTrips", l.HandCarryTrips);
             NonNegative(e, F, "logistics.keepSpareCarts", l.KeepSpareCarts);
-            NonNegative(e, F, "logistics.teamRestSeconds", l.TeamRestSeconds);
+            NonNegative(e, F, "logistics.ownerYieldSeconds", l.OwnerYieldSeconds);
+            NonNegative(e, F, "logistics.mergeMaxItems", l.MergeMaxItems);
             NonNegative(e, F, "logistics.stockMaxCarts", l.StockMaxCarts);
-            NonNegative(e, F, "logistics.pairWaitTimeout", l.PairWaitTimeout);
             Positive(e, F, "logistics.stallWarnSeconds", l.StallWarnSeconds);
             NonNegative(e, F, "logistics.prestageMaxItems", l.PrestageMaxItems);
             NonNegative(e, F, "logistics.prestageMaxCarts", l.PrestageMaxCarts);

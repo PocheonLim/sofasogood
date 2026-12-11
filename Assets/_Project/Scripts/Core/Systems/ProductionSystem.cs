@@ -50,8 +50,6 @@ namespace SofaSoGood.Core.Systems
                 st.Blocked = null;
                 int hands = CountWorking(s, st.Id);
                 if (hands == 0) return;
-                // 둘이 하는 공정은 둘이 다 자리에 왔을 때 시작한다
-                if (hands < 2 && WorkerSystem.IsPairStation(ctx, index) && WorkerSystem.PairProcess(s, ctx, s.Item(peek))) return;
                 int id = TakeInput(s, ctx, index);
                 if (id < 0) return;
                 st.Current = id;
@@ -73,6 +71,7 @@ namespace SofaSoGood.Core.Systems
                 item.StepIndex++;
             }
             st.Blocked = TryOutput(s, ctx, index, item);
+            if (st.Blocked == StationBlock.OutputClosed) ProductionOps.CloseMismatchedOutputs(s, ctx.Spots, index, item); // 다른 품목 대차를 치울 수 있게 닫는다
             if (st.Blocked != null) return;
             st.Current = -1;
             st.Progress = 0;

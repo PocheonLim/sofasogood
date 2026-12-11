@@ -135,6 +135,9 @@ namespace SofaSoGood.Tests
                 var spot = st.OperatorSpots[k];
                 var w = SimTestKit.PlaceWorker(sim, "st_pack", 50, k);
                 w.X = w.PrevX = spot.X + 2; // 작업 자리 옆쪽에 서 있다
+                var bed = new Item { Id = sim.State.NextItemId++, OrderId = -1, ProductId = "bed", StepIndex = 3, PickupDay = 10, State = ItemState.InProcess, Location = "st_pack" };
+                sim.State.Items.Add(bed);
+                sim.State.Station("st_pack").Current = bed.Id; // 포장할 것이 있을 때 (없으면 작업 자리를 비우고 한 칸 뒤에서 쉰다)
                 w.HasTargetSpot = false; w.TargetStation = null; w.State = WorkerState.Idle;
                 SimTestKit.Run(sim, 2);
                 Assert.IsTrue(w.HasTargetSpot);
@@ -250,7 +253,7 @@ namespace SofaSoGood.Tests
             s.Multitask = false;
             SimTestKit.PlaceWorker(sim, "st_pack", 50, 0);
             SimTestKit.PlaceWorker(sim, "st_pack", 50, 1);
-            SimTestKit.RemoveCart(sim, "st_pack.out"); // 포장대 옆에 대차가 없을 때만 바로 들고 간다
+            s.Carts.Clear(); // 포장대 옆에 대차가 없을 때만 바로 들고 간다
             var it = SimTestKit.PutOnInput(sim, "st_pack", 1, "bed")[0];
             Assert.Greater(SimTestKit.RunUntil(sim, () =>
             {
