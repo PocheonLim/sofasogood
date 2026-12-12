@@ -36,6 +36,7 @@ namespace SofaSoGood.Unity.View
             public Transform Root;
             public SpriteRenderer Base;
             public SpriteRenderer[] Boxes;
+            public SpriteRenderer[] Bands;
             public Label Count;
             public int ShownCount = -1;
             public bool ShownClosed;
@@ -45,9 +46,12 @@ namespace SofaSoGood.Unity.View
         readonly Dictionary<string, Pile> _pallets = new Dictionary<string, Pile>();
         readonly Dictionary<string, Pile> _floors = new Dictionary<string, Pile>();
         readonly Dictionary<string, SpriteRenderer[]> _drops = new Dictionary<string, SpriteRenderer[]>();
+        readonly Dictionary<string, SpriteRenderer[]> _dropBands = new Dictionary<string, SpriteRenderer[]>();
         readonly Dictionary<string, string> _colorIds = new Dictionary<string, string>();
         Sprite[] _boxSprites;
+        Sprite[] _bandSprites;
         Sprite _dropSprite;
+        Sprite _dropBandSprite;
         Simulation _sim;
         WorldLabels _labels;
         System.Func<float> _alpha;
@@ -69,9 +73,15 @@ namespace SofaSoGood.Unity.View
         {
             int rows = Mathf.Max(PalletBoxes, FloorBoxes) / 2;
             _boxSprites = new Sprite[rows];
+            _bandSprites = new Sprite[rows];
             for (int r = 0; r < rows; r++)
-                _boxSprites[r] = PlaceholderSprites.OutlinedBox(BoxW, BoxH, new Vector2(0.5f, -(float)(r * RowStepPx + BoxBaseRaisePx) / BoxH));
+            {
+                var pivot = new Vector2(0.5f, -(float)(r * RowStepPx + BoxBaseRaisePx) / BoxH);
+                _boxSprites[r] = PlaceholderSprites.OutlinedBox(BoxW, BoxH, pivot);
+                _bandSprites[r] = PlaceholderSprites.Band(BoxW, BoxH, pivot);
+            }
             _dropSprite = PlaceholderSprites.OutlinedBox(DropBoxW, DropBoxH, new Vector2(0.5f, -2f / DropBoxH));
+            _dropBandSprite = PlaceholderSprites.Band(DropBoxW, DropBoxH, new Vector2(0.5f, -2f / DropBoxH));
             var cartBase = SpriteCatalog.Get("obj_cart", () => PlaceholderSprites.MiniBlock("obj_cart", CartSizePx, CartHeightPx, PlaceholderSprites.ColorOf("obj_cart")));
             var palletBase = SpriteCatalog.Get("obj_pallet", () => PlaceholderSprites.MiniBlock("obj_pallet", PalletSizePx, PalletHeightPx, PlaceholderSprites.ColorOf("obj_pallet")));
             foreach (var c in _sim.State.Carts) _carts[c.Id] = NewPile("cart_" + c.Id, cartBase, CartBoxes, CartHeightPx);
@@ -93,6 +103,7 @@ namespace SofaSoGood.Unity.View
                 if (sp.Kind != SpotKind.Drop) continue;
                 // 조립 완료품은 한 칸에 여러 개 쌓는다 (assembledStackCap): 위로 한 단씩
                 var arr = new SpriteRenderer[DropStackDraw];
+                var bands = new SpriteRenderer[DropStackDraw];
                 for (int k = 0; k < DropStackDraw; k++)
                 {
                     var go = new GameObject("drop_" + sp.Id + "_" + k);
@@ -105,8 +116,10 @@ namespace SofaSoGood.Unity.View
                     sr.spriteSortPoint = SpriteSortPoint.Pivot;
                     sr.enabled = false;
                     arr[k] = sr;
+                    bands[k] = NewBand(go.transform, _dropBandSprite);
                 }
                 _drops[sp.Id] = arr;
+                _dropBands[sp.Id] = bands;
             }
         }
 
@@ -118,7 +131,7 @@ namespace SofaSoGood.Unity.View
             sr.sprite = baseSprite;
             sr.sortingOrder = SortOrders.Objects;
             sr.spriteSortPoint = SpriteSortPoint.Pivot;
-            var pile = new Pile { Root = root, Base = sr, Boxes = new SpriteRenderer[boxes] };
+            var pile = new Pile { Root = root, Base = sr, Boxes = new SpriteRenderer[boxes], Bands = new SpriteRenderer[boxes] };
             for (int i = 0; i < boxes; i++)
             {
                 var b = new GameObject("box").AddComponent<SpriteRenderer>();
@@ -132,10 +145,33 @@ namespace SofaSoGood.Unity.View
                 b.spriteSortPoint = SpriteSortPoint.Pivot;
                 b.enabled = false;
                 pile.Boxes[i] = b;
+                pile.Bands[i] = NewBand(b.transform, _bandSprites[row]);
             }
             pile.Count = _labels.Add(root, CountOffset(1), string.Empty, "stack-count");
             pile.Count.style.display = DisplayStyle.None;
             return pile;
+        }
+
+        /// <summary>상자 앞에 겹쳐 그리는 모델 색 띠 (M2R2). 상자보다 아주 조금 앞에 둔다.</summary>
+        static SpriteRenderer NewBand(Transform box, Sprite sprite)
+        {
+            var band = new GameObject("band").AddComponent<SpriteRenderer>();
+            band.transform.SetParent(box, false);
+            band.transform.localPosition = new Vector3(0, -FrontEpsilon * 0.5f, 0);
+            band.sprite = sprite;
+            band.sortingOrder = SortOrders.Objects;
+            band.spriteSortPoint = SpriteSortPoint.Pivot;
+            band.enabled = false;
+            return band;
+        }
+
+        /// <summary>띠를 아이템 모델 색으로 켜고 끈다 (모델이 아니면 끈다).</summary>
+        void SetBand(SpriteRenderer band, Item it, bool on)
+        {
+            Color c = default;
+            bool show = on && it != null && ModelColors.TryGet(_sim.Data, it.ProductId, out c);
+            if (show) band.color = c;
+            if (band.enabled != show) band.enabled = show;
         }
 
         /// <summary>대차가 화면에 그려진 월드 위치 (바닥 중앙).</summary>
@@ -178,6 +214,7 @@ namespace SofaSoGood.Unity.View
                     bool on = k < slot.Items.Count;
                     if (arr[k].enabled != on) arr[k].enabled = on;
                     if (on) arr[k].color = PlaceholderSprites.ColorOf(ColorIdFor(s.Item(slot.Items[k])));
+                    SetBand(_dropBands[slot.SpotId][k], on ? s.Item(slot.Items[k]) : null, on);
                 }
             }
         }
@@ -211,7 +248,9 @@ namespace SofaSoGood.Unity.View
                 var b = pile.Boxes[i];
                 bool on = i < n;
                 if (b.enabled != on) b.enabled = on;
-                if (on) b.color = PlaceholderSprites.ColorOf(ColorIdFor(_sim.State.Item(ids[i])));
+                var it = on ? _sim.State.Item(ids[i]) : null;
+                if (on) b.color = PlaceholderSprites.ColorOf(ColorIdFor(it));
+                SetBand(pile.Bands[i], it, on);
             }
             if (count == pile.ShownCount && closed == pile.ShownClosed) return;
             pile.ShownCount = count;

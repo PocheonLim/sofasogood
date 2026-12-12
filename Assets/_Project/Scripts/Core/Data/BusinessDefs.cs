@@ -37,6 +37,9 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>가구점 주문을 이만큼 끝내면 열린다 (0 = 처음부터).</summary>
         public int UnlockOrders;
+
+        /// <summary>표시 색 "#RRGGBB" (M2R2): 자재·반제품·완성품 플레이스홀더의 띠와 UI 색 칩. 아트 단계에서 바꿀 수 있게 데이터로 둔다.</summary>
+        public string Color;
     }
 
     /// <summary>모델 신선도: 달마다 줄고 출고가에 곱한다.</summary>

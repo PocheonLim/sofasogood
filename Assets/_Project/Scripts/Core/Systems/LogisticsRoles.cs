@@ -199,7 +199,7 @@ namespace SofaSoGood.Core.Systems
             var truck = TruckSystem.DockedTruck(s, TruckKind.Material);
             if (truck == null || truck.Remaining <= 0 || !TruckSystem.LoaderActive(s, truck.Id)) return false;
             var order = s.Order(truck.OrderId);
-            return order != null && (product == null || order.ProductId == product) && (lead == null || ProductionOps.SameOrderGroup(s, order.Id, lead.OrderId));
+            return order != null && (product == null || order.ProductId == product) && (lead == null || lead.StepIndex == 0 || ProductionOps.SameOrderGroup(s, order.Id, lead.OrderId));
         }
 
         /// <summary>파렛트에 process 공정으로 갈 자재가 남아 있는지.</summary>

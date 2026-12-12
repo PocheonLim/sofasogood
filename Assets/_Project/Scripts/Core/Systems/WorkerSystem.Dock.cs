@@ -23,7 +23,8 @@ namespace SofaSoGood.Core.Systems
         }
 
         /// <summary>
-        /// 주문 자재를 내릴 파렛트: 같은 주문의 덜 찬 파렛트 → 빈 파렛트 자리. create면 빈 자리에 새 파렛트를 만든다. 없으면 null.
+        /// 주문 자재를 내릴 파렛트: 같은 모델의 덜 찬 파렛트 → 빈 파렛트 자리 (M2R2: 주문을 가리지 않는다. 어느 주문 몫인지는 아이템의 OrderId가 장부다).
+        /// create면 빈 자리에 새 파렛트를 만든다. 없으면 null.
         /// </summary>
         static Pallet PalletFor(GameState s, StepContext ctx, Order order, bool create)
         {
@@ -32,7 +33,6 @@ namespace SofaSoGood.Core.Systems
             {
                 var p = s.PalletAt(sp.Id);
                 if (p == null || p.Items.Count >= cap || p.ProductId != order.ProductId) continue;
-                if (p.Items.Count > 0 && s.Item(p.Items[0]).OrderId != order.Id) continue;
                 return p;
             }
             foreach (var sp in ctx.Spots.Pallets)
@@ -65,14 +65,15 @@ namespace SofaSoGood.Core.Systems
             if (t.Remaining > 1e-9) return;
             var pallet = order == null ? null : PalletFor(s, ctx, order, true);
             if (pallet == null) { FinishTask(s, w); return; } // 파렛트 자리가 모자라면 트럭은 기다린다
+            int owner = Stock.TakeFromTruck(truck); // 몫 장부: 합친 트럭이면 앞 몫의 주문부터
+            var ownerOrder = s.Order(owner) ?? order;
             var it = new Item
             {
-                Id = s.NextItemId++, OrderId = order.Id, ProductId = order.ProductId, StepIndex = 0,
-                State = ItemState.OnPallet, PickupDay = order.PickupDay, Location = pallet.SpotId,
+                Id = s.NextItemId++, OrderId = ownerOrder.Id, ProductId = order.ProductId, StepIndex = 0,
+                State = ItemState.OnPallet, PickupDay = ownerOrder.PickupDay, Location = pallet.SpotId,
             };
             s.Items.Add(it);
             pallet.Items.Add(it.Id);
-            truck.Remaining--;
             ProductionOps.NoteProgress(s);
             ctx.Events.Emit(new ItemPlaced(it.Id, pallet.SpotId));
             Face(w, ctx.Spots.Get(pallet.SpotId).Pos);

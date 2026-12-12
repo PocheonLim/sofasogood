@@ -191,10 +191,10 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(!grouped, c.Closed, "다른 주문이 오면 앞 주문의 대차를 닫는다 (바로 가져갈 수 있다)");
         }
 
-        /// <summary>파렛트에서 실을 때도 먼저 할 주문의 자재만 한 대차에 싣고, 함께 진행하면 같이 싣는다.</summary>
-        [TestCase(false, 4)]
+        /// <summary>M2R2: 자재는 주문을 가리지 않고 모델별로 한 대차에 싣는다 (묶었든 아니든 4 + 3 = 7개).</summary>
+        [TestCase(false, 7)]
         [TestCase(true, 7)]
-        public void Material_LoadedPerOrder(bool grouped, int expected)
+        public void Material_PooledByModel_RegardlessOfOrder(bool grouped, int expected)
         {
             var sim = TwoOrders(grouped, out var a, out var b);
             var s = sim.State;

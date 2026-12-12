@@ -90,28 +90,19 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(12 * _data.Balance.Logistics.FloorStackSecondsPerUnit, steps * _data.Config.SimStep, 2 * _data.Config.SimStep);
         }
 
+        /// <summary>M2R2: 덜 찬 더미를 채우고 넘친 것은 빈 칸에 새 더미로 내린다 (대차째 두지 않는다). 빈 대차는 포장 완료 자리로 돌아간다.</summary>
         [Test]
-        public void FloorFull_LeavesCartInCell_ThenEmptyCartReturnedToPack()
+        public void FloorFull_SpillsToFreeCell_ThenEmptyCartReturnedToPack()
         {
             var sim = NewSim(out _);
             PutStack(sim, "outbound.0", Cap());
             PutStack(sim, "outbound.1", Cap());
             PutStack(sim, "outbound.2", Cap() - 3);
             var full = SimTestKit.PutCart(sim, "st_pack.out", 12, null, closed: true);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => full.SpotId == "outbound.3" && full.HaulerId < 0, 3000), 0, SimTestKit.Dump(sim));
-            Assert.AreEqual(9, full.Items.Count, "3개는 덜 찬 더미에, 나머지는 대차째");
-            Assert.AreEqual(Cap(), sim.State.FloorAt("outbound.2").Items.Count);
-            // 역할 고정: 다른 공정의 대차는 가져오지 않는다. 트럭이 바닥 더미를 실어 가면 남은 것을 바닥에 내리고 그 빈 대차를 포장 완료 자리로 가져간다
-            SimTestKit.Run(sim, 100);
-            Assert.IsNull(sim.State.CartAt("st_pack.out"));
-            foreach (var id in new[] { "outbound.0", "outbound.1" })
-            {
-                var f = sim.State.FloorAt(id);
-                foreach (int it in f.Items) { sim.State.Item(it).State = ItemState.Loaded; sim.State.Item(it).Location = null; }
-                sim.State.FloorStacks.Remove(f);
-            }
-            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.CartAt("st_pack.out") != null, 3000), 0, "포장 완료 자리에 빈 대차를 가져다 놓는다\n" + SimTestKit.Dump(sim));
-            Assert.IsTrue(sim.State.CartAt("st_pack.out").IsEmpty);
+            Assert.Greater(SimTestKit.RunUntil(sim, () => full.IsEmpty && full.SpotId == "st_pack.out" && full.HaulerId < 0, 3000), 0, SimTestKit.Dump(sim));
+            Assert.AreEqual(Cap(), sim.State.FloorAt("outbound.2").Items.Count, "3개는 덜 찬 더미에");
+            Assert.AreEqual(9, sim.State.FloorAt("outbound.3").Items.Count, "나머지는 빈 칸에 새 더미로");
+            Assert.IsNull(sim.State.CartAt("outbound.3"));
         }
 
         [Test]

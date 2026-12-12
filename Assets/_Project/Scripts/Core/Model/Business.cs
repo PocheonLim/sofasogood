@@ -53,5 +53,32 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>누적 납품 수.</summary>
         public int Sold;
+
+        /// <summary>이 가구점에서 번 누적 매출 (M4).</summary>
+        public long Revenue;
+
+        /// <summary>끝낸 주문 수 (M4).</summary>
+        public int Done;
+
+        /// <summary>그중 납기 안에 실어 보낸 주문 수 (M4, 납기 지킴률 = OnTime / Done).</summary>
+        public int OnTime;
+
+        /// <summary>최근 주문을 받은 날 (누적 일수). 없으면 -1 (M4).</summary>
+        public int LastOrderDay = -1;
+
+        /// <summary>최근 주문의 모델 (M4).</summary>
+        public string LastOrderModel;
+
+        /// <summary>최근 주문의 수량 (M4).</summary>
+        public int LastOrderQty;
+
+        /// <summary>최근에 주문을 끝낸 날 (누적 일수). 없으면 -1 (M4, 주문 패널 "최근 납품 완료").</summary>
+        public int LastDoneDay = -1;
+
+        /// <summary>경리 실장의 최근 코멘트 Loc 키 (M4, 거래처 탭). 없으면 null.</summary>
+        public string CommentKey;
+
+        /// <summary>최근 영업 방문 날 (누적 일수). 없으면 -1 (M4).</summary>
+        public int LastVisitDay = -1;
     }
 }

@@ -94,7 +94,7 @@ namespace SofaSoGood.Tests
             Assert.IsTrue(sim.State.StallWarned);
 
             SimTestKit.RemoveCart(sim, "outbound.0"); // 트럭이 실어 간 셈
-            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.CartAt("outbound.0") != null, 2000), 0, SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.CartAt("outbound.0") != null || sim.State.FloorAt("outbound.0") != null, 2000), 0, SimTestKit.Dump(sim));
             Assert.IsFalse(sim.State.StallWarned);
             Assert.IsNull(sim.State.StallReason);
             Assert.Less(sim.State.SinceProgress, warn);

@@ -271,3 +271,21 @@
 .popup--wide {
     width: 340px;
 }
+
+/* 모델 색 칩 (M2R2) */
+.chip-line {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+}
+.color-chip {
+    width: 9px;
+    height: 9px;
+    margin-right: 3px;
+    border-width: 1px;
+    border-color: rgb(30, 24, 20);
+}
+.chip-name {
+    flex-shrink: 1;
+    margin-right: 6px;
+}

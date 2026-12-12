@@ -65,14 +65,9 @@
     "notice.retail_cancelled": "주문 취소: {0} · {1} {2}개",
     "ui.orders.title": "주문",
     "ui.orders.no_orders": "진행 중인 주문이 없습니다",
-    "ui.orders.order.line1": "{0} · {1} {2}/{3}개",
     "ui.orders.rank": "{0}순위",
-    "ui.orders.rank.group": "{0}순위 · 함께 진행",
     "ui.orders.up": "순위 올리기",
     "ui.orders.down": "내리기",
-    "ui.orders.group": "함께 진행",
-    "ui.orders.ungroup": "묶음 풀기",
-    "ui.orders.order.done": "완료 · 입금 {0}",
     "ui.truck.material": "자재 {0}",
     "ui.truck.pickup": "상차 {0}/{1}",
     "ui.settlement.title": "{0}년차 {1}월 정산",
@@ -162,7 +157,10 @@
     "ui.orders.status.ready": "다 모임 · 트럭을 기다림",
     "ui.orders.status.late": "늦음",
     "notice.materials_no_cash": "현금이 모자라 {0} 자재를 사지 못했습니다",
-    "ui.save.incompatible": "이전 버전 세이브 · 호환되지 않음"
+    "ui.save.incompatible": "이전 버전 세이브 · 호환되지 않음",
+    "ui.orders.shop.recent_done": "최근 납품 완료",
+    "ui.orders.shop.waiting": "대기 · 다음 주문을 기다림",
+    "ui.orders.shop.count": "{0}/{1}개"
   },
   "Game": {
     "process.cut.name": "가공",

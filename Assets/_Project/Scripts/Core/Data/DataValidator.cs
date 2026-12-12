@@ -580,6 +580,7 @@ namespace SofaSoGood.Core.Data
                     Positive(e, F, w + ".materialCost", m.MaterialCost);
                     Positive(e, F, w + ".price", m.Price);
                     NonNegative(e, F, w + ".unlockOrders", m.UnlockOrders);
+                    if (!IsHexColor(m.Color)) e.Add(new DataError(string.IsNullOrEmpty(m.Color) ? DataErrorCodes.Empty : DataErrorCodes.OutOfRange, F, w + ".color", m.Color));
                     ProductDef bp = null;
                     foreach (var p in d.Products) if (p?.Id == m.BaseProduct) bp = p;
                     if (bp == null) { e.Add(new DataError(DataErrorCodes.UnknownRef, F, w + ".baseProduct", m.BaseProduct)); continue; }
@@ -653,6 +654,14 @@ namespace SofaSoGood.Core.Data
         {
             if (string.IsNullOrEmpty(id)) { e.Add(new DataError(DataErrorCodes.MissingId, file, where)); return false; }
             if (!seen.Add(id)) { e.Add(new DataError(DataErrorCodes.DuplicateId, file, where, id)); return false; }
+            return true;
+        }
+
+        /// <summary>"#RRGGBB" 형식인지.</summary>
+        public static bool IsHexColor(string c)
+        {
+            if (c == null || c.Length != 7 || c[0] != '#') return false;
+            for (int i = 1; i < 7; i++) if (!Uri.IsHexDigit(c[i])) return false;
             return true;
         }
 

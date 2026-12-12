@@ -98,10 +98,14 @@ namespace SofaSoGood.Unity.UI
             var row = Row();
             if (!m.Unlocked || m.Slot < 0)
             {
-                row.Add(Text(Loc.Get("ui.models.model.locked", Loc.Get(def.NameKey), def.UnlockOrders, Math.Min(s.OrdersDone, def.UnlockOrders)), "row-sub"));
+                var lockedLine = ModelChip.Line();
+                ModelChip.Add(lockedLine, d, id, Loc.Get("ui.models.model.locked", Loc.Get(def.NameKey), def.UnlockOrders, Math.Min(s.OrdersDone, def.UnlockOrders)), "row-sub");
+                row.Add(lockedLine);
                 return row;
             }
-            row.Add(Text(Loc.Get("ui.models.model.line1", Loc.Get(def.NameKey), Money(Stock.Price(d, m))), "row-text"));
+            var line = ModelChip.Line();
+            ModelChip.Add(line, d, id, Loc.Get("ui.models.model.line1", Loc.Get(def.NameKey), Money(Stock.Price(d, m))), "row-text");
+            row.Add(line);
             row.Add(Text(Loc.Get("ui.models.model.stock", Stock.Free(s, id), m.BaseStock), "row-sub"));
             var minus = Btn("ui.models.base.minus", () => _sim.Enqueue(new SetBaseStockCommand(id, m.BaseStock - 1)));
             minus.SetEnabled(m.BaseStock > 0);

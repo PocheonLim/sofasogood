@@ -16,7 +16,10 @@ namespace SofaSoGood.Tests
         public static MemoryDataSource FromProject()
         {
             var m = new MemoryDataSource();
-            foreach (var path in Directory.GetFiles(StreamingAssetsDataSource.DefaultRoot, "*.json"))
+            // 프로젝트 루트에서 돌면 상대 경로를 쓴다 (Unity 밖 dotnet 실행기에서도 같은 파일을 읽게)
+            const string local = "Assets/StreamingAssets/Data";
+            string root = Directory.Exists(local) ? local : StreamingAssetsDataSource.DefaultRoot;
+            foreach (var path in Directory.GetFiles(root, "*.json"))
                 m.Files[Path.GetFileName(path)] = File.ReadAllText(path);
             return m;
         }

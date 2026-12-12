@@ -32,6 +32,7 @@ namespace SofaSoGood.Unity.View
             public Transform Root;
             public SpriteRenderer Sprite;
             public SpriteRenderer Box; // 손으로 들고 있는 조립품
+            public SpriteRenderer Band; // 들고 있는 물건의 모델 색 띠 (M2R2)
             public SpriteRenderer Face; // 바라보는 쪽 표시 점
             public Vector2 PairPerp = new Vector2(0, 1); // 2인 운반: 진행 방향에 수직인 단위 벡터 (멈춰 있으면 마지막 값)
             int _fx = 99, _fy = 99;
@@ -182,8 +183,10 @@ namespace SofaSoGood.Unity.View
             bool lift = t != null && t.Kind == HaulKind.Lift && t.Leader && t.Phase == HaulPhase.LiftCarry && t.ItemId >= 0 && _sim.State.Item(t.ItemId).State == ItemState.Carried;
             if (lift) { on = true; itemId = t.ItemId; }
             if (b.Box.enabled != on) b.Box.enabled = on;
+            var it = on ? _sim.State.Item(itemId) : null;
+            bool band = on && ModelColors.TryGet(_sim.Data, it.ProductId, out var bandColor) && SetColor(b.Band, bandColor);
+            if (b.Band.enabled != band) b.Band.enabled = band;
             if (!on) return;
-            var it = _sim.State.Item(itemId);
             string key = it.ProductId + "#" + it.StepIndex;
             if (!_colorIds.TryGetValue(key, out var id)) { id = "item_" + ProductionOps.Stage(_sim.Data, it); _colorIds[key] = id; }
             b.Box.color = PlaceholderSprites.ColorOf(id);
@@ -191,6 +194,12 @@ namespace SofaSoGood.Unity.View
             var side = IsPair(t) ? -b.PairPerp * PairSideTiles : lift && !t.Solo ? LiftSide(w) : Vector2.zero;
             var off = IsoMapper.GridToWorld(side.x, side.y) - IsoMapper.GridToWorld(0, 0);
             b.Box.transform.localPosition = new Vector3(off.x, off.y + (float)(BodyDiameterPx + CarryBoxRaisePx - CarryBoxH) / PlaceholderSprites.PixelsPerUnit, 0);
+        }
+
+        static bool SetColor(SpriteRenderer r, Color c)
+        {
+            r.color = c;
+            return true;
         }
 
         /// <summary>앞사람에서 둘이 든 물건까지의 칸 차이.</summary>
@@ -334,7 +343,15 @@ namespace SofaSoGood.Unity.View
             face.sortingLayerID = sr.sortingLayerID;
             face.spriteSortPoint = SpriteSortPoint.Pivot;
             face.color = FaceColor;
-            return new Body { Root = go.transform, Sprite = sr, Box = box, Face = face, WorkerId = -1 };
+            var band = new GameObject("band").AddComponent<SpriteRenderer>();
+            band.transform.SetParent(box.transform, false);
+            band.transform.localPosition = new Vector3(0, -0.0005f, 0);
+            band.sprite = PlaceholderSprites.Band(CarryBoxW, CarryBoxH, new Vector2(0.5f, 0f));
+            band.sortingOrder = SortOrders.Objects;
+            band.sortingLayerID = sr.sortingLayerID;
+            band.spriteSortPoint = SpriteSortPoint.Pivot;
+            band.enabled = false;
+            return new Body { Root = go.transform, Sprite = sr, Box = box, Band = band, Face = face, WorkerId = -1 };
         }
     }
 }

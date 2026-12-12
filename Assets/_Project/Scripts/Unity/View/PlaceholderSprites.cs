@@ -216,6 +216,27 @@ namespace SofaSoGood.Unity.View
             return sprite;
         }
 
+        /// <summary>
+        /// 상자 위에 겹쳐 그리는 가로 띠 (M2R2 모델 색): OutlinedBox(w, h, pivot)와 같은 크기·피벗, 테두리 안쪽 가운데 몇 줄만 흰색(색은 SpriteRenderer.color로).
+        /// </summary>
+        public static Sprite Band(int w, int h, Vector2 pivot)
+        {
+            string key = $"band#{w}x{h}#{pivot.x}:{pivot.y}";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+            var tex = NewTexture(w, h);
+            var px = new Color32[w * h];
+            int rows = Mathf.Max(2, (h - 2) / 2), y0 = (h - rows) / 2;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    px[y * w + x] = x >= 1 && x <= w - 2 && y >= y0 && y < y0 + rows ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), pivot, PixelsPerUnit, 0, SpriteMeshType.FullRect);
+            sprite.name = "placeholder_" + key;
+            Cache[key] = sprite;
+            return sprite;
+        }
+
         /// <summary>단색 사각형 (캐시). 색은 SpriteRenderer.color로 입히도록 흰색으로 만든다.</summary>
         public static Sprite WhiteBox(int w, int h, Vector2 pivot)
         {

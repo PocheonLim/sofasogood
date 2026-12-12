@@ -24,6 +24,85 @@ namespace SofaSoGood.Unity.Bootstrap
             add(new CaptureScenario { Id = "priority_finish_first", RealStart = true, Setup = PriorityFinishFirst, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 2f, 12f, 25f, 40f } });
             add(new CaptureScenario { Id = "group_together", Setup = GroupTogether, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 2f, 20f, 40f, 60f } });
             add(new CaptureScenario { Id = "team_cycle_real", RealStart = true, SpeedIndex = 2, Setup = TeamCycleReal, ShotSeconds = new[] { 40f, 55f, 70f, 85f } });
+            // M2R2
+            add(new CaptureScenario { Id = "stack_same_model", RealStart = true, SpeedIndex = 1, Setup = StackSameModel, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 1f, 8f, 16f, 24f } });
+            add(new CaptureScenario { Id = "material_pool_unload", RealStart = true, SpeedIndex = 1, Setup = MaterialPoolUnload, ShotSeconds = new[] { 3f, 10f, 18f, 26f } });
+            add(new CaptureScenario { Id = "model_colors", RealStart = true, Setup = ModelColors, ViewSetup = b => b.Models.SetVisible(true), ShotSeconds = new[] { 1f } });
+            add(new CaptureScenario { Id = "orders_by_retailer", RealStart = true, Setup = OrdersByRetailer, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 1f } });
+        }
+
+        /// <summary>모델을 열고 라인업에 올린다 (캡처용).</summary>
+        static void Open(Simulation sim, string model)
+        {
+            var m = Stock.Model(sim.State, model);
+            m.Unlocked = true;
+            RetailSystem.Launch(sim.State, sim.Data, m);
+        }
+
+        /// <summary>1개·2개 주문의 포장품 3개가 포장 완료 대차에 있다 → 완성품 구역 앞 칸에 한 더미 3개 (트럭은 1·2개씩).</summary>
+        static void StackSameModel(Simulation sim)
+        {
+            Quiet(sim);
+            var a = AddRetail(sim, "shop_sunny", "bed_basic", 1, 3);
+            var b = AddRetail(sim, "shop_maru", "bed_basic", 2, 4);
+            int steps = sim.Data.Product("bed_basic").Route.Length;
+            Load(sim, "st_pack.out", a, "bed_basic", steps, 1);
+            Load(sim, "st_pack.out", b, "bed_basic", steps, 2);
+        }
+
+        /// <summary>같은 자재 주문 1+2+7개가 함께 도착 → 대차 8+2. 다른 모델 4개 → 대차 하나.</summary>
+        static void MaterialPoolUnload(Simulation sim)
+        {
+            Quiet(sim);
+            Open(sim, "bed_storage");
+            var s = sim.State;
+            double at = s.TotalDays + 0.1;
+            foreach (var (shop, qty) in new[] { ("shop_sunny", 1), ("shop_maru", 2), ("shop_sunny", 7) })
+            {
+                var o = AddRetail(sim, shop, "bed_basic", qty, 5);
+                s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Material, OrderId = o.Id, ArriveDay = at, Remaining = qty });
+            }
+            var st = AddRetail(sim, "shop_maru", "bed_storage", 4, 6);
+            s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Material, OrderId = st.Id, ArriveDay = at + 0.3, Remaining = 4 });
+        }
+
+        /// <summary>세 모델의 자재·반제품·완성품을 늘어놓고 모델 패널의 색 칩을 본다.</summary>
+        static void ModelColors(Simulation sim)
+        {
+            Quiet(sim);
+            Open(sim, "bed_storage");
+            Open(sim, "bed_drawer");
+            sim.State.Workers.Clear(); // 그대로 멈춘 모습을 찍는다
+            var models = new[] { "bed_basic", "bed_storage", "bed_drawer" };
+            var s = sim.State;
+            int steps = sim.Data.Product("bed_basic").Route.Length;
+            var basic = AddRetail(sim, "shop_sunny", "bed_basic", 3, 4);
+            var storage = AddRetail(sim, "shop_maru", "bed_storage", 3, 4);
+            var drawer = AddRetail(sim, "shop_maru", "bed_drawer", 3, 5);
+            var orders = new[] { basic, storage, drawer };
+            Load(sim, "st_cut.in", basic, "bed_basic", 0, 2);
+            Load(sim, "st_cut.out", storage, "bed_storage", 1, 2);
+            Load(sim, "st_edge.out", drawer, "bed_drawer", 2, 2);
+            for (int k = 0; k < models.Length; k++)
+            {
+                var spot = sim.Spots.Outbound[k];
+                for (int i = 0; i < 2 + k; i++) Logistics.PutOnFloor(s, spot, NewItem(sim, orders[k], models[k], steps));
+            }
+        }
+
+        /// <summary>가구점별 한 줄: 해바라기(두 모델 주문 2건 합침), 마루(1건, 늦음), 진행 주문 없는 가구점.</summary>
+        static void OrdersByRetailer(Simulation sim)
+        {
+            Quiet(sim);
+            Open(sim, "bed_storage");
+            var s = sim.State;
+            AddRetail(sim, "shop_sunny", "bed_basic", 2, 3);
+            AddRetail(sim, "shop_sunny", "bed_storage", 1, 5);
+            AddRetail(sim, "shop_maru", "bed_storage", 2, 2);
+            PutFinished(sim, "bed_basic", 1);
+            var dalbit = Stock.Retailer(s, "shop_dalbit");
+            dalbit.Open = true;
+            dalbit.LastDoneDay = Stock.Today(s);
         }
 
         /// <summary>가구점이 새 주문을 내지 않고 기본 보유량도 채우지 않게 한다 (시나리오가 주문을 직접 넣는다).</summary>

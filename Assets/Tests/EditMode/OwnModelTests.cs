@@ -521,7 +521,7 @@ namespace SofaSoGood.Tests
         }
     }
 
-    /// <summary>세이브 버전 (M2R: 출시 전이라 이전 세이브는 변환하지 않는다).</summary>
+    /// <summary>세이브 버전 (M2R 이전은 변환하지 않는다. M2R(3)은 4로 변환한다).</summary>
     public class SaveVersionTests
     {
         const string V1 = "Assets/Tests/EditMode/Fixtures/save_v1.json";
@@ -535,6 +535,33 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(SaveCodec.IncompatibleError, err);
             Assert.IsNull(SaveCodec.Deserialize("{\"Version\":2,\"State\":{}}", out err));
             Assert.AreEqual(SaveCodec.IncompatibleError, err);
+        }
+
+        /// <summary>M2R(버전 3) 세이브: 새 필드(가구점 실적, 트럭 몫)가 없어도 읽고, 실적을 주문 기록으로 채우고, 이어서 돈다 (M2R2·M4).</summary>
+        [Test]
+        public void M2RSave_Migrates_AndKeepsPlaying()
+        {
+            var d = TestData.LoadReal();
+            var a = new Simulation(d, Simulation.NewGame(d, 3));
+            OwnKit.Days(a, 75);
+            int done = 0;
+            foreach (var o in a.State.Orders) if (o.Kind == OrderKind.Retail && o.State == OrderState.Done) done++;
+            Assert.Greater(done, 0, "끝난 주문이 있어야 실적 변환을 확인할 수 있다");
+            var j = Newtonsoft.Json.Linq.JObject.Parse(SaveCodec.Serialize(a.State));
+            j["Version"] = 3;
+            foreach (var r in j["State"]["Retailers"])
+                foreach (var f in new[] { "Revenue", "Done", "OnTime", "LastOrderDay", "LastOrderModel", "LastOrderQty", "LastDoneDay", "CommentKey", "LastVisitDay" })
+                    ((Newtonsoft.Json.Linq.JObject)r).Remove(f);
+            foreach (var t in j["State"]["Trucks"]) ((Newtonsoft.Json.Linq.JObject)t).Remove("Shares");
+            var file = SaveCodec.Deserialize(j.ToString(), out string err);
+            Assert.IsNotNull(file, err);
+            Assert.AreEqual(SaveCodec.CurrentVersion, file.Version);
+            int migrated = 0;
+            foreach (var r in file.State.Retailers) { migrated += r.Done; Assert.LessOrEqual(r.OnTime, r.Done); }
+            Assert.AreEqual(done, migrated);
+            var b = new Simulation(d, file.State);
+            OwnKit.Days(b, 30);
+            Assert.Greater(b.State.TotalDays, a.State.TotalDays + 29);
         }
 
         [Test]

@@ -1,8 +1,8 @@
 {
   "models": [
-    { "id": "bed_basic",   "nameKey": "product.bed_basic.name",   "baseProduct": "bed", "times": { "cut": 5.0, "edge": 6.0, "assemble": 7.0, "pack": 3.0 }, "materialCost": 300, "price": 980,  "unlockOrders": 0 },
-    { "id": "bed_storage", "nameKey": "product.bed_storage.name", "baseProduct": "bed", "times": { "cut": 6.0, "edge": 7.0, "assemble": 8.0, "pack": 3.0 }, "materialCost": 350, "price": 1130, "unlockOrders": 10 },
-    { "id": "bed_drawer",  "nameKey": "product.bed_drawer.name",  "baseProduct": "bed", "times": { "cut": 7.0, "edge": 8.0, "assemble": 9.0, "pack": 3.5 }, "materialCost": 430, "price": 1340, "unlockOrders": 25 }
+    { "id": "bed_basic",   "nameKey": "product.bed_basic.name",   "baseProduct": "bed", "times": { "cut": 5.0, "edge": 6.0, "assemble": 7.0, "pack": 3.0 }, "materialCost": 300, "price": 980,  "unlockOrders": 0,  "color": "#E0483C" },
+    { "id": "bed_storage", "nameKey": "product.bed_storage.name", "baseProduct": "bed", "times": { "cut": 6.0, "edge": 7.0, "assemble": 8.0, "pack": 3.0 }, "materialCost": 350, "price": 1130, "unlockOrders": 10, "color": "#2FA84F" },
+    { "id": "bed_drawer",  "nameKey": "product.bed_drawer.name",  "baseProduct": "bed", "times": { "cut": 7.0, "edge": 8.0, "assemble": 9.0, "pack": 3.5 }, "materialCost": 430, "price": 1340, "unlockOrders": 25, "color": "#9B4FD0" }
   ],
   "lineupSlots": { "tier1": 3 },
   "freshness": { "monthlyDecay": 0.02, "min": 0.8, "monthlyRest": 0.08 },

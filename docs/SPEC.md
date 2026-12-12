@@ -289,7 +289,7 @@ docs/
   },
   {
     "id": "bed", "nameKey": "product.bed.name", "size": "large",
-    "palletCap": 10, "loadCap": {"raw": {"cart": 8}, "cut": {"cart": 8}, "edged": {"cart": 8}, "assembled": {"cart": 6, "floor": 7}, "packed": {"cart": 8, "floor": 10}}, "handCarryMax": { "raw": 1, "cut": 1, "edged": 1 },
+    "palletCap": 10, "loadCap": {"raw": {"cart": 8}, "cut": {"cart": 8}, "edged": {"cart": 8}, "assembled": {"cart": 6, "floor": 7}, "packed": {"cart": 8, "floor": 8}}, "handCarryMax": { "raw": 1, "cut": 1, "edged": 1 },
     "handling": { "loadAssemble": 1, "dropAssembled": 2, "loadPack": 2, "dropPacked": 2, "loadTruck": 2 },
     "route": [
       { "process": "cut",      "baseTime": 5.0, "requiredWorkers": 1 },
@@ -919,6 +919,7 @@ M2R 시나리오 (`OwnModelScenarios.cs`): `orders_simple`, `model_panel_simple`
 | `models[].baseProduct` · `times` | 복사할 기준 제품과 덮어쓸 공정 시간(초). 공정 순서·크기·적재 규칙은 기준 제품과 같다 |
 | `models[].materialCost` · `price` | 1개 자재비 · 기본 출고가. 실제 출고가 = `price` × 신선도 × 가구점 `priceMultiplier` (10 단위 반올림) |
 | `models[].unlockOrders` | 가구점 주문을 이만큼 완료하면 열린다 (0 = 처음부터). 열리면 빈 라인업 슬롯에 자동 출시 |
+| `models[].color` | 표시 색 `"#RRGGBB"` (M2R2, 필수). 상자 플레이스홀더의 띠와 UI 색 칩 |
 | `lineupSlots` | 공장별 라인업 슬롯 수 |
 | `freshness` | `monthlyDecay`(판매 중 달마다 줄어듦), `min`(바닥), `monthlyRest`(쉬는 동안 달마다 회복) |
 | `stock` | `baseStockDefault`(새 모델의 기본 보유량), `maxPerModel`(기본 보유량 상한), `materialDelayDays`(자재 트럭 지연), `cashReserve`(자재를 살 때 남겨 둘 현금) |
@@ -938,11 +939,12 @@ M2R 시나리오 (`OwnModelScenarios.cs`): `orders_simple`, `model_panel_simple`
 
 - 가구점 주문 = `OrderKind.Retail`. 주 시작에 `Retailer.NextOrderWeek`가 된 가구점이 주문을 낸다. 늦어도 대금은 그대로고 관계도만 깎인다. 납기 + `cancelAfterDays`가 지나면 취소되고, 그 주문에 배정된 완성품은 재고가 된다.
 - 자재 구매: 하루 시작과 주문이 올 때 모델마다 부족 = (열린 주문의 남은 수량 + 기본 보유량) − (공장 안의 그 모델 + 오는 자재). `cashReserve`를 남기고 살 수 있는 만큼 사고(`MaterialsBought`), 못 사면 `MaterialsNoCash`. 자재 트럭은 `materialDelayDays`일 뒤. 산 자재는 순위가 높은 주문의 몫부터 붙고 나머지는 기본 보유량 채우기(`OrderKind.Restock`, 모델마다 하나)의 몫이다.
+- M2R2 같은 모델 한곳에: 가공 전 자재는 주문을 가리지 않고 모델별로 한 대차·파렛트에 섞는다 (`ProductionOps.SameLot`). 같은 자재 트럭이 함께 와 있으면 하역 전에 하나로 합치고(`Stock.MergeMaterialTrucks`) 주문별 몫을 `Truck.Shares`에 남긴다. 내릴 때 몫 순서로 주문이 붙는다 (`Stock.TakeFromTruck`). 완성품은 칸마다 한 모델, 출구에 가까운 칸부터(`Logistics.StackSpotFor`), 칸 한도는 `loadCap.packed.floor`. 포장 완료 대차는 구역에서 더미로 내린다.
 - 완성품 구역 = 공장의 `outbound.cells` (재고 칸 `stockCells`는 없앴다). 완성품이 구역에 놓이면(`Item.Landed`) 그 모델의 아직 다 모이지 않은 주문 중 순위가 가장 높은 주문에 배정된다 (같은 묶음 안에서는 납기가 빠른 쪽). 없으면 재고(`OrderId == 0`). 새 주문은 재고부터 배정받는다. 트럭은 구역에서 싣는다 (7.5).
 
 ### 14.4 우선순위와 일 고르기
 
-- `OrderQueue`: 가구점 주문(새 주문은 납기 자리)과 맨 아래의 기본 보유량 채우기. `MoveOrderCommand`·`GroupOrdersCommand`는 채우기 주문을 옮기거나 묶지 않는다. 자동 정렬 버튼은 없다.
+- `OrderQueue`: 가구점마다 한 묶음(M2R2: 같은 가구점의 새 주문은 그 묶음에 들어가고, 새 가구점 묶음은 납기 자리)과 맨 아래의 기본 보유량 채우기. 흩어진 같은 가구점 주문은 `Refresh`가 높은 순위 묶음으로 모은다. `MoveOrderCommand`·`GroupOrdersCommand`는 채우기 주문을 옮기거나 묶지 않는다. 자동 정렬 버튼은 없다.
 - 직원 판단(`WorkerSystem.HelpOrder`): 공정마다 기다리는 물건의 가장 높은 주문 순위(묶음은 하나, 순위 밖 물건은 그 다음)를 구하고, 키 = (순위, 공정 역순: 포장 → 조립 → 엣지 → 가공, 담당 여부, 거리)로 정렬한다. 담당 공정보다 키가 앞선 공정의 일을 먼저 한다. 도우러 간 대차 한 묶음은 더 앞선 일이 생기면 그만두되, 조립·포장 1건은 끝낸다.
 - 팀 공정(`Reserved`): 담당이 2명 이상인 2인 작업대는 그 담당들만 작업하고 2인 들기의 짝이 된다. 다른 직원은 그 작업대의 대차 공급만 돕는다.
 
@@ -953,12 +955,12 @@ M2R 시나리오 (`OwnModelScenarios.cs`): `orders_simple`, `model_panel_simple`
 - 구역에 내릴 칸 옆에 설 길이 없으면 남은 것은 대차째 목표 칸에 둔다.
 - M2 첫 설계에서 더한 멈춤 풀기는 그대로: 마주 선 두 팀은 한 팀이 든 채 물러난다 (`TryRetreat`·`ResumeLift`). 세운 대차로 길이 막히면 다시 잡는다 (`ReroutePair`). `rescueSeconds` 동안 멈추면 빈손으로 기다리는 일을 놓는다.
 
-### 14.6 세이브 v3
+### 14.6 세이브 v4
 
-`SaveCodec.CurrentVersion` = 3. 버전이 더 낮은 파일은 `IncompatibleError`로 거절하고, 세이브 패널은 "호환되지 않는 세이브"로 보인다. 변환 코드는 없다 (`Assets/Tests/EditMode/Fixtures/save_v1.json`으로 거절을 검사한다).
+`SaveCodec.CurrentVersion` = 4 (M2R2·M4). `MinVersion` = 3: M2R 세이브는 `MigrateFrom3`이 가구점 실적(`Revenue`·`Done`·`OnTime`·최근 주문·`LastDoneDay`)을 남은 주문 기록으로 채운다. 2 이하는 `IncompatibleError`로 거절하고, 세이브 패널은 "호환되지 않는 세이브"로 보인다 (`Assets/Tests/EditMode/Fixtures/save_v1.json`).
 
 ### 14.7 UI
 
-- 주문 패널(`OrdersPanel`): 가구점 주문만 순위 순서로. 줄마다 거래처, 모델, 모인 수/수량, 납기까지 남은 주, 상태(만드는 중·출고 대기·늦음·완료). 버튼은 순위 올리기·내리기, 묶기·풀기. 완료 주문은 7일 동안 보인다.
+- 주문 패널(`OrdersPanel`, M2R2): 가구점마다 한 줄. 진행 주문이 있는 가구점은 순위 순서로 위에: 모델(색 칩), 모인 수/수량 합, 가장 빠른 납기, 상태. 버튼은 순위 올리기·내리기. 진행 주문이 없으면 "최근 납품 완료"(1주 안)·"대기"로 맨 아래.
 - 모델 패널(`ModelsPanel`): 모델마다 이름·출고가, 재고/기본 보유량, 보유량 −/+(`SetBaseStockCommand`). 잠긴 모델은 해금 조건(주문 완료 수). 아래에 가구점(관계도·최근 주문·잠김 조건).
 - 모델 해금·가구점 열림은 경리 실장 팝업(`NoticePopup`), 자재 현금 부족은 토스트.

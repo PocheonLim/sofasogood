@@ -181,15 +181,17 @@ namespace SofaSoGood.Core.Systems
                 {
                     var o = ctx.Spots.StationOut[t.StationIndex];
                     var c = ProductionOps.OutputCart(s, ctx.Spots, t.StationIndex, item);
-                    // 완료 자리에 대차가 있으면 그 대차에 모은다. 대차가 없을 때만 가까운 출고 칸에 바로
-                    var direct = o != null && s.CartAt(o.Id) != null ? null : DirectOutbound(s, ctx, t.StationIndex, item, t);
+                    // 완료 자리에 대차가 있으면 그 대차에 모은다. 대차가 없거나 다른 일이 가져가려고 예약했을 때만 완성품 구역에 바로
+                    var here = o != null ? s.CartAt(o.Id) : null;
+                    bool usable = here != null && (here.ReservedBy < 0 || here.ReservedBy == t.Id);
+                    var direct = usable ? null : DirectOutbound(s, ctx, t.StationIndex, item, t);
                     if (direct != null)
                     {
                         t.StackSpot = direct.Id;
                         goal = direct.Pos;
                         return true;
                     }
-                    if (o == null || c == null || c.SpotId != o.Id || !CartTakes(s, ctx, c, item)) return false;
+                    if (o == null || c == null || c.SpotId != o.Id || !usable || !CartTakes(s, ctx, c, item)) return false;
                     t.StackSpot = o.Id;
                     goal = o.Pos;
                     return true;
@@ -197,20 +199,33 @@ namespace SofaSoGood.Core.Systems
             }
         }
 
-        /// <summary>포장 완료품을 둘이 바로 놓을 출고 칸 (완료 자리에 대차가 없을 때): directCarryMaxTiles 안의 놓을 수 있는 칸 중 가장 가까운 곳. 없으면 null.</summary>
+        /// <summary>
+        /// 포장 완료품을 둘이 바로 놓을 완성품 구역 칸 (완료 자리에 대차가 없을 때). M2R2: 같은 모델 더미 → 출구에 가까운 앞칸 순(StackSpotFor)으로 고른 칸이
+        /// directCarryMaxTiles 안이고 들고 갈 길이 있을 때만. 아니면 null (완료 대차로 모은다).
+        /// </summary>
         Spot DirectOutbound(GameState s, StepContext ctx, int pack, Item item, HaulTask t)
         {
             var at = TableAnchor(ctx.Factory.Stations[pack]);
-            Spot best = null;
-            int bestD = int.MaxValue;
-            foreach (var sp in ctx.Spots.Outbound)
+            var sp = t != null && t.StackSpot != null && ctx.Spots.Get(t.StackSpot)?.Kind == SpotKind.Outbound && StackOk(s, ctx, ctx.Spots.Get(t.StackSpot), item.ProductId, t)
+                ? ctx.Spots.Get(t.StackSpot) : Logistics.StackSpotFor(s, ctx, item.ProductId);
+            if (sp == null || !StackOk(s, ctx, sp, item.ProductId, t)) return null;
+            // 멀면 완료 대차로 모은다. 다만 완료 자리로 오는 대차가 없으면(대차가 모자람) 멀어도 들고 간다
+            if (Far(at, sp.Pos) > ctx.Data.Balance.Logistics.DirectCarryMaxTiles && CartComing(s, ctx, pack)) return null;
+            return CanCarry(s, ctx, at, sp.Pos) ? sp : null;
+        }
+
+        /// <summary>포장 완료 자리에 대차가 있거나 돌아오는 중인지 (그러면 그 대차에 모은다).</summary>
+        static bool CartComing(GameState s, StepContext ctx, int pack)
+        {
+            var o = ctx.Spots.StationOut[pack];
+            if (o == null) return false;
+            if (s.CartAt(o.Id) != null) return true;
+            for (int i = 0; i < s.Workers.Count; i++)
             {
-                int d = Far(at, sp.Pos);
-                if (d > ctx.Data.Balance.Logistics.DirectCarryMaxTiles || d >= bestD || !StackOk(s, ctx, sp, item.ProductId, t) || !CanCarry(s, ctx, at, sp.Pos)) continue;
-                best = sp;
-                bestD = d;
+                var t = s.Workers[i].Task;
+                if (t != null && t.Attached >= 0 && (t.TargetSpot == o.Id || t.ReturnSpot == o.Id || (t.Kind == HaulKind.MoveToOutbound && t.SourceSpot == o.Id))) return true;
             }
-            return best;
+            return false;
         }
 
         /// <summary>대차가 아이템을 받을 수 있는지 (상태를 바꾸지 않는다).</summary>

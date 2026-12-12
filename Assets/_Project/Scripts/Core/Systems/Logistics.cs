@@ -444,20 +444,34 @@ namespace SofaSoGood.Core.Systems
                 if (c == null || c.IsEmpty || c.ReservedBy >= 0) continue;
                 if (w != null && !CanMoveOut(s, w, c, mineOnly, s.Stations[i].Blocked)) continue;
                 if (!ProductionOps.IsFinished(ctx.Data, s.Item(c.Items[0]))) continue;
+                if (BeingFilled(s, sp.Id)) continue; // 둘이 들고 와 이 대차에 놓는 중이면 기다린다 (대차를 빼면 돌아올 길을 팀이 막는다)
                 if (!IsPullable(s, ctx, sp, c) && !TruckWaitsFor(s, c) && !OrderGathered(s, ctx, c)) continue;
-                var target = FreeOutbound(s, ctx, s.Item(c.Items[0]).ProductId);
+                string product = s.Item(c.Items[0]).ProductId;
+                Spot target = null;
                 Cart swap = null;
-                if (target == null)
+                if (StackSpotFor(s, ctx, product) == null)
                 {
-                    // 빈 칸이 없어도 출고 칸에 세워 둔 빈 대차가 있으면 맞바꾼다: 빈 대차를 끌고 와 완료 자리에 두고 찬 대차를 그 칸으로
+                    // 내릴 더미 자리가 없다: 출고 칸에 세워 둔 빈 대차가 있으면 맞바꾼다 (빈 대차를 끌고 와 완료 자리에 두고 찬 대차를 그 칸으로)
                     target = OutboundWithEmptyCart(s, ctx, out swap);
                     if (target == null) return null;
                 }
+                // M2R2: 더미 자리가 있으면 목표 칸을 잡지 않고 구역에 가서 같은 모델 더미(앞칸부터)에 내린다 (BeginUnstack)
                 string b = s.Stations[i].Blocked;
                 blocked = b == StationBlock.OutputFull || b == StationBlock.OutputClosed;
-                return new HaulTask { Kind = HaulKind.MoveToOutbound, StationIndex = i, CartId = c.Id, SwapCartId = swap?.Id ?? -1, SourceSpot = sp.Id, TargetSpot = target.Id };
+                return new HaulTask { Kind = HaulKind.MoveToOutbound, StationIndex = i, CartId = c.Id, SwapCartId = swap?.Id ?? -1, SourceSpot = sp.Id, TargetSpot = target?.Id };
             }
             return null;
+        }
+
+        /// <summary>누군가 물건을 들고 와 이 자리의 대차에 놓으려는 중인지 (2인 들기의 목적지).</summary>
+        static bool BeingFilled(GameState s, string spotId)
+        {
+            for (int i = 0; i < s.Workers.Count; i++)
+            {
+                var t = s.Workers[i].Task;
+                if (t != null && t.Kind == HaulKind.Lift && t.StackSpot == spotId) return true;
+            }
+            return false;
         }
 
         /// <summary>이 완성품 대차에 실린 주문 중 수량이 다 만들어진 주문이 있는지.</summary>
@@ -530,17 +544,20 @@ namespace SofaSoGood.Core.Systems
         // ───────────── 바닥 더미 (M1.5R.6) ─────────────
 
         /// <summary>
-        /// 포장품 하나를 내릴 출고 칸: 같은 품목의 덜 찬 더미(그 칸에 대차 없음) → 빈 칸(대차·더미·예약 없음). 없으면 null.
+        /// 완성품 하나를 내릴 완성품 구역 칸 (M2R2: 같은 모델은 한곳에 쌓는다): 같은 모델의 덜 찬 더미(그 칸에 대차 없음) 중 출구(상차 자리)에 가까운 칸
+        /// → 빈 칸(대차·더미·예약 없음) 중 출구에 가까운 칸. 없으면 null. 어느 주문 몫인지는 아이템의 OrderId(장부)가 정하고 바닥은 나누지 않는다.
         /// </summary>
         public static Spot StackSpotFor(GameState s, StepContext ctx, string productId)
         {
             int cap = ctx.Data.Product(productId).FloorStackCap;
+            Spot best = null;
             foreach (var sp in ctx.Spots.Outbound)
             {
                 var f = s.FloorAt(sp.Id);
-                if (f != null && f.ProductId == productId && f.Items.Count < cap && s.CartAt(sp.Id) == null) return sp;
+                if (f == null || f.ProductId != productId || f.Items.Count >= cap || s.CartAt(sp.Id) != null) continue;
+                if (best == null || TruckDist(ctx, sp) < TruckDist(ctx, best)) best = sp;
             }
-            return FreeOutbound(s, ctx);
+            return best ?? FreeOutbound(s, ctx);
         }
 
         /// <summary>대차에서 픽업일이 빠른 포장품 하나를 그 칸의 바닥 더미에 내린다 (없으면 더미를 만든다).</summary>
@@ -568,10 +585,9 @@ namespace SofaSoGood.Core.Systems
             it.Location = sp.Id;
         }
 
-        /// <summary>대차째 둔 것 정리: 출고 칸에 세워 둔 포장품 대차가 있고 바닥에 내릴 자리가 생겼으면 그 대차로 가서 내린다.</summary>
+        /// <summary>대차째 둔 것 정리: 출고 칸에 세워 둔 완성품 대차가 있고 바닥 더미에 내릴 자리가 생겼으면 그 대차로 가서 내린다 (M2R2: 구역에는 모델별 더미만 둔다).</summary>
         public static HaulTask FindTidy(GameState s, StepContext ctx)
         {
-            if (SpareEmpties(s, ctx) >= System.Math.Max(1, ctx.Data.Balance.Logistics.KeepSpareCarts - 1)) return null; // 빈 대차가 남아 있으면 대차째 둔다
             foreach (var sp in ctx.Spots.Outbound)
             {
                 var c = s.CartAt(sp.Id);

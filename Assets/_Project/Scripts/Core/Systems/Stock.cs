@@ -97,8 +97,60 @@ namespace SofaSoGood.Core.Systems
         {
             int n = 0;
             for (int i = 0; i < s.Items.Count; i++) if (s.Items[i].OrderId == o.Id && s.Items[i].State != ItemState.Loaded) n++;
-            for (int i = 0; i < s.Trucks.Count; i++) if (s.Trucks[i].Kind == TruckKind.Material && s.Trucks[i].OrderId == o.Id) n += s.Trucks[i].Remaining;
+            for (int i = 0; i < s.Trucks.Count; i++) if (s.Trucks[i].Kind == TruckKind.Material) n += TruckQtyFor(s.Trucks[i], o.Id);
             return n;
+        }
+
+        // ───────────── 자재 트럭 몫 (M2R2) ─────────────
+
+        /// <summary>자재 트럭에 실린 그 주문 몫의 수.</summary>
+        public static int TruckQtyFor(Truck t, int orderId)
+        {
+            if (t.Shares.Count == 0) return t.OrderId == orderId ? t.Remaining : 0;
+            int n = 0;
+            for (int i = 0; i < t.Shares.Count; i++) if (t.Shares[i].OrderId == orderId) n += t.Shares[i].Qty;
+            return n;
+        }
+
+        /// <summary>자재 트럭의 from 주문 몫을 to 주문으로 옮긴다. 옮긴 수.</summary>
+        public static int RetargetTruck(Truck t, int from, int to)
+        {
+            int moved = TruckQtyFor(t, from);
+            if (moved == 0) return 0;
+            if (t.OrderId == from) t.OrderId = to;
+            for (int i = 0; i < t.Shares.Count; i++) if (t.Shares[i].OrderId == from) t.Shares[i].OrderId = to;
+            return moved;
+        }
+
+        /// <summary>다음에 내릴 자재 하나의 주문을 정하고 트럭에서 하나를 뺀다 (몫이 있으면 앞 몫부터).</summary>
+        public static int TakeFromTruck(Truck t)
+        {
+            int id = t.OrderId;
+            t.Remaining--;
+            if (t.Shares.Count == 0) return id;
+            while (t.Shares.Count > 0 && t.Shares[0].Qty <= 0) t.Shares.RemoveAt(0);
+            if (t.Shares.Count == 0) return id;
+            id = t.Shares[0].OrderId;
+            if (--t.Shares[0].Qty <= 0) t.Shares.RemoveAt(0);
+            if (t.Shares.Count > 0) t.OrderId = t.Shares[0].OrderId;
+            return id;
+        }
+
+        /// <summary>도착한 같은 모델의 다른 자재 트럭(도크에 서지 않음)을 into에 합친다: 한 번에 내려 모델별로 나눠 싣게.</summary>
+        public static void MergeMaterialTrucks(GameState s, Truck into)
+        {
+            var product = s.Order(into.OrderId)?.ProductId;
+            if (product == null) return;
+            for (int i = s.Trucks.Count - 1; i >= 0; i--)
+            {
+                var t = s.Trucks[i];
+                if (t == into || t.Kind != TruckKind.Material || t.Docked || t.ArriveDay > s.TotalDays + 1e-9 || s.Order(t.OrderId)?.ProductId != product) continue;
+                if (into.Shares.Count == 0) into.Shares.Add(new TruckShare { OrderId = into.OrderId, Qty = into.Remaining });
+                if (t.Shares.Count == 0) into.Shares.Add(new TruckShare { OrderId = t.OrderId, Qty = t.Remaining });
+                else into.Shares.AddRange(t.Shares);
+                into.Remaining += t.Remaining;
+                s.Trucks.RemoveAt(i);
+            }
         }
 
         /// <summary>그 모델에 더 사야 하는 자재 수: (열린 가구점 주문의 남은 수량 + 기본 보유량) - 공장 안·오는 중인 수.</summary>

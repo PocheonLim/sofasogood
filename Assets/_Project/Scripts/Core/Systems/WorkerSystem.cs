@@ -395,6 +395,7 @@ namespace SofaSoGood.Core.Systems
                     t.Attached = c.Id;
                     if (t.Kind == HaulKind.Gather) { BeginGather(s, ctx, w, t); return; }
                     if (t.Kind == HaulKind.Tidy) { BeginUnstack(s, ctx, w, t); return; }
+                    if (t.Kind == HaulKind.MoveToOutbound && t.SwapCartId < 0 && !c.IsEmpty && ProductionOps.IsFinished(ctx.Data, s.Item(c.Items[0]))) { BeginUnstack(s, ctx, w, t); return; } // M2R2: 같은 모델 더미에 내린다
                     if (t.Kind == HaulKind.Restock || t.Kind == HaulKind.Prestage) { BeginLoadHaul(s, ctx, w, t); return; }
                     var swap = t.SwapCartId >= 0 ? s.Cart(t.SwapCartId) : null;
                     if (swap != null && swap.SpotId == t.TargetSpot && swap.HaulerId < 0) { BeginPark(s, ctx, w, t); return; }
@@ -541,8 +542,6 @@ namespace SofaSoGood.Core.Systems
                         return;
                     }
                     Face(w, ctx.Spots.Get(t.TargetSpot).Pos);
-                    // 남는 빈 대차가 넉넉하면 대차째 둔다
-                    if (t.Kind == HaulKind.MoveToOutbound && Logistics.SpareEmpties(s, ctx) >= L.KeepSpareCarts) t.PlaceOnly = true;
                     if (t.Kind == HaulKind.MoveToOutbound && !t.PlaceOnly && !c.IsEmpty)
                     {
                         // 출고 칸에 도착: 바닥 더미로 하나씩 내린다
@@ -856,8 +855,9 @@ namespace SofaSoGood.Core.Systems
             var sp = Logistics.StackSpotFor(s, ctx, c.ProductId ?? s.Item(c.Items[0]).ProductId);
             if (sp == null)
             {
-                // 바닥 자리가 모자라다: 남은 것은 대차째 목표 칸에 둔다
+                // 바닥 자리가 모자라다: 남은 것은 대차째 목표 칸에 둔다 (목표 칸이 없으면 대체 자리)
                 t.PlaceOnly = true;
+                if (t.TargetSpot == null) { Relocate(s, ctx, w, t); return; }
                 t.Phase = HaulPhase.HaulToTarget;
                 HaulToTarget(s, ctx, w, t);
                 return;

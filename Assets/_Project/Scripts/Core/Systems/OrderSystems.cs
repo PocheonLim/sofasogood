@@ -123,6 +123,7 @@ namespace SofaSoGood.Core.Systems
                 bestRank = rank;
             }
             if (best == null) return;
+            if (kind == TruckKind.Material) Stock.MergeMaterialTrucks(s, best); // M2R2: 같은 모델 자재는 한 번에 내린다
             best.Docked = true;
             ctx.Events.Emit(new TruckArrived(best.Id, best.Kind, best.OrderId));
         }

@@ -133,17 +133,18 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(b.Id, s.Item(s.Station("st_edge").Current).OrderId);
         }
 
-        /// <summary>포장품 대차는 픽업 트럭에 가장 가까운 출고 칸으로 간다.</summary>
+        /// <summary>포장품은 픽업 트럭에 가장 가까운 완성품 칸(앞칸)에 더미로 내린다 (M2R2).</summary>
         [Test]
-        public void PackedCart_GoesToCellNearestTruck()
+        public void PackedCart_UnstackedOnCellNearestTruck()
         {
             var sim = SimTestKit.NewSim(_data);
             SimTestKit.PlaceWorker(sim, "st_pack");
             var cart = SimTestKit.PutCart(sim, "st_pack.out", 3, null, "bed", true);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.HaulerId < 0 && cart.SpotId != null && sim.Spots.Get(cart.SpotId).Kind == SpotKind.Outbound, 1000), 0, SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => sim.State.FloorStacks.Sum(f => f.Items.Count) == 3, 1000), 0, SimTestKit.Dump(sim));
             var d = sim.Factory.DockOut.WorkSpots[0];
             int Dist(Spot p) => System.Math.Abs(p.Pos.X - d.X) + System.Math.Abs(p.Pos.Y - d.Y);
-            Assert.AreEqual(sim.Spots.Outbound.Min(Dist), Dist(sim.Spots.Get(cart.SpotId)));
+            Assert.AreEqual(1, sim.State.FloorStacks.Count, "한 더미");
+            Assert.AreEqual(sim.Spots.Outbound.Min(Dist), Dist(sim.Spots.Get(sim.State.FloorStacks[0].SpotId)));
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace SofaSoGood.Core.Model
 {
@@ -130,6 +131,23 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>자재 트럭: 아직 내리지 않은 수량.</summary>
         public int Remaining;
+
+        /// <summary>
+        /// 자재 트럭 몫 (M2R2): 같은 모델의 자재 트럭 여러 대를 도크에서 한 대로 합치면 주문별 남은 수량을 여기 둔다 (합 = Remaining, 앞에서부터 내린다).
+        /// 비어 있으면 Remaining 전부가 OrderId의 몫이다. OrderId는 늘 다음에 내릴 몫의 주문이다.
+        /// </summary>
+        public List<TruckShare> Shares = new List<TruckShare>();
+    }
+
+    /// <summary>합친 자재 트럭 안의 주문 하나의 몫.</summary>
+    [Serializable]
+    public sealed class TruckShare
+    {
+        /// <summary>주문 ID.</summary>
+        public int OrderId;
+
+        /// <summary>남은 수량.</summary>
+        public int Qty;
     }
 
     /// <summary>월말 정산 결과 (SPEC 7.6).</summary>

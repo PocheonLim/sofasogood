@@ -241,7 +241,7 @@ namespace SofaSoGood.Core.Systems
             foreach (var it in s.Items)
                 if (it.OrderId == r.Id && !it.Landed && it.State != ItemState.Loaded) { it.OrderId = to.Id; it.PickupDay = to.PickupDay; moved++; }
             foreach (var t in s.Trucks)
-                if (t.Kind == TruckKind.Material && t.OrderId == r.Id) { t.OrderId = to.Id; moved += t.Remaining; }
+                if (t.Kind == TruckKind.Material) moved += Stock.RetargetTruck(t, r.Id, to.Id);
             r.Qty -= moved;
             if (r.Qty <= r.Delivered) s.Orders.Remove(r);
         }
@@ -350,6 +350,9 @@ namespace SofaSoGood.Core.Systems
             };
             s.Orders.Add(o);
             s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Pickup, OrderId = o.Id, ArriveDay = o.PickupDay });
+            r.LastOrderDay = Stock.Today(s);
+            r.LastOrderModel = id;
+            r.LastOrderQty = qty;
             ctx.Events.Emit(new RetailOrderCreated(o.Id));
             return o;
         }
@@ -376,13 +379,13 @@ namespace SofaSoGood.Core.Systems
                     if (it.Landed) it.OrderId = 0;
                     else making++;
                 }
-                foreach (var t in s.Trucks) if (t.Kind == TruckKind.Material && t.OrderId == o.Id) making += t.Remaining;
+                foreach (var t in s.Trucks) if (t.Kind == TruckKind.Material) making += Stock.TruckQtyFor(t, o.Id);
                 s.Trucks.RemoveAll(t => t.Kind == TruckKind.Pickup && t.OrderId == o.Id);
                 if (making > 0)
                 {
                     var r = RestockOrder(s, o.ProductId, making);
                     foreach (var it in s.Items) if (it.OrderId == o.Id) { it.OrderId = r.Id; it.PickupDay = r.PickupDay; }
-                    foreach (var t in s.Trucks) if (t.OrderId == o.Id) t.OrderId = r.Id;
+                    foreach (var t in s.Trucks) if (t.Kind == TruckKind.Material) Stock.RetargetTruck(t, o.Id, r.Id);
                 }
                 ctx.Events.Emit(new RetailOrderCancelled(o.ClientId, o.ProductId, o.Qty));
                 ChangeRelation(s, ctx, o.ClientId, rules.Cancel);
@@ -410,7 +413,14 @@ namespace SofaSoGood.Core.Systems
             var m = Stock.Model(s, o.ProductId);
             if (m != null) m.Sold += o.Qty;
             var r = Stock.Retailer(s, o.ClientId);
-            if (r != null) r.Sold += o.Qty;
+            if (r != null)
+            {
+                r.Sold += o.Qty;
+                r.Revenue += o.Paid;
+                r.Done++;
+                if (o.LateDays <= 0) r.OnTime++;
+                r.LastDoneDay = Stock.Today(s);
+            }
             var rules = ctx.Data.Retail.Rules;
             ChangeRelation(s, ctx, o.ClientId, o.LateDays > 0 ? rules.Late : rules.OnTime);
         }

@@ -218,9 +218,9 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(6, s.CartAt("st_cut.in").Items.Count + (s.Station("st_cut").Current >= 0 ? 1 : 0) + (s.Station("st_cut2").Current >= 0 ? 1 : 0), SimTestKit.Dump(sim)); // 두 가공 자리
         }
 
-        /// <summary>포장 완료품은 포장대 옆 대차에 모으고, 주문 수량이 다 모이면 한 번에 대차째 출고로 간다 (빈 대차가 넉넉할 때).</summary>
+        /// <summary>포장 완료품은 포장대 옆 대차에 모으고, 주문 수량이 다 모이면 한 번에 완성품 구역으로 옮겨 한 더미로 내린다 (M2R2: 대차째 두지 않는다).</summary>
         [Test]
-        public void Packed_CollectedOnCart_MovedAtOnce_CartStaysAtOutbound()
+        public void Packed_CollectedOnCart_MovedAtOnce_UnstackedIntoOnePile()
         {
             var sim = SimTestKit.NewSim(_data);
             var s = sim.State;
@@ -232,11 +232,11 @@ namespace SofaSoGood.Tests
             Assert.Greater(SimTestKit.RunUntil(sim, () =>
             {
                 if (cart.SpotId == "st_pack.out") max = System.Math.Max(max, cart.Items.Count);
-                else Assert.AreEqual(3, cart.Items.Count, "다 모이기 전에 옮겼다\n" + SimTestKit.Dump(sim));
-                return cart.HaulerId < 0 && cart.SpotId != null && sim.Spots.Get(cart.SpotId).Kind == SpotKind.Outbound;
+                else if (cart.HaulerId >= 0 && s.FloorStacks.Count == 0) Assert.AreEqual(3, cart.Items.Count, "다 모이기 전에 옮겼다\n" + SimTestKit.Dump(sim));
+                return s.FloorStacks.Sum(f => f.Items.Count) == 3;
             }, 6000), 0, SimTestKit.Dump(sim));
             Assert.AreEqual(3, max);
-            Assert.AreEqual(3, cart.Items.Count, "대차째 둔다");
+            Assert.AreEqual(1, s.FloorStacks.Count, "한 더미로 내린다");
         }
 
         /// <summary>빈 대차가 모자라면 출고에서 내려 쌓고 빈 대차를 가져온다.</summary>

@@ -58,7 +58,7 @@ namespace SofaSoGood.Core.Systems
             var truck = TruckSystem.DockedTruck(s, TruckKind.Material);
             if (truck == null || truck.Remaining <= 0 || !TruckSystem.LoaderActive(s, truck.Id)) return n;
             var order = s.Order(truck.OrderId);
-            if (order != null && order.ProductId == lead.ProductId && ProductionOps.SameOrderGroup(s, order.Id, lead.OrderId)) n += truck.Remaining;
+            if (order != null && order.ProductId == lead.ProductId && (lead.StepIndex == 0 || ProductionOps.SameOrderGroup(s, order.Id, lead.OrderId))) n += truck.Remaining;
             return n;
         }
 

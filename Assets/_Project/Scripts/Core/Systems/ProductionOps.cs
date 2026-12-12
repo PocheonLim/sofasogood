@@ -61,8 +61,11 @@ namespace SofaSoGood.Core.Systems
         /// <summary>두 주문이 한 묶음(같은 주문이거나 "함께 진행")인지. 순위가 없는 것(디버그 자재 등)끼리는 한 묶음으로 본다.</summary>
         public static bool SameOrderGroup(GameState s, int a, int b) => a == b || OrderPriority.Rank(s, a) == OrderPriority.Rank(s, b);
 
-        /// <summary>두 아이템이 한 대차에 섞여도 되는 같은 묶음(같은 품목, 같은 주문 또는 함께 진행하는 주문)인지.</summary>
-        public static bool SameLot(GameState s, Item a, Item b) => a.ProductId == b.ProductId && SameOrderGroup(s, a.OrderId, b.OrderId);
+        /// <summary>
+        /// 두 아이템이 한 대차에 섞여도 되는 같은 묶음인지: 같은 품목이고, 둘 다 원자재(M2R2: 자재는 주문을 가리지 않고 모델별로 쌓는다)이거나
+        /// 같은 주문 또는 함께 진행하는 주문.
+        /// </summary>
+        public static bool SameLot(GameState s, Item a, Item b) => a.ProductId == b.ProductId && ((a.StepIndex == 0 && b.StepIndex == 0) || SameOrderGroup(s, a.OrderId, b.OrderId));
 
         /// <summary>물건이 실린 대차 c에 it을 함께 실어도 되는지: 공정 사이는 같은 묶음만, 완성품은 같은 품목이면 된다.</summary>
         public static bool Goes(GameState s, DataSet data, Cart c, Item it) => IsFinished(data, it) ? c.ProductId == it.ProductId : SameLot(s, s.Item(c.Items[0]), it);
@@ -159,7 +162,7 @@ namespace SofaSoGood.Core.Systems
             foreach (var sp in spots.Pallets)
             {
                 if (done >= qty) break;
-                if (s.PalletAt(sp.Id) != null) continue;
+                if (s.PalletAt(sp.Id) != null || WorkerSystem.OtherWorkerOn(s, null, sp.Pos)) continue; // 사람이 선 칸에는 놓지 않는다 (하역과 같은 규칙)
                 var pallet = new Pallet { Id = s.NextPalletId++, SpotId = sp.Id, ProductId = productId };
                 for (int k = 0; k < product.PalletCap && done < qty; k++, done++)
                 {

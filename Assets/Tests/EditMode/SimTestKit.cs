@@ -165,8 +165,10 @@ namespace SofaSoGood.Tests
             sb.AppendLine($"t={s.SimTime:F1} since={s.SinceProgress:F1}");
             foreach (var st in s.Stations) sb.AppendLine($"  {st.Id} cur={st.Current} p={st.Progress:F2} blk={st.Blocked}");
             foreach (var c in s.Carts) sb.AppendLine($"  cart{c.Id} @{c.SpotId ?? (c.Parked ? "park" + c.ParkPos : "w" + c.HaulerId)} n={c.Items.Count} {c.ProductId} closed={c.Closed} res={c.ReservedBy} by={c.FilledBy}");
-            foreach (var w in s.Workers) sb.AppendLine($"  w{w.Id} {w.Assignment} {w.State} ({w.X:F1},{w.Y:F1}) st={w.TargetStation} task={(w.Task == null ? "-" : w.Task.Kind + "/" + w.Task.Phase + " " + w.Task.SourceSpot + "->" + w.Task.TargetSpot)}");
+            foreach (var w in s.Workers) sb.AppendLine($"  w{w.Id} {w.Assignment} {w.State} ({w.X:F1},{w.Y:F1}) st={w.TargetStation} task={(w.Task == null ? "-" : w.Task.Kind + "/" + w.Task.Phase + " " + w.Task.SourceSpot + "->" + w.Task.TargetSpot + " stack=" + w.Task.StackSpot + " item=" + w.Task.ItemId + " step=" + w.Task.LiftStep + " mate=" + w.Task.PartnerId)} path={w.Path.Count}{(w.Path.Count > 0 ? "→" + w.Path[w.Path.Count - 1] : "")} tow={w.TowCart}");
             foreach (var d in s.DropSlots) sb.AppendLine($"  {d.SpotId}=[{string.Join(",", d.Items)}]");
+            foreach (var f in s.FloorStacks) sb.AppendLine($"  floor {f.SpotId} {f.ProductId} n={f.Items.Count}");
+            foreach (var t in s.Trucks) if (t.Docked) sb.AppendLine($"  truck{t.Id} {t.Kind} order={t.OrderId} rem={t.Remaining}");
             return sb.ToString();
         }
 

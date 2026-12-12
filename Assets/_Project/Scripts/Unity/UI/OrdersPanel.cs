@@ -9,8 +9,8 @@ using UnityEngine.UIElements;
 namespace SofaSoGood.Unity.UI
 {
     /// <summary>
-    /// 주문 패널 (M2R, docs/specs/M2.md 12장): HUD의 "주문" 버튼으로 연다. 가구점 주문을 순위 순서로 보여 준다.
-    /// 줄마다 거래처, 모델, 모인 수/수량, 납기까지 남은 주, 상태. 버튼은 순위 올리기·내리기, 묶기·풀기만.
+    /// 주문 패널 (M2R, M2R2): HUD의 "주문" 버튼으로 연다. 가구점마다 한 줄, 진행 주문이 있는 가구점은 순위 순서로 위에.
+    /// 줄마다 가구점, 모델(색 칩), 모인 수/수량 합, 가장 빠른 납기, 상태. 버튼은 순위 올리기·내리기만 (가구점 사이 묶기는 없앴다).
     /// 기본 보유량 채우기(맨 아래 순위)는 보이지 않는다. 상태가 바뀔 때만 다시 그린다.
     /// </summary>
     public sealed class OrdersPanel
@@ -20,6 +20,7 @@ namespace SofaSoGood.Unity.UI
         readonly VisualElement _orders;
         readonly Button _toggle;
         readonly StringBuilder _sb = new StringBuilder(128);
+        readonly System.Collections.Generic.HashSet<string> _seen = new System.Collections.Generic.HashSet<string>();
         string _sig;
 
         /// <summary>패널이 열려 있는지.</summary>
@@ -74,6 +75,7 @@ namespace SofaSoGood.Unity.UI
             _sb.Append(today).Append('|');
             foreach (var o in s.Orders)
                 if (o.Kind == OrderKind.Retail) _sb.Append(o.Id).Append(':').Append((int)o.State).Append(':').Append(o.Delivered).Append(':').Append(Stock.Gathered(s, o)).Append(':').Append(o.ReadyDay).Append(',');
+            foreach (var r in s.Retailers) _sb.Append(r.Open ? 'o' : 'x').Append(r.LastDoneDay).Append(';');
             foreach (var g in s.OrderQueue)
             {
                 _sb.Append('/');
@@ -88,70 +90,83 @@ namespace SofaSoGood.Unity.UI
         void Rebuild(int today)
         {
             var s = _sim.State;
-            string sym = _sim.Data.Config.CurrencySymbolKey;
             _orders.Clear();
             int shown = 0;
-            // 진행 주문은 순위 순서로 (기본 보유량 채우기는 빼고)
-            for (int i = 0; i < s.OrderQueue.Count; i++)
+            // 진행 주문이 있는 가구점은 순위 순서로 한 줄씩 (기본 보유량 채우기는 빼고)
+            int groups = OrderPriority.UserGroups(s);
+            for (int i = 0; i < groups; i++)
             {
-                if (OrderPriority.IsRestock(s, s.OrderQueue[i])) continue;
-                for (int k = 0; k < s.OrderQueue[i].Count; k++)
+                var g = s.OrderQueue[i];
+                Order lead = null;
+                for (int k = 0; k < g.Count && lead == null; k++)
                 {
-                    var o = s.Order(s.OrderQueue[i][k]);
-                    if (o == null || o.Kind != OrderKind.Retail || o.State == OrderState.Done) continue;
-                    shown++;
-                    _orders.Add(OrderRow(o, today, sym, i));
+                    var o = s.Order(g[k]);
+                    if (o != null && o.Kind == OrderKind.Retail && o.State != OrderState.Done) lead = o;
                 }
-            }
-            // 끝난 주문은 7일 동안만 보여 준다
-            foreach (var o in s.Orders)
-            {
-                if (o.Kind != OrderKind.Retail || o.State != OrderState.Done || today - o.PickupDay - o.LateDays > 7) continue;
+                if (lead == null) continue;
                 shown++;
-                _orders.Add(OrderRow(o, today, sym, -1));
+                _orders.Add(ActiveRow(lead.ClientId, g, today, i, groups));
+            }
+            // 진행 주문이 없는 가구점은 맨 아래에 짧은 상태만
+            foreach (var r in s.Retailers)
+            {
+                if (!r.Open || OrderPriority.RetailerGroup(s, r.RetailerId) >= 0) continue;
+                shown++;
+                var row = Row();
+                row.Add(Text(RetailerName(r.RetailerId)));
+                bool recent = r.LastDoneDay >= 0 && today - r.LastDoneDay <= _sim.Data.Config.DaysPerWeek;
+                row.Add(Sub(Loc.Get(recent ? "ui.orders.shop.recent_done" : "ui.orders.shop.waiting")));
+                _orders.Add(row);
             }
             if (shown == 0) _orders.Add(Sub(Loc.Get("ui.orders.no_orders")));
         }
 
-        /// <summary>주문 한 줄. rank가 0 이상이면 순위와 순위 버튼을 붙인다.</summary>
-        VisualElement OrderRow(Order o, int today, string sym, int rank)
+        /// <summary>진행 주문이 있는 가구점 한 줄: 순위, 이름, 모델 칩, 모인 수/수량 합, 가장 빠른 납기, 순위 버튼.</summary>
+        VisualElement ActiveRow(string retailerId, System.Collections.Generic.List<int> group, int today, int rank, int groups)
         {
             var s = _sim.State;
             var row = Row();
-            if (rank >= 0) row.Add(Sub(Loc.Get(s.OrderQueue[rank].Count > 1 ? "ui.orders.rank.group" : "ui.orders.rank", rank + 1)));
-            int have = o.Delivered + (o.State == OrderState.Done ? 0 : Stock.Gathered(s, o));
-            row.Add(Text(Loc.Get("ui.orders.order.line1", ClientName(o.ClientId), ProductName(o.ProductId), have, o.Qty)));
-            string status;
-            int weeks = Stock.WeeksLeft(s, _sim.Data, o);
-            bool late = o.State == OrderState.Late;
-            if (o.State == OrderState.Done) status = Loc.Get("ui.orders.order.done", MoneyFormat.Format(o.Paid, sym));
-            else
+            row.Add(Sub(Loc.Get("ui.orders.rank", rank + 1)));
+            row.Add(Text(RetailerName(retailerId)));
+            var models = ModelChip.Line();
+            int have = 0, qty = 0, firstId = -1;
+            Order earliest = null;
+            bool late = false, ready = true;
+            _seen.Clear();
+            for (int k = 0; k < group.Count; k++)
             {
-                string due = late || weeks < 0 ? Loc.Get("ui.orders.due.late", Math.Max(1, -weeks)) : weeks == 0 ? Loc.Get("ui.orders.due.now") : Loc.Get("ui.orders.due.weeks", weeks);
-                string st = o.ReadyDay >= 0 ? Loc.Get("ui.orders.status.ready") : late ? Loc.Get("ui.orders.status.late") : Loc.Get("ui.orders.status.making");
-                status = Loc.Get("ui.orders.order.line2", due, st);
+                var o = s.Order(group[k]);
+                if (o == null || o.Kind != OrderKind.Retail || o.State == OrderState.Done || o.ClientId != retailerId) continue;
+                if (firstId < 0) firstId = o.Id;
+                have += o.Delivered + Stock.Gathered(s, o);
+                qty += o.Qty;
+                late |= o.State == OrderState.Late;
+                ready &= o.ReadyDay >= 0;
+                if (earliest == null || o.PickupDay < earliest.PickupDay) earliest = o;
+                if (_seen.Contains(o.ProductId)) continue;
+                _seen.Add(o.ProductId);
+                ModelChip.Add(models, _sim.Data, o.ProductId, ProductName(o.ProductId), "row-text");
             }
-            var l = Sub(status);
+            var count = new Label(Loc.Get("ui.orders.shop.count", have, qty));
+            count.AddToClassList("row-text");
+            models.Add(count);
+            row.Add(models);
+            int weeks = Stock.WeeksLeft(s, _sim.Data, earliest);
+            string due = late || weeks < 0 ? Loc.Get("ui.orders.due.late", Math.Max(1, -weeks)) : weeks == 0 ? Loc.Get("ui.orders.due.now") : Loc.Get("ui.orders.due.weeks", weeks);
+            string st = ready ? Loc.Get("ui.orders.status.ready") : late ? Loc.Get("ui.orders.status.late") : Loc.Get("ui.orders.status.making");
+            var l = Sub(Loc.Get("ui.orders.order.line2", due, st));
             if (late) l.AddToClassList("row-warn");
             row.Add(l);
-            int groups = OrderPriority.UserGroups(s);
-            if (rank < 0 || groups < 2 && s.OrderQueue[rank].Count < 2) return row;
+            if (groups < 2) return row;
             var buttons = new VisualElement();
             buttons.AddToClassList("row-buttons");
-            int id = o.Id;
+            int id = firstId;
             var up = Btn("ui.orders.up", () => _sim.Enqueue(new MoveOrderCommand(id, -1)));
             up.SetEnabled(rank > 0);
             buttons.Add(up);
             var down = Btn("ui.orders.down", () => _sim.Enqueue(new MoveOrderCommand(id, 1)));
             down.SetEnabled(rank < groups - 1);
             buttons.Add(down);
-            if (s.OrderQueue[rank].Count > 1) buttons.Add(Btn("ui.orders.ungroup", () => _sim.Enqueue(new UngroupOrderCommand(id))));
-            var other = OrderPriority.GroupCandidate(s, id);
-            if (other != null)
-            {
-                int otherId = other.Id;
-                buttons.Add(Btn("ui.orders.group", () => _sim.Enqueue(new GroupOrdersCommand(id, otherId))));
-            }
             row.Add(buttons);
             return row;
         }
@@ -163,12 +178,10 @@ namespace SofaSoGood.Unity.UI
             return b;
         }
 
-        string ClientName(string id)
+        string RetailerName(string id)
         {
-            foreach (var c in _sim.Data.Clients) if (c.Id == id) return Loc.Get(c.NameKey);
             var r = _sim.Data.Retail.Retailer(id);
-            if (r != null) return Loc.Get(r.NameKey);
-            return id;
+            return r != null ? Loc.Get(r.NameKey) : id;
         }
 
         string ProductName(string id)
