@@ -621,8 +621,22 @@ namespace SofaSoGood.Core.Data
             {
                 if (u.RelationStart < 0 || u.RelationStart > 100) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "rules.relationStart", u.RelationStart.ToString()));
                 NonNegative(e, F, "rules.cancelAfterDays", u.CancelAfterDays);
-                Positive(e, F, "rules.goodInterval", u.GoodInterval);
-                Positive(e, F, "rules.slowInterval", u.SlowInterval);
+                if (u.Stages == null || u.Stages.Count == 0) e.Add(new DataError(DataErrorCodes.Empty, F, "rules.stages"));
+                else
+                    for (int i = 0; i < u.Stages.Count; i++)
+                    {
+                        var st = u.Stages[i];
+                        string w = $"rules.stages[{i}]";
+                        if (st == null) { e.Add(new DataError(DataErrorCodes.Empty, F, w)); continue; }
+                        RequireKey(e, F, w + ".nameKey", st.NameKey);
+                        Positive(e, F, w + ".interval", st.Interval);
+                        NonNegative(e, F, w + ".qtyBonus", st.QtyBonus);
+                        if (st.Min < 0 || st.Min > 100 || (i == 0 && st.Min != 0) || (i > 0 && u.Stages[i - 1] != null && st.Min <= u.Stages[i - 1].Min))
+                            e.Add(new DataError(DataErrorCodes.BadRange, F, w + ".min", st.Min.ToString()));
+                    }
+                Positive(e, F, "rules.maxOpen", u.MaxOpen);
+                if (u.HireHint == null) e.Add(new DataError(DataErrorCodes.Empty, F, "rules.hireHint"));
+                else Positive(e, F, "rules.hireHint.backlogPerWorker", u.HireHint.BacklogPerWorker);
                 Positive(e, F, "rules.pauseDays", u.PauseDays);
                 if (u.PauseReturn < u.PauseBelow) e.Add(new DataError(DataErrorCodes.BadRange, F, "rules.pauseReturn", u.PauseReturn.ToString()));
             }
@@ -638,6 +652,7 @@ namespace SofaSoGood.Core.Data
                 CheckRange(e, F, w + ".qty", x.Qty, 1);
                 CheckRange(e, F, w + ".leadWeeks", x.LeadWeeks, 1);
                 Positive(e, F, w + ".priceMultiplier", x.PriceMultiplier);
+                NonNegative(e, F, w + ".unlockMonth", x.UnlockMonth);
                 NonNegative(e, F, w + ".unlockOrders", x.UnlockOrders);
                 if (x.Models == null || x.Models.Count == 0) { e.Add(new DataError(DataErrorCodes.Empty, F, w + ".models")); continue; }
                 foreach (var kv in x.Models)

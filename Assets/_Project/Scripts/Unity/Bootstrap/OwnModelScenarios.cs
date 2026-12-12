@@ -29,6 +29,59 @@ namespace SofaSoGood.Unity.Bootstrap
             add(new CaptureScenario { Id = "material_pool_unload", RealStart = true, SpeedIndex = 1, Setup = MaterialPoolUnload, ShotSeconds = new[] { 3f, 10f, 18f, 26f } });
             add(new CaptureScenario { Id = "model_colors", RealStart = true, Setup = ModelColors, ViewSetup = b => b.Models.SetVisible(true), ShotSeconds = new[] { 1f } });
             add(new CaptureScenario { Id = "orders_by_retailer", RealStart = true, Setup = OrdersByRetailer, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 1f } });
+            // M4
+            add(new CaptureScenario { Id = "retailer_tab", RealStart = true, Setup = RetailerTab, ViewSetup = b => b.Retailers.SetVisible(true), ShotSeconds = new[] { 1f } });
+            add(new CaptureScenario
+            {
+                Id = "demand_growth_month4", RealStart = true, Setup = DemandGrowthMonth4, ViewSetup = b => b.Orders.SetVisible(true),
+                Script = new[] { new ScriptStep(3f, b => b.Retailers.SetVisible(true)) },
+                ShotSeconds = new[] { 1f, 4f },
+            });
+            add(new CaptureScenario { Id = "hire_comment", RealStart = true, SpeedIndex = 2, Setup = HireComment, ShotSeconds = new[] { 2f, 4f } });
+        }
+
+        /// <summary>거래처 탭: 관계 단계가 다른 가구점들, 실적, 경리 실장 코멘트, 잠긴 가구점.</summary>
+        static void RetailerTab(Simulation sim)
+        {
+            Quiet(sim);
+            Open(sim, "bed_storage");
+            var s = sim.State;
+            s.OrdersDone = 14;
+            void Set(string id, double rel, long revenue, int done, int onTime, string model, int qty, string comment)
+            {
+                var r = Stock.Retailer(s, id);
+                r.Open = true;
+                r.Relation = rel;
+                r.Revenue = revenue;
+                r.Done = done;
+                r.OnTime = onTime;
+                r.LastOrderDay = Stock.Today(s);
+                r.LastOrderModel = model;
+                r.LastOrderQty = qty;
+                r.CommentKey = comment;
+            }
+            Set("shop_sunny", 88, 12400, 8, 8, "bed_basic", 2, "clerk.retailer.stage_up.3");
+            Set("shop_maru", 62, 7900, 5, 4, "bed_storage", 2, "clerk.retailer.stage_up.2");
+            Set("shop_dalbit", 24, 2100, 2, 0, "bed_basic", 1, "clerk.retailer.late");
+        }
+
+        /// <summary>실제 새 게임을 2명으로 4월 중순까지 돌린다: 가구점이 늘어 주문이 빠듯해진 모습.</summary>
+        static void DemandGrowthMonth4(Simulation sim)
+        {
+            var d = sim.Data;
+            int steps = (int)Math.Round((Core.Model.Calendar.DaysPerMonth(d.Config) * 3 + 14) * d.Config.SecondsPerDay / d.Config.SimStep);
+            for (int i = 0; i < steps; i++) sim.Step(d.Config.SimStep);
+            sim.DrainEvents(new List<SimEvent>());
+        }
+
+        /// <summary>주문이 밀려 경리 실장이 고용을 권하는 팝업 (다음 날 시작에 뜬다).</summary>
+        static void HireComment(Simulation sim)
+        {
+            Quiet(sim);
+            AddRetail(sim, "shop_sunny", "bed_basic", 2, 4);
+            AddRetail(sim, "shop_sunny", "bed_basic", 2, 5);
+            AddRetail(sim, "shop_maru", "bed_basic", 2, 4);
+            AddRetail(sim, "shop_maru", "bed_basic", 2, 5);
         }
 
         /// <summary>모델을 열고 라인업에 올린다 (캡처용).</summary>

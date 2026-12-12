@@ -331,6 +331,34 @@ namespace SofaSoGood.Core.Sim
         public RetailerOpened(string retailerId) { RetailerId = retailerId; }
     }
 
+    /// <summary>가구점 관계 단계가 올랐다 (M4). 경리 실장 코멘트.</summary>
+    public sealed class RetailerStageUp : SimEvent
+    {
+        /// <summary>가구점 ID.</summary>
+        public readonly string RetailerId;
+
+        /// <summary>새 단계 번호.</summary>
+        public readonly int Stage;
+
+        /// <summary>값으로 만든다.</summary>
+        public RetailerStageUp(string retailerId, int stage) { RetailerId = retailerId; Stage = stage; }
+    }
+
+    /// <summary>가구점 주문의 납기를 놓쳤다 (M4). 경리 실장 코멘트.</summary>
+    public sealed class RetailerMissedDue : SimEvent
+    {
+        /// <summary>가구점 ID.</summary>
+        public readonly string RetailerId;
+
+        /// <summary>값으로 만든다.</summary>
+        public RetailerMissedDue(string retailerId) { RetailerId = retailerId; }
+    }
+
+    /// <summary>경리 실장이 고용을 권한다 (M4, 게임에서 한 번).</summary>
+    public sealed class HireAdvised : SimEvent
+    {
+    }
+
     /// <summary>매장이 거래를 쉰다 (관계도 낮음) (M2).</summary>
     public sealed class RetailerPaused : SimEvent
     {

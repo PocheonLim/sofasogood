@@ -96,13 +96,48 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>납기에서 이 날 수가 지나면 주문을 취소한다.</summary>
         public int CancelAfterDays;
-        public double GoodAt;
-        public double GoodInterval;
-        public double SlowBelow;
-        public double SlowInterval;
         public double PauseBelow;
         public double PauseDays;
         public double PauseReturn;
+
+        /// <summary>관계 단계 (M4): min 오름차순. 단계마다 주문 간격 배율·수량 더하기.</summary>
+        public List<RelationStageDef> Stages;
+
+        /// <summary>가구점 하나가 동시에 진행할 수 있는 주문 수 (M4). 차면 새 주문을 다음 차례로 미룬다.</summary>
+        public int MaxOpen;
+
+        /// <summary>고용 권유 (M4).</summary>
+        public HireHintDef HireHint;
+
+        /// <summary>관계도가 들어가는 단계 번호.</summary>
+        public int StageOf(double relation)
+        {
+            int k = 0;
+            for (int i = 0; i < Stages.Count; i++) if (relation + 1e-9 >= Stages[i].Min) k = i;
+            return k;
+        }
+    }
+
+    /// <summary>관계 단계 하나 (M4).</summary>
+    [Serializable]
+    public sealed class RelationStageDef
+    {
+        /// <summary>이 관계도부터.</summary>
+        public double Min;
+        public string NameKey;
+
+        /// <summary>주문 간격 배율 (작을수록 자주).</summary>
+        public double Interval;
+
+        /// <summary>주문 수량에 더하는 값.</summary>
+        public int QtyBonus;
+    }
+
+    /// <summary>경리 실장의 고용 권유 조건 (M4): 진행 중 가구점 주문의 남은 수량 합이 직원 수 × backlogPerWorker 이상이거나 지연이 생기면 한 번.</summary>
+    [Serializable]
+    public sealed class HireHintDef
+    {
+        public double BacklogPerWorker;
     }
 
     /// <summary>매장 하나.</summary>
@@ -124,5 +159,8 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>가구점 주문을 이만큼 끝내면 거래가 열린다 (0 = 처음부터).</summary>
         public int UnlockOrders;
+
+        /// <summary>이 달부터 거래가 열린다 (M4, 1 = 1년차 1월, 0 = 조건 없음). unlockOrders와 둘 다 넘어야 한다.</summary>
+        public int UnlockMonth;
     }
 }

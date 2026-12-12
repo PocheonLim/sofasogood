@@ -1,12 +1,22 @@
 {
   "rules": {
-    "relationStart": 50, "onTime": 5, "late": -4, "cancel": -10, "cancelAfterDays": 14,
-    "goodAt": 75, "goodInterval": 0.85, "slowBelow": 35, "slowInterval": 1.5,
-    "pauseBelow": 20, "pauseDays": 28, "pauseReturn": 35
+    "relationStart": 50, "onTime": 5, "late": -8, "cancel": -15, "cancelAfterDays": 14,
+    "pauseBelow": 20, "pauseDays": 28, "pauseReturn": 35,
+    "stages": [
+      { "min": 0,  "nameKey": "retailer.stage.0", "interval": 1.5,  "qtyBonus": 0 },
+      { "min": 30, "nameKey": "retailer.stage.1", "interval": 1.0,  "qtyBonus": 0 },
+      { "min": 60, "nameKey": "retailer.stage.2", "interval": 0.9,  "qtyBonus": 0 },
+      { "min": 85, "nameKey": "retailer.stage.3", "interval": 0.75, "qtyBonus": 1 }
+    ],
+    "maxOpen": 1,
+    "hireHint": { "backlogPerWorker": 4 }
   },
   "retailers": [
-    { "id": "shop_sunny",  "nameKey": "retailer.shop_sunny.name",  "models": { "bed_basic": 3, "bed_storage": 1 }, "intervalWeeks": [2, 3], "qty": [1, 2], "leadWeeks": [4, 5], "priceMultiplier": 1.0,  "unlockOrders": 0 },
-    { "id": "shop_maru",   "nameKey": "retailer.shop_maru.name",   "models": { "bed_basic": 1, "bed_storage": 3, "bed_drawer": 1 }, "intervalWeeks": [3, 4], "qty": [1, 2], "leadWeeks": [4, 5], "priceMultiplier": 1.03, "unlockOrders": 0 },
-    { "id": "shop_dalbit", "nameKey": "retailer.shop_dalbit.name", "models": { "bed_basic": 1, "bed_drawer": 3 }, "intervalWeeks": [3, 4], "qty": [1, 2], "leadWeeks": [4, 5], "priceMultiplier": 1.06, "unlockOrders": 25 }
+    { "id": "shop_sunny",  "nameKey": "retailer.shop_sunny.name",  "models": { "bed_basic": 3, "bed_storage": 1 }, "intervalWeeks": [2, 3], "qty": [1, 2], "leadWeeks": [4, 5], "priceMultiplier": 1.0,  "unlockOrders": 0,  "unlockMonth": 0 },
+    { "id": "shop_maru",   "nameKey": "retailer.shop_maru.name",   "models": { "bed_basic": 1, "bed_storage": 3, "bed_drawer": 1 }, "intervalWeeks": [3, 4], "qty": [1, 2], "leadWeeks": [4, 5], "priceMultiplier": 1.03, "unlockOrders": 0,  "unlockMonth": 0 },
+    { "id": "shop_dalbit", "nameKey": "retailer.shop_dalbit.name", "models": { "bed_basic": 1, "bed_drawer": 3 }, "intervalWeeks": [3, 4], "qty": [1, 2], "leadWeeks": [4, 5], "priceMultiplier": 1.06, "unlockOrders": 3,  "unlockMonth": 3 },
+    { "id": "shop_namu",   "nameKey": "retailer.shop_namu.name",   "models": { "bed_basic": 2, "bed_storage": 2 }, "intervalWeeks": [4, 5], "qty": [1, 2], "leadWeeks": [4, 5], "priceMultiplier": 1.0,  "unlockOrders": 6,  "unlockMonth": 5 },
+    { "id": "shop_haneul", "nameKey": "retailer.shop_haneul.name", "models": { "bed_storage": 2, "bed_drawer": 2 }, "intervalWeeks": [5, 6], "qty": [1, 2], "leadWeeks": [5, 6], "priceMultiplier": 1.04, "unlockOrders": 12, "unlockMonth": 8 },
+    { "id": "shop_bom",    "nameKey": "retailer.shop_bom.name",    "models": { "bed_basic": 2, "bed_drawer": 2 }, "intervalWeeks": [5, 6], "qty": [1, 2], "leadWeeks": [5, 6], "priceMultiplier": 1.02, "unlockOrders": 18, "unlockMonth": 10 }
   ]
 }

@@ -34,6 +34,7 @@ namespace SofaSoGood.Core.Systems
             foreach (var m in s.Models) Retag(s, m);
             if (day)
             {
+                AdviseHire(s, ctx);
                 FinishRetiring(s, ctx);
                 foreach (var m in s.Models) Buy(s, ctx, m);
             }
@@ -55,7 +56,7 @@ namespace SofaSoGood.Core.Systems
             foreach (var r in s.Retailers)
             {
                 var def = d.Retail.Retailer(r.RetailerId);
-                if (def == null || def.UnlockOrders > 0) continue;
+                if (def == null || Opens(def)) continue;
                 r.Open = true;
                 r.Relation = d.Retail.Rules.RelationStart;
                 r.NextOrderWeek = rng.Range(0, Math.Max(0, Math.Min(1, def.IntervalWeeks.Min - 1))); // 첫 주문이 한꺼번에 몰리지 않게
@@ -75,15 +76,60 @@ namespace SofaSoGood.Core.Systems
                 Launch(s, d, m);
                 ctx.Events.Emit(new ModelUnlocked(m.ModelId));
             }
+            int month = Month(s, d);
             foreach (var r in s.Retailers)
             {
                 var def = d.Retail.Retailer(r.RetailerId);
-                if (r.Open || def == null || def.UnlockOrders <= 0 || s.OrdersDone < def.UnlockOrders) continue;
+                if (r.Open || def == null || !Opens(def) || s.OrdersDone < def.UnlockOrders || month < def.UnlockMonth) continue;
                 r.Open = true;
                 r.Relation = d.Retail.Rules.RelationStart;
                 r.NextOrderWeek = Stock.Week(s, d) + 1;
                 ctx.Events.Emit(new RetailerOpened(r.RetailerId));
             }
+        }
+
+        /// <summary>해금 조건이 있는 가구점인지 (주문 수나 달). 없으면 처음부터 열린다.</summary>
+        static bool Opens(RetailerDef def) => def.UnlockOrders > 0 || def.UnlockMonth > 1;
+
+        /// <summary>지금이 몇째 달인지 (1 = 1년차 1월, 해를 넘어도 이어서 센다).</summary>
+        public static int Month(GameState s, DataSet d) => (int)Math.Floor(s.TotalDays / Calendar.DaysPerMonth(d.Config) + 1e-9) + 1;
+
+        /// <summary>그 가구점의 진행 중인 주문 수.</summary>
+        public static int OpenOrders(GameState s, string retailerId)
+        {
+            int n = 0;
+            foreach (var o in s.Orders) if (o.Kind == OrderKind.Retail && o.State != OrderState.Done && o.ClientId == retailerId) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// 경리 실장의 고용 권유 (M4, 한 번): 진행 중 가구점 주문의 남은 수량 합이 직원 수 × backlogPerWorker 이상이거나 늦은 주문이 있으면.
+        /// </summary>
+        static void AdviseHire(GameState s, StepContext ctx)
+        {
+            if (s.HireAdvised) return;
+            int left = 0;
+            bool late = false;
+            foreach (var o in s.Orders)
+            {
+                if (o.Kind != OrderKind.Retail || o.State == OrderState.Done) continue;
+                left += Stock.Remaining(o);
+                late |= o.State == OrderState.Late;
+            }
+            int workers = 0;
+            foreach (var w in s.Workers) if (!w.Fired) workers++;
+            if (!late && left < Math.Max(1, workers) * ctx.Data.Retail.Rules.HireHint.BacklogPerWorker) return;
+            s.HireAdvised = true;
+            ctx.Events.Emit(new HireAdvised());
+        }
+
+        /// <summary>가구점 주문이 늦어졌다 (TruckSystem): 경리 실장 코멘트를 남긴다.</summary>
+        public static void OnLate(GameState s, StepContext ctx, Order o)
+        {
+            if (o.Kind != OrderKind.Retail) return;
+            var r = Stock.Retailer(s, o.ClientId);
+            if (r != null) r.CommentKey = "clerk.retailer.late";
+            ctx.Events.Emit(new RetailerMissedDue(o.ClientId));
         }
 
         /// <summary>출시한다 (단종 예정이면 취소). 슬롯이 없거나 아직 열리지 않았으면 false.</summary>
@@ -307,7 +353,10 @@ namespace SofaSoGood.Core.Systems
                 r.PausedUntil = -1;
                 r.Relation = ctx.Data.Retail.Rules.PauseReturn;
             }
-            if (Stock.Week(s, ctx.Data) < r.NextOrderWeek) return;
+            int week = Stock.Week(s, ctx.Data);
+            if (week < r.NextOrderWeek) return;
+            // 동시 주문 상한 (M4): 차면 다음 주로 미룬다
+            if (OpenOrders(s, r.RetailerId) >= ctx.Data.Retail.Rules.MaxOpen) { r.NextOrderWeek = week + 1; return; }
             CreateOrder(s, ctx, r);
         }
 
@@ -327,7 +376,8 @@ namespace SofaSoGood.Core.Systems
                 else total += def.Models[keys[i]];
             }
             var rules = d.Retail.Rules;
-            double mult = r.Relation >= rules.GoodAt ? rules.GoodInterval : r.Relation < rules.SlowBelow ? rules.SlowInterval : 1;
+            var stage = rules.Stages[rules.StageOf(r.Relation)];
+            double mult = stage.Interval;
             int week = Stock.Week(s, d);
             r.NextOrderWeek = week + Math.Max(1, (int)Math.Round(ctx.Rng.Range(def.IntervalWeeks.Min, def.IntervalWeeks.Max) * mult));
             if (total == 0) return null;
@@ -340,7 +390,7 @@ namespace SofaSoGood.Core.Systems
                 if (roll <= 0) break;
             }
             var m = Stock.Model(s, id);
-            int qty = ctx.Rng.Range(def.Qty.Min, def.Qty.Max);
+            int qty = ctx.Rng.Range(def.Qty.Min, def.Qty.Max) + stage.QtyBonus;
             if (m.Retiring) qty = Math.Min(qty, Stock.Free(s, id));
             int perWeek = d.Config.DaysPerWeek;
             var o = new Order
@@ -397,7 +447,14 @@ namespace SofaSoGood.Core.Systems
             var r = Stock.Retailer(s, retailerId);
             if (r == null) return;
             var rules = ctx.Data.Retail.Rules;
+            int before = rules.StageOf(r.Relation);
             r.Relation = Math.Max(0, Math.Min(100, r.Relation + delta));
+            int after = rules.StageOf(r.Relation);
+            if (after > before)
+            {
+                r.CommentKey = "clerk.retailer.stage_up." + after;
+                ctx.Events.Emit(new RetailerStageUp(retailerId, after));
+            }
             if (r.Relation >= rules.PauseBelow || r.PausedUntil >= 0) return;
             r.PausedUntil = s.TotalDays + rules.PauseDays;
             ctx.Events.Emit(new RetailerPaused(retailerId));

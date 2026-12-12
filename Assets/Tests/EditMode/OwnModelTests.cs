@@ -224,7 +224,29 @@ namespace SofaSoGood.Tests
             OwnKit.Days(sim, 1.01);
             ev = OwnKit.Drain(sim);
             Assert.IsTrue(ev.Any(e => e is ModelUnlocked u && u.ModelId == "bed_drawer"));
-            Assert.IsTrue(ev.Any(e => e is RetailerOpened r && r.RetailerId == "shop_dalbit"));
+        }
+
+        /// <summary>M4: 새 가구점은 달(unlockMonth)과 끝낸 주문 수(unlockOrders)를 둘 다 넘어야 열린다.</summary>
+        [Test]
+        public void Retailer_OpensByMonthAndOrders()
+        {
+            var def = _d.Retail.Retailer("shop_dalbit");
+            Assert.Greater(def.UnlockMonth, 1);
+            var sim = OwnKit.Quiet(_d);
+            var s = sim.State;
+            s.OrdersDone = 99;
+            OwnKit.Days(sim, 1.01);
+            Assert.IsFalse(Stock.Retailer(s, "shop_dalbit").Open, "주문 수만 넘어서는 열리지 않는다");
+            s.OrdersDone = def.UnlockOrders - 1;
+            int dpm = Calendar.DaysPerMonth(_d.Config);
+            OwnKit.Days(sim, (def.UnlockMonth - 1) * dpm);
+            Assert.AreEqual(def.UnlockMonth, RetailSystem.Month(s, _d));
+            Assert.IsFalse(Stock.Retailer(s, "shop_dalbit").Open, "달만 넘어서도 열리지 않는다");
+            OwnKit.Drain(sim);
+            s.OrdersDone = def.UnlockOrders;
+            OwnKit.Days(sim, 1.01);
+            Assert.IsTrue(Stock.Retailer(s, "shop_dalbit").Open);
+            Assert.IsTrue(OwnKit.Drain(sim).Any(e => e is RetailerOpened r && r.RetailerId == "shop_dalbit"));
         }
 
         [Test]
@@ -601,6 +623,45 @@ namespace SofaSoGood.Tests
             }
             Assert.Greater(s.OrdersDone, 3, "주문을 쳐내야 한다");
             Assert.AreEqual(0, s.Orders.Count(o => o.Kind == OrderKind.Retail && o.State == OrderState.Late), "늦은 주문 없음");
+        }
+
+        /// <summary>
+        /// M2R2·M4 장기: 실제 게임 1년, 4명 (조립 2·포장 2 팀, 또는 기본 담당 + 담당 없는 2명): 멈춤 0, 대차 겹침 0, 역할 뒤바뀜 0,
+        /// 그리고 주문이 밀려 있는데 4주 동안 하나도 못 파는 "말없는 헛돌기"도 없다 (시드 8에서 짝 들기가 헛돌던 문제).
+        /// </summary>
+        [Test]
+        public void OneYear_FourWorkers_NoStall_NoOverlap_NoSwap_KeepsSelling([Values(1ul, 4ul, 8ul)] ulong seed, [Values(true, false)] bool teams)
+        {
+            var d = TestData.LoadReal();
+            d.Config.StartWorkers = 4; // 팀이 아니면 새 게임 기본 담당 (가공·조립) + 담당 없는 2명
+            var sim = new Simulation(d, Simulation.NewGame(d, seed));
+            var s = sim.State;
+            if (teams) OwnKit.Crew(sim, "st_asm", "st_asm", "st_pack", "st_pack");
+            var counter = new SwapCounter();
+            var ev = new List<SimEvent>();
+            int perDay = (int)System.Math.Round(d.Config.SecondsPerDay / d.Config.SimStep);
+            int dpm = Calendar.DaysPerMonth(d.Config);
+            int soldAt = 0;
+            for (int day = 0; day < dpm * 12; day++)
+            {
+                for (int i = 0; i < perDay; i++)
+                {
+                    sim.Step(d.Config.SimStep);
+                    counter.Step(sim);
+                    if (i % 4 == 0) SimTestKit.AssertNoCartOverlap(sim);
+                }
+                sim.DrainEvents(ev);
+                foreach (var e in ev) if (e is StallWarning) Assert.Fail($"{s.TotalDays:F1}일 멈춤\n" + SimTestKit.Dump(sim));
+                ev.Clear();
+                if (day % dpm == dpm - 1)
+                {
+                    bool backlog = s.Orders.Any(o => o.Kind == OrderKind.Retail && o.State != OrderState.Done && o.AcceptedDay < s.TotalDays - dpm);
+                    Assert.IsFalse(backlog && s.OwnSold == soldAt, $"{s.TotalDays:F0}일: 한 달 동안 하나도 못 팔았다\n" + SimTestKit.Dump(sim));
+                    soldAt = s.OwnSold;
+                }
+            }
+            Assert.AreEqual(0, counter.Swaps, "역할 뒤바뀜:\n" + string.Join("\n", counter.Notes));
+            Assert.Greater(s.OrdersDone, 40, "1년이면 주문을 많이 쳐낸다");
         }
     }
 }

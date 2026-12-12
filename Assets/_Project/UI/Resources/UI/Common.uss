@@ -289,3 +289,22 @@
     flex-shrink: 1;
     margin-right: 6px;
 }
+
+/* 거래처 탭 관계 막대 (M4) */
+.relation-bar {
+    width: 80px;
+    height: 6px;
+    background-color: rgb(50, 42, 36);
+    border-width: 1px;
+    border-color: rgb(30, 24, 20);
+}
+.relation-fill {
+    height: 100%;
+    background-color: rgb(120, 190, 110);
+}
+.relation-fill--low {
+    background-color: rgb(220, 120, 90);
+}
+.clerk-line {
+    -unity-font-style: italic;
+}

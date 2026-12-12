@@ -66,6 +66,9 @@ namespace SofaSoGood.Unity.Bootstrap
         /// <summary>모델·매장 패널 (M2).</summary>
         public ModelsPanel Models { get; private set; }
 
+        /// <summary>거래처 탭 (M4).</summary>
+        public RetailersPanel Retailers { get; private set; }
+
         /// <summary>경리 실장 소식 팝업 (M2).</summary>
         public NoticePopup News { get; private set; }
 
@@ -161,9 +164,11 @@ namespace SofaSoGood.Unity.Bootstrap
             Orders = new OrdersPanel(UI, Simulation, Hud.Root);
             Staff = new WorkersPanel(UI, Simulation, Hud.Root);
             Models = new ModelsPanel(UI, Simulation, Hud.Root);
-            Orders.Opened += () => { Staff.SetVisible(false); Models.SetVisible(false); };
-            Staff.Opened += () => { Orders.SetVisible(false); Models.SetVisible(false); };
-            Models.Opened += () => { Orders.SetVisible(false); Staff.SetVisible(false); };
+            Retailers = new RetailersPanel(UI, Simulation, Hud.Root);
+            Orders.Opened += () => { Staff.SetVisible(false); Models.SetVisible(false); Retailers.SetVisible(false); };
+            Staff.Opened += () => { Orders.SetVisible(false); Models.SetVisible(false); Retailers.SetVisible(false); };
+            Models.Opened += () => { Orders.SetVisible(false); Staff.SetVisible(false); Retailers.SetVisible(false); };
+            Retailers.Opened += () => { Orders.SetVisible(false); Staff.SetVisible(false); Models.SetVisible(false); };
             Saves = new SavePanel(UI, Simulation, Hud.Root, LoadGame) { Toast = Hud.ShowText };
             if (loaded) Hud.ShowText(Loc.Get("notice.loaded"));
             Settlement = new SettlementPopup(UI, Simulation);
@@ -204,6 +209,7 @@ namespace SofaSoGood.Unity.Bootstrap
             Orders.Refresh();
             Staff.Refresh();
             Models.Refresh();
+            Retailers.Refresh();
             News.Refresh(Settlement.Visible);
             Overlay?.Refresh(frameDelta);
         }
@@ -283,6 +289,15 @@ namespace SofaSoGood.Unity.Bootstrap
                     break;
                 case RetailerOpened rt:
                     Hud.ShowText(Loc.Get("notice.retailer_open", ClientName(rt.RetailerId)));
+                    break;
+                case RetailerStageUp su:
+                    Hud.ShowText(Loc.Get("notice.clerk", ClientName(su.RetailerId), Loc.Get(SofaSoGood.Core.Systems.Stock.Retailer(s, su.RetailerId)?.CommentKey ?? string.Empty)));
+                    break;
+                case RetailerMissedDue md:
+                    Hud.ShowText(Loc.Get("notice.clerk", ClientName(md.RetailerId), Loc.Get("clerk.retailer.late")));
+                    break;
+                case HireAdvised _:
+                    News.Enqueue(Loc.Get("ui.news.hire.title"), Loc.Get("clerk.hire"));
                     break;
                 case RetailerPaused rp:
                     Hud.ShowText(Loc.Get("notice.retailer_paused", ClientName(rp.RetailerId)));

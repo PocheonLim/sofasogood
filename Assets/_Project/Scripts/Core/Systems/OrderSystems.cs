@@ -103,6 +103,7 @@ namespace SofaSoGood.Core.Systems
                 if (o.Kind == OrderKind.Restock || o.State != OrderState.Active || s.TotalDays + 1e-9 < o.PickupDay + ev.Truck.PickupWaitDays) continue;
                 o.State = OrderState.Late;
                 ctx.Events.Emit(new OrderLate(o.Id));
+                RetailSystem.OnLate(s, ctx, o);
             }
         }
 

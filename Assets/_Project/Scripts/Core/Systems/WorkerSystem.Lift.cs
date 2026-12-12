@@ -272,6 +272,8 @@ namespace SofaSoGood.Core.Systems
                         t.WaitSeconds = 0;
                         t.PartnerId = -1;
                         CancelTask(s, partner);
+                        // 바로 혼자 든다: 짝 자리를 비워 두면 일 없는 직원이 다시 짝이 되어 같은 자리를 끝없이 오간다 (M2R2, 앞 칸 더미 옆이 막힌 경우)
+                        BeginSoloLift(s, ctx, w, t);
                         return;
                     }
                     if (OccupantOf(s, w, anchor) != null) return; // 다른 팀이 그 위를 지나가는 중

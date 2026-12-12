@@ -131,6 +131,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>끝낸 가구점 주문 수 (모델·가구점 해금 기준, M2R).</summary>
         public int OrdersDone;
 
+        /// <summary>경리 실장이 고용을 권했는지 (M4, 한 번만).</summary>
+        public bool HireAdvised;
+
         /// <summary>자사 모델 누적 판매 수 (M2).</summary>
         public int OwnSold;
 

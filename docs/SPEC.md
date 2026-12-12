@@ -856,7 +856,9 @@ progress += dt * staffFactor * skill / baseTime        (progress가 1이 되면 
 
 ### M4 — 영업·거래처·시장
 
-범위: 이름 있는 소매점(성향·관계도), 대기업 계약(대량·정기), 영업 담당 배치, 브랜드 고객층 5종, 고객 후기, 광고 3종, 가상 경쟁 브랜드 3~5곳, 주간 판매 차트.
+1차 구현 (2026-12-12, M3보다 먼저, `docs/specs/M4.md`): 관계 단계, 달로 열리는 가구점 6곳, 동시 주문 상한, 거래처 탭, 경리 실장 코멘트·고용 권유, 수요 곡선 측정. 아래 원래 범위 중 나머지는 PROGRESS "아이디어".
+
+원래 범위: 이름 있는 소매점(성향·관계도), 대기업 계약(대량·정기), 영업 담당 배치, 브랜드 고객층 5종, 고객 후기, 광고 3종, 가상 경쟁 브랜드 3~5곳, 주간 판매 차트.
 
 ### M5 — 공장 성장과 현장
 
@@ -930,8 +932,11 @@ M2R 시나리오 (`OwnModelScenarios.cs`): `orders_simple`, `model_panel_simple`
 | --- | --- |
 | `retailers[].models` | 고르는 모델과 가중치. 판매 중인 것 중에서만 고른다 |
 | `intervalWeeks` · `qty` · `leadWeeks` | 주문 간격(주) · 수량 · 납기(주)의 [최소, 최대]. 주문은 주 시작에 오고, 픽업 트럭은 `leadWeeks` 뒤 주 시작에 온다 |
-| `priceMultiplier` · `unlockOrders` | 출고가 배율 · 거래가 열리는 주문 완료 수 |
-| `rules` | 관계도: `relationStart`, `onTime`, `late`, `cancel`, `cancelAfterDays`, `goodAt`·`goodInterval`, `slowBelow`·`slowInterval`, `pauseBelow`·`pauseDays`·`pauseReturn` |
+| `priceMultiplier` · `unlockOrders` · `unlockMonth` | 출고가 배율 · 거래가 열리는 주문 완료 수 · 거래가 열리는 달 (M4, 1 = 1년차 1월, 해를 넘어도 이어서 센다. 둘 다 넘어야 열린다) |
+| `rules` | 관계도: `relationStart`, `onTime`, `late`, `cancel`, `cancelAfterDays`, `pauseBelow`·`pauseDays`·`pauseReturn` |
+| `rules.stages[]` | 관계 단계 (M4): `min`(이 관계도부터, 첫 단계는 0, 오름차순), `nameKey`, `interval`(주문 간격 배율), `qtyBonus`(수량 더하기) |
+| `rules.maxOpen` | 가구점 하나의 동시 진행 주문 수 (M4). 차면 새 주문을 다음 주로 미룬다 |
+| `rules.hireHint.backlogPerWorker` | 경리 실장 고용 권유 (M4, 한 번): 진행 주문의 남은 수량 합 ≥ 직원 수 × 이 값이거나 늦은 주문이 있으면 |
 
 `offers.json`의 `enabled`가 `false`면 하청 제안이 생기지 않는다 (M2R 기본값. 테스트 데이터는 M1 테스트를 위해 켠다).
 
@@ -964,3 +969,5 @@ M2R 시나리오 (`OwnModelScenarios.cs`): `orders_simple`, `model_panel_simple`
 - 주문 패널(`OrdersPanel`, M2R2): 가구점마다 한 줄. 진행 주문이 있는 가구점은 순위 순서로 위에: 모델(색 칩), 모인 수/수량 합, 가장 빠른 납기, 상태. 버튼은 순위 올리기·내리기. 진행 주문이 없으면 "최근 납품 완료"(1주 안)·"대기"로 맨 아래.
 - 모델 패널(`ModelsPanel`): 모델마다 이름·출고가, 재고/기본 보유량, 보유량 −/+(`SetBaseStockCommand`). 잠긴 모델은 해금 조건(주문 완료 수). 아래에 가구점(관계도·최근 주문·잠김 조건).
 - 모델 해금·가구점 열림은 경리 실장 팝업(`NoticePopup`), 자재 현금 부족은 토스트.
+- 거래처 탭(`RetailersPanel`, M4): 가구점마다 이름, 관계 단계·막대, 매출·끝낸 주문·납기 지킴률, 최근 주문(색 칩), 주문 경향, 경리 실장 최근 코멘트(`RetailerState.CommentKey`). 잠긴 가구점은 여는 조건. 모델 패널에서는 가구점 정보를 뺐다.
+- 관계 단계가 오르거나(`RetailerStageUp`) 납기를 놓치면(`RetailerMissedDue`) 경리 실장 토스트, 고용 권유(`HireAdvised`)는 소식 팝업.
