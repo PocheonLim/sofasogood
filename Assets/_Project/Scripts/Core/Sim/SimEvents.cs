@@ -153,8 +153,24 @@ namespace SofaSoGood.Core.Sim
         /// <summary>주문 ID.</summary>
         public readonly int OrderId;
 
+        /// <summary>자재 트럭: 이번에 함께 도착한 자재의 모델별 총량 (모델 ID, 수량). 픽업 트럭은 비어 있다.</summary>
+        public readonly List<ModelQty> Loads = new List<ModelQty>();
+
         /// <summary>값으로 만든다.</summary>
         public TruckArrived(int truckId, TruckKind kind, int orderId) { TruckId = truckId; Kind = kind; OrderId = orderId; }
+    }
+
+    /// <summary>모델 하나의 수량.</summary>
+    public readonly struct ModelQty
+    {
+        /// <summary>모델(제품) ID.</summary>
+        public readonly string ModelId;
+
+        /// <summary>수량.</summary>
+        public readonly int Qty;
+
+        /// <summary>값으로 만든다.</summary>
+        public ModelQty(string modelId, int qty) { ModelId = modelId; Qty = qty; }
     }
 
     /// <summary>트럭이 떠났음 (M1.6).</summary>

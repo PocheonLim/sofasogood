@@ -80,7 +80,8 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
   - [x] M4.5 1년 4명 장기 테스트 (멈춤·겹침·역할 뒤바뀜·말없는 헛돌기 0)
   - [x] M4.6 Unity compile·EditMode(421, 실패 0)·PlayMode(2/2, 4회 연속)·캡처 7종·Windows 빌드 (2026-12-12)
   - 인원을 늘린 보상: 1~2월은 2명, 3~4월은 3명, 10~12월은 4명이 가장 남긴다 (측정 표).
-- [ ] M3 가구 개발 (M4 뒤로 옮김)
+- [~] M3 가구 개발 (M4 뒤로 옮김, `docs/specs/M3.md`)
+  - [x] M3.0 M4 1차 뒤 작은 수정: 자재 트럭 알림 모델별 총량, 트럭 글자와 "자재" 라벨 겹침, 주문 패널 모델별 수량, 거래처 탭 줄이기 (캡처 `truck_toast_total`·`orders_two_models`·`retailer_tab_scroll`)
 - [ ] M5 공장 성장과 현장
 - [ ] M6 연간 흐름과 엔딩
 - [ ] M7 출시 준비
@@ -118,6 +119,7 @@ Claude Code는 세션을 시작할 때 이 파일을 가장 먼저 읽고, 작�
 | 2026-12-10 | M1.9R 역할 고정 | `fixedRoles`(역할만 함, 돕기 없음), 가공 `Restock`(자기 빈 대차로 자재 싣기), 엣지·조립 `FetchWait`(앞 완료 옆에서 기다렸다 `pullMinItems`개면 밀어 넣어 맞바꿈), 조립 `CarryOut`(손으로 내려놓는 자리, 큰 가구 2명), 서 있는 대차 칸 막힘(`GridMap` 대차 층, 이동 중 경로 재확인), 엣지 기계 한 칸 왼쪽·자재 적재 대차 제거, `RoleScenarioTests` S1~S3 + 불변식, 캡처 `role_s1~3` | EditMode 188 통과, PlayMode 스모크 통과. 지운 테스트 27개·이름 바꿔 다시 쓴 것 4개 (아래 "M1.9R 지운 테스트") |
 | 2026-12-10 | M1.10R 담당 우선순위 | 물류 담당 제거(데이터·UI·Loc·테스트), `fixedRoles` 제거, `DecidePriority`(a 자기 담당 → b 공정 순서로 돕기 → c 한 묶음 끝까지 → d 담당 없음은 b만), cartCap 8/8/4·packed 8/6/4, 잡는 칸 `GrabTile`·대차 한 칸 뒤 따라오기(`TrailFrom/To`)·목적지 지나 놓기, 조립 작업자 자리 양쪽 [8,5]·[8,7]·2인 운반 가운데 출발·수직 양옆 그리기, 남는 빈 대차는 출고 칸(자재 적재 자리 금지), 들고 오는 물건도 일감, S4·S5a·S5b·S6 + 불변식 2개, 캡처 `role_s3/s4/s5` | EditMode 184/184, PlayMode 스모크 통과. 지운 테스트 아래 "M1.10R 지운 테스트" |
 | 2026-12-12 | M2R2·M4 Unity 검증 | compile 0 에러, EditMode 421(통과 420, Explicit 1), PlayMode 2/2(4회 연속), 캡처 7종 확인, Windows 빌드 `Builds/win/SofaSoGood.exe` | 불러오기 직후 느린 프레임 → `maxFrameDelta` 0.25초. 캡처 시나리오는 고용 권유 끔. 4명 생산량 원인 조사(칸 한도·짝 수정 아님) |
+| 2026-12-12 | M3.0 작은 수정 | Unity EditMode 422(통과 421, Explicit 1)·PlayMode 2/2, 캡처 3종 | 같은 날 온 자재 트럭은 알림 한 번(`Truck.Announced`, `TruckArrived.Loads`). 자재 트럭이 서 있는 동안 바닥 "자재" 라벨을 숨긴다 |
 
 | 2026-12-10 | M1.6 제안·주문·트럭 | `Offer/Order/Truck` 모델, `OfferSystem`(첫날 제안 `firstOfferOnDay`, 매일 확률, 만료), `AcceptOffer/RejectOffer`(한도 `maxActiveOrders`), `TruckSystem`(도크당 한 대, 픽업 대기·재방문·지연 감액), 도크 일 `WorkerSystem.Dock`(하역: 가공 담당 1순위, 상차: 포장 담당 1순위, 손으로 최대 `loadCarryMax`개 들고 걸어 싣기), `TruckView`, 주문 패널, 주문·트럭 토스트, 캡처 `first_offer`·`truck_unload`·`truck_load`·`ui_orders` | EditMode 199/199, PlayMode 1/1. `OrderTruckTests` 11개 |
 | 2026-12-10 | M1.7 돈·정산 | `MoneySystem`(월 경계 정산: 월급·임대료, `MonthReport`, 경리 실장 키 `clerk.month.{loss,thin,ok,great}.{1,2}`, 3개월 연속 음수 현금 `GameOverWarning`), 정산 팝업(일시정지·확인 후 배속 복귀), 단가 약 6% 인상, `EconomyReportTests`(포화 1~4명, 자동 수락 3개월, 1건씩 정책, 공급 비교), 캡처 `settlement` | 4명 포화 매출/지출 1.21배. 스모크 테스트는 정산 팝업 확인을 누르도록 바꿈 |

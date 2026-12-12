@@ -156,7 +156,7 @@ namespace SofaSoGood.Unity.Bootstrap
             StationBarsView.Create(transform, Simulation, FactoryView);
             Workers = WorkerView.Create(transform, Simulation, Labels, () => InterpolationAlpha, () => _events);
             CartOrders = CartOrderView.Create(transform, Simulation, Cargo);
-            TruckView.Create(transform, Simulation, Labels);
+            TruckView.Create(transform, Simulation, Labels, FactoryView.MaterialLabel);
             BreakdownView.Create(transform, Simulation, FactoryView, UI, CameraController.Camera);
             if (Scenario != null && Scenario.ZoomIndex >= 0) CameraController.SetZoom(Scenario.ZoomIndex);
             CameraController.PointerBlocked = UI.IsPointerOverUI;
@@ -238,8 +238,20 @@ namespace SofaSoGood.Unity.Bootstrap
                 }
                 case TruckArrived ta:
                 {
+                    if (ta.Kind == Core.Model.TruckKind.Material)
+                    {
+                        // 함께 도착한 자재를 모델별 총량으로 (M3 0부): "기본형 침대 10개 · 수납형 침대 4개"
+                        string list = null;
+                        foreach (var l in ta.Loads)
+                        {
+                            string one = Loc.Get("notice.model_qty", ProductName(l.ModelId), l.Qty);
+                            list = list == null ? one : Loc.Get("ui.join", list, one);
+                        }
+                        if (list != null) Hud.ShowText(Loc.Get("notice.truck_material", list));
+                        break;
+                    }
                     var o = s.Order(ta.OrderId);
-                    if (o != null) Hud.ShowText(Loc.Get(ta.Kind == Core.Model.TruckKind.Material ? "notice.truck_material" : "notice.truck_pickup", ProductName(o.ProductId), o.Qty));
+                    if (o != null) Hud.ShowText(Loc.Get("notice.truck_pickup", ProductName(o.ProductId), o.Qty));
                     break;
                 }
                 case OrderCompleted done:

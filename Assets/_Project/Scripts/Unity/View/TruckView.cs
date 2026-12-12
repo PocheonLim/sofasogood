@@ -15,6 +15,7 @@ namespace SofaSoGood.Unity.View
     public sealed class TruckView : MonoBehaviour
     {
         const int TruckHeightPx = 26;
+        const int TruckLabelRaisePx = 22; // 트럭 지붕 위로 (M3 0부: 옆면에 걸쳐 바닥 라벨과 겹치지 않게)
         const float SlideSeconds = 0.6f;
         const float SlideTiles = 3f;
 
@@ -30,15 +31,17 @@ namespace SofaSoGood.Unity.View
         }
 
         Simulation _sim;
+        Label _areaLabel;
         readonly Dictionary<TruckKind, Slot> _slots = new Dictionary<TruckKind, Slot>();
 
         /// <summary>트럭 뷰를 만든다.</summary>
-        public static TruckView Create(Transform parent, Simulation sim, WorldLabels labels)
+        public static TruckView Create(Transform parent, Simulation sim, WorldLabels labels, Label materialAreaLabel = null)
         {
             var go = new GameObject("TruckView");
             go.transform.SetParent(parent, false);
             var v = go.AddComponent<TruckView>();
             v._sim = sim;
+            v._areaLabel = materialAreaLabel;
             var f = sim.Factory;
             v._slots[TruckKind.Material] = v.MakeSlot("truck_material", f.MaterialIn.TruckPos, f.GridH, labels);
             v._slots[TruckKind.Pickup] = v.MakeSlot("truck_pickup", f.DockOut.TruckPos, f.GridH, labels);
@@ -58,7 +61,7 @@ namespace SofaSoGood.Unity.View
             slot.Sprite.sprite = SpriteCatalog.Get(spriteId, () => PlaceholderSprites.Block(spriteId, 1, 2, TruckHeightPx, PlaceholderSprites.ColorOf(spriteId)));
             slot.Sprite.sortingOrder = SortOrders.Objects;
             slot.Sprite.spriteSortPoint = SpriteSortPoint.Pivot;
-            slot.Label = labels?.Add(go.transform, new Vector3(0, (TruckHeightPx + 6) / PlaceholderSprites.PixelsPerUnit, 0), string.Empty, "station-label");
+            slot.Label = labels?.Add(go.transform, new Vector3(0, (TruckHeightPx + TruckLabelRaisePx) / PlaceholderSprites.PixelsPerUnit, 0), string.Empty, "station-label");
             go.SetActive(false);
             if (slot.Label != null) slot.Label.style.display = DisplayStyle.None;
             return slot;
@@ -76,6 +79,7 @@ namespace SofaSoGood.Unity.View
             bool on = t != null;
             if (slot.Root.gameObject.activeSelf != on) slot.Root.gameObject.SetActive(on);
             if (slot.Label != null) slot.Label.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (kind == TruckKind.Material && _areaLabel != null) _areaLabel.style.display = on ? DisplayStyle.None : DisplayStyle.Flex;
             if (!on) { slot.TruckId = -1; return; }
             if (slot.TruckId != t.Id) { slot.TruckId = t.Id; slot.Slide = 0f; }
             if (slot.Slide < 1f) slot.Slide = Mathf.Min(1f, slot.Slide + Time.deltaTime / SlideSeconds);

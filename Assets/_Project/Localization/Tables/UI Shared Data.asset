@@ -623,10 +623,6 @@ MonoBehaviour:
     m_Key: ui.orders.shop.waiting
     m_Metadata:
       m_Items: []
-  - m_Id: 1446836669009921
-    m_Key: ui.orders.shop.count
-    m_Metadata:
-      m_Items: []
   - m_Id: 1446836669009922
     m_Key: ui.hud.retailers
     m_Metadata:
@@ -689,6 +685,22 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 1446836669009937
     m_Key: ui.news.hire.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1473441021841408
+    m_Key: ui.join
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1473441080561664
+    m_Key: notice.model_qty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1473441080561665
+    m_Key: ui.orders.shop.model_count
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1473441080561666
+    m_Key: ui.orders.shop.model_sep
     m_Metadata:
       m_Items: []
   m_Metadata:

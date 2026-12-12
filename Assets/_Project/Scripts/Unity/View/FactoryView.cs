@@ -40,6 +40,9 @@ namespace SofaSoGood.Unity.View
         /// <summary>그리고 있는 공장 정의.</summary>
         public FactoryDef Factory { get; private set; }
 
+        /// <summary>바닥 "자재" 영역 라벨 (자재 트럭이 서 있는 동안 TruckView가 숨긴다: 트럭 위 글자와 겹치지 않게, M3 0부).</summary>
+        public UnityEngine.UIElements.Label MaterialLabel { get; private set; }
+
         /// <summary>공장 뷰를 만들고 바닥 타일·설비를 깐다.</summary>
         public static FactoryView Create(Transform parent, FactoryDef factory, DataSet data, WorldLabels labels)
         {
@@ -106,7 +109,7 @@ namespace SofaSoGood.Unity.View
                 // 영역 라벨은 영역 바깥 가장자리(벽 쪽 x−)에 둔다. 영역 안 대차·파렛트를 가리지 않게
                 var materialCells = factory.MaterialIn.PalletSpots;
                 var below = new Vector3(0, -AreaLabelDropPx / PlaceholderSprites.PixelsPerUnit, 0);
-                labels.Add(Anchor("label_material", OuterEdge(materialCells) + MaterialLabelShift()), below, Loc.Get("ui.factory.material_in"), "area-label");
+                MaterialLabel = labels.Add(Anchor("label_material", OuterEdge(materialCells) + MaterialLabelShift()), below, Loc.Get("ui.factory.material_in"), "area-label");
                 labels.Add(Anchor("label_outbound", FrontEdge(factory.Outbound.Cells)), below, Loc.Get("ui.factory.outbound"), "area-label");
             }
         }

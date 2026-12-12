@@ -308,3 +308,8 @@
 .clerk-line {
     -unity-font-style: italic;
 }
+
+/* 거래처 탭 (M3 0부): 잠긴 가구점까지 보이게 조금 더 길게 */
+#retailers-panel {
+    max-height: 500px;
+}

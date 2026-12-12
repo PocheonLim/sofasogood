@@ -20,7 +20,8 @@ namespace SofaSoGood.Unity.UI
         readonly VisualElement _orders;
         readonly Button _toggle;
         readonly StringBuilder _sb = new StringBuilder(128);
-        readonly System.Collections.Generic.HashSet<string> _seen = new System.Collections.Generic.HashSet<string>();
+        readonly System.Collections.Generic.List<string> _seen = new System.Collections.Generic.List<string>();
+        readonly System.Collections.Generic.List<int> _have = new System.Collections.Generic.List<int>(), _qty = new System.Collections.Generic.List<int>();
         string _sig;
 
         /// <summary>패널이 열려 있는지.</summary>
@@ -129,27 +130,36 @@ namespace SofaSoGood.Unity.UI
             row.Add(Sub(Loc.Get("ui.orders.rank", rank + 1)));
             row.Add(Text(RetailerName(retailerId)));
             var models = ModelChip.Line();
-            int have = 0, qty = 0, firstId = -1;
+            int firstId = -1;
             Order earliest = null;
             bool late = false, ready = true;
             _seen.Clear();
+            _have.Clear();
+            _qty.Clear();
             for (int k = 0; k < group.Count; k++)
             {
                 var o = s.Order(group[k]);
                 if (o == null || o.Kind != OrderKind.Retail || o.State == OrderState.Done || o.ClientId != retailerId) continue;
                 if (firstId < 0) firstId = o.Id;
-                have += o.Delivered + Stock.Gathered(s, o);
-                qty += o.Qty;
                 late |= o.State == OrderState.Late;
                 ready &= o.ReadyDay >= 0;
                 if (earliest == null || o.PickupDay < earliest.PickupDay) earliest = o;
-                if (_seen.Contains(o.ProductId)) continue;
-                _seen.Add(o.ProductId);
-                ModelChip.Add(models, _sim.Data, o.ProductId, ProductName(o.ProductId), "row-text");
+                // 모델별로 모인 수/수량 (M3 0부): "■기본형 1/1 · ■수납형 0/2"
+                int at = _seen.IndexOf(o.ProductId);
+                if (at < 0) { _seen.Add(o.ProductId); _have.Add(0); _qty.Add(0); at = _seen.Count - 1; }
+                _have[at] += o.Delivered + Stock.Gathered(s, o);
+                _qty[at] += o.Qty;
             }
-            var count = new Label(Loc.Get("ui.orders.shop.count", have, qty));
-            count.AddToClassList("row-text");
-            models.Add(count);
+            for (int k = 0; k < _seen.Count; k++)
+            {
+                if (k > 0)
+                {
+                    var sep = new Label(Loc.Get("ui.orders.shop.model_sep"));
+                    sep.AddToClassList("row-text");
+                    models.Add(sep);
+                }
+                ModelChip.Add(models, _sim.Data, _seen[k], Loc.Get("ui.orders.shop.model_count", ProductName(_seen[k]), _have[k], _qty[k]), "row-text");
+            }
             row.Add(models);
             int weeks = Stock.WeeksLeft(s, _sim.Data, earliest);
             string due = late || weeks < 0 ? Loc.Get("ui.orders.due.late", Math.Max(1, -weeks)) : weeks == 0 ? Loc.Get("ui.orders.due.now") : Loc.Get("ui.orders.due.weeks", weeks);

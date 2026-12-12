@@ -124,9 +124,30 @@ namespace SofaSoGood.Core.Systems
                 bestRank = rank;
             }
             if (best == null) return;
+            var ev = new TruckArrived(best.Id, best.Kind, best.OrderId);
+            if (kind == TruckKind.Material) CollectLoads(s, ev.Loads); // 합치기 전에 센다 (먼저 알린 트럭을 두 번 세지 않게)
             if (kind == TruckKind.Material) Stock.MergeMaterialTrucks(s, best); // M2R2: 같은 모델 자재는 한 번에 내린다
             best.Docked = true;
-            ctx.Events.Emit(new TruckArrived(best.Id, best.Kind, best.OrderId));
+            if (kind == TruckKind.Pickup || ev.Loads.Count > 0) ctx.Events.Emit(ev);
+        }
+
+        /// <summary>
+        /// 도착했지만 아직 알리지 않은 자재 트럭을 모델별 총량으로 모으고 알린 것으로 표시한다 (M3 0부):
+        /// 같은 날 온 다른 모델 자재 트럭은 도크가 비기를 기다리지만 알림은 한 번에 나간다.
+        /// </summary>
+        static void CollectLoads(GameState s, List<ModelQty> loads)
+        {
+            for (int i = 0; i < s.Trucks.Count; i++)
+            {
+                var t = s.Trucks[i];
+                if (t.Kind != TruckKind.Material || t.Announced || t.ArriveDay > s.TotalDays + 1e-9) continue;
+                t.Announced = true;
+                string model = s.Order(t.OrderId)?.ProductId;
+                if (model == null) continue;
+                int at = loads.FindIndex(x => x.ModelId == model);
+                if (at < 0) loads.Add(new ModelQty(model, t.Remaining));
+                else loads[at] = new ModelQty(model, loads[at].Qty + t.Remaining);
+            }
         }
 
         /// <summary>픽업 트럭이 지금 와도 되는지: 주문 수량이 모두 출고 영역에 있을 때만. 아니면 오지 않고 retryTruckEveryDays 뒤에 다시 본다.</summary>

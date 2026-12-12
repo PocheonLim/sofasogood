@@ -38,6 +38,24 @@ namespace SofaSoGood.Unity.Bootstrap
                 ShotSeconds = new[] { 1f, 4f },
             });
             add(new CaptureScenario { Id = "hire_comment", RealStart = true, SpeedIndex = 2, Setup = HireComment, ShotSeconds = new[] { 2f, 4f } });
+            // M3 0부
+            add(new CaptureScenario { Id = "truck_toast_total", RealStart = true, SpeedIndex = 1, Setup = TruckToastTotal, ShotSeconds = new[] { 1.5f, 3f } });
+            add(new CaptureScenario { Id = "orders_two_models", RealStart = true, Setup = OrdersByRetailer, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 1f } });
+            add(new CaptureScenario { Id = "retailer_tab_scroll", RealStart = true, Setup = RetailerTab, ViewSetup = b => b.Retailers.SetVisible(true), ShotSeconds = new[] { 1f } });
+        }
+
+        /// <summary>같은 날 자재 트럭: 기본형 1+2+7개와 수납형 4개 → 알림 "기본형 침대 10개 · 수납형 침대 4개", 트럭 위 "자재 10".</summary>
+        static void TruckToastTotal(Simulation sim)
+        {
+            Quiet(sim);
+            Open(sim, "bed_storage");
+            var s = sim.State;
+            double at = s.TotalDays + 0.05;
+            foreach (var (shop, model, qty) in new[] { ("shop_sunny", "bed_basic", 1), ("shop_maru", "bed_basic", 2), ("shop_sunny", "bed_basic", 7), ("shop_maru", "bed_storage", 4) })
+            {
+                var o = AddRetail(sim, shop, model, qty, 5);
+                s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Material, OrderId = o.Id, ArriveDay = at, Remaining = qty });
+            }
         }
 
         /// <summary>거래처 탭: 관계 단계가 다른 가구점들, 실적, 경리 실장 코멘트, 잠긴 가구점.</summary>

@@ -92,10 +92,10 @@ namespace SofaSoGood.Unity.UI
             var rules = d.Retail.Rules;
             int stage = rules.StageOf(r.Relation);
             var row = Row();
-            row.Add(Text(Loc.Get(def.NameKey), "row-text"));
-            // 관계 단계 + 막대 (0~100)
+            // 한 줄: 이름 · 관계 단계 + 막대 (0~100). M3 0부: 줄 수를 줄여 잠긴 가구점까지 한 화면에
             var rel = new VisualElement();
             rel.AddToClassList("chip-line");
+            rel.Add(Text(Loc.Get(def.NameKey), "row-text", "chip-name"));
             var stageLabel = Text(Loc.Get("ui.retailers.stage", Loc.Get(rules.Stages[stage].NameKey)), "row-sub", "chip-name");
             rel.Add(stageLabel);
             var bar = new VisualElement();
@@ -112,17 +112,19 @@ namespace SofaSoGood.Unity.UI
             var record = Text(Loc.Get("ui.retailers.record", Money(r.Revenue), r.Done, rate), "row-sub");
             if (r.Done > 0 && rate < 80) record.AddToClassList("row-warn");
             row.Add(record);
-            if (r.LastOrderDay < 0 || r.LastOrderModel == null) row.Add(Text(Loc.Get("ui.retailers.no_order"), "row-sub"));
+            // 한 줄: 최근 주문(색 칩) · 주문 경향
+            var st = rules.Stages[stage];
+            string trendKey = st.Interval < 1 - 1e-9 ? "ui.retailers.trend.often" : st.Interval > 1 + 1e-9 ? "ui.retailers.trend.rare" : "ui.retailers.trend.normal";
+            string trend = Loc.Get(trendKey, def.Qty.Min + st.QtyBonus, def.Qty.Max + st.QtyBonus);
+            var last = ModelChip.Line();
+            if (r.LastOrderDay < 0 || r.LastOrderModel == null) last.Add(Text(Loc.Get("ui.join", Loc.Get("ui.retailers.no_order"), trend), "row-sub", "chip-name"));
             else
             {
-                var last = ModelChip.Line();
                 var p = d.Product(r.LastOrderModel);
-                ModelChip.Add(last, d, r.LastOrderModel, Loc.Get("ui.retailers.last_order", p != null ? Loc.Get(p.NameKey) : r.LastOrderModel, r.LastOrderQty), "row-sub");
-                row.Add(last);
+                string order = Loc.Get("ui.retailers.last_order", p != null ? Loc.Get(p.NameKey) : r.LastOrderModel, r.LastOrderQty);
+                ModelChip.Add(last, d, r.LastOrderModel, Loc.Get("ui.join", order, trend), "row-sub");
             }
-            var st = rules.Stages[stage];
-            string trend = st.Interval < 1 - 1e-9 ? "ui.retailers.trend.often" : st.Interval > 1 + 1e-9 ? "ui.retailers.trend.rare" : "ui.retailers.trend.normal";
-            row.Add(Text(Loc.Get(trend, def.Qty.Min + st.QtyBonus, def.Qty.Max + st.QtyBonus), "row-sub"));
+            row.Add(last);
             if (!string.IsNullOrEmpty(r.CommentKey))
             {
                 var c = Text(Loc.Get("ui.retailers.comment", Loc.Get(r.CommentKey)), "row-sub", "clerk-line");
@@ -137,11 +139,10 @@ namespace SofaSoGood.Unity.UI
             var s = _sim.State;
             var def = _sim.Data.Retail.Retailer(r.RetailerId);
             var row = Row();
-            row.Add(Text(Loc.Get(def.NameKey), "row-text"));
             string when = def.UnlockMonth > 1
                 ? Loc.Get("ui.retailers.locked_when", def.UnlockMonth, def.UnlockOrders, Math.Min(s.OrdersDone, def.UnlockOrders))
                 : Loc.Get("ui.retailers.locked_orders", def.UnlockOrders, Math.Min(s.OrdersDone, def.UnlockOrders));
-            row.Add(Text(when, "row-sub"));
+            row.Add(Text(Loc.Get("ui.join", Loc.Get(def.NameKey), when), "row-sub")); // 잠긴 가구점은 한 줄
             return row;
         }
 

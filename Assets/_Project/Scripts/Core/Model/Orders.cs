@@ -137,6 +137,9 @@ namespace SofaSoGood.Core.Model
         /// 비어 있으면 Remaining 전부가 OrderId의 몫이다. OrderId는 늘 다음에 내릴 몫의 주문이다.
         /// </summary>
         public List<TruckShare> Shares = new List<TruckShare>();
+
+        /// <summary>자재 트럭: 도착 알림에 이미 넣었는지 (M3 0부, 같은 날 온 자재를 한 알림에 모델별 총량으로 묶는다).</summary>
+        public bool Announced;
     }
 
     /// <summary>합친 자재 트럭 안의 주문 하나의 몫.</summary>
