@@ -78,6 +78,7 @@ namespace SofaSoGood.Unity.Bootstrap
         static void HireComment(Simulation sim)
         {
             Quiet(sim);
+            sim.State.HireAdvised = false;
             AddRetail(sim, "shop_sunny", "bed_basic", 2, 4);
             AddRetail(sim, "shop_sunny", "bed_basic", 2, 5);
             AddRetail(sim, "shop_maru", "bed_basic", 2, 4);
@@ -163,6 +164,7 @@ namespace SofaSoGood.Unity.Bootstrap
         {
             foreach (var r in sim.State.Retailers) r.NextOrderWeek = int.MaxValue;
             foreach (var m in sim.State.Models) m.BaseStock = 0;
+            sim.State.HireAdvised = true; // 시나리오가 넣은 주문으로 고용 권유 팝업이 떠 화면을 가리지 않게 (hire_comment만 켠다)
             sim.DrainEvents(new List<SimEvent>());
         }
 

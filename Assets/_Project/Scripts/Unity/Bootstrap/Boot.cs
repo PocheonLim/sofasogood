@@ -144,7 +144,7 @@ namespace SofaSoGood.Unity.Bootstrap
             else state = Simulation.NewGame(data, entropy, Loc.Get("ui.newgame.default_company"));
             if (Scenario != null) state.SpeedIndex = Scenario.SpeedIndex;
             Simulation = new Simulation(data, state) { AllowDebug = Debug.isDebugBuild };
-            _runner = new FixedStepRunner(data.Config.SimStep, data.Config.MaxStepsPerFrame);
+            _runner = new FixedStepRunner(data.Config.SimStep, data.Config.MaxStepsPerFrame, data.Config.MaxFrameDelta);
             _lastNonZeroSpeed = data.Config.DefaultSpeedIndex;
 
             Scenario?.Setup?.Invoke(Simulation); // 뷰를 만들기 전에: 시나리오가 대차 수 등을 바꿀 수 있다

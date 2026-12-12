@@ -46,5 +46,14 @@ namespace SofaSoGood.Tests
             Assert.Less(r.Accumulator, 0.05);
             Assert.Greater(r.DroppedSeconds, 0);
         }
+
+        [Test]
+        public void LongFrame_CountsOnlyMaxFrameDelta()
+        {
+            var r = new FixedStepRunner(0.05, 64, 0.25);
+            Assert.AreEqual(5, r.Consume(0.75, 1)); // 0.75초 멈춘 프레임도 0.25초(5스텝)만 센다
+            Assert.AreEqual(5 * 16, new FixedStepRunner(0.05, 1000, 0.25).Consume(0.75, 16));
+            Assert.AreEqual(2, r.Consume(0.1, 1)); // 상한 아래는 그대로
+        }
     }
 }

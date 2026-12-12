@@ -9,6 +9,9 @@ namespace SofaSoGood.Core.Sim
         /// <summary>한 프레임에 돌릴 수 있는 최대 스텝 수.</summary>
         public int MaxStepsPerFrame { get; }
 
+        /// <summary>한 프레임에서 셀 실제 시간의 상한(초). 0이면 제한 없음. 로딩·창 전환으로 멈춘 프레임 뒤에 시뮬레이션이 건너뛰지 않게 한다.</summary>
+        public double MaxFrameDelta { get; }
+
         /// <summary>아직 소비하지 않은 시간(초).</summary>
         public double Accumulator { get; private set; }
 
@@ -16,10 +19,11 @@ namespace SofaSoGood.Core.Sim
         public double DroppedSeconds { get; private set; }
 
         /// <summary>스텝 길이와 프레임당 최대 스텝 수로 만든다.</summary>
-        public FixedStepRunner(double stepSeconds, int maxStepsPerFrame)
+        public FixedStepRunner(double stepSeconds, int maxStepsPerFrame, double maxFrameDelta = 0)
         {
             StepSeconds = stepSeconds;
             MaxStepsPerFrame = maxStepsPerFrame;
+            MaxFrameDelta = maxFrameDelta;
         }
 
         /// <summary>경과 시간 × 배속을 쌓고, 이번 프레임에 돌릴 스텝 수를 돌려준다.</summary>
@@ -27,6 +31,7 @@ namespace SofaSoGood.Core.Sim
         {
             DroppedSeconds = 0;
             if (speed <= 0 || unscaledDelta <= 0) return 0;
+            if (MaxFrameDelta > 0 && unscaledDelta > MaxFrameDelta) unscaledDelta = MaxFrameDelta;
             Accumulator += unscaledDelta * speed;
             int steps = 0;
             while (Accumulator >= StepSeconds && steps < MaxStepsPerFrame)

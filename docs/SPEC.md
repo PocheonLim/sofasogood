@@ -156,6 +156,7 @@ docs/
 | `monthsPerYear` | 12 | 1년 = 336일 ≈ 1배속 56분 |
 | `simStep` | 0.05 | 고정 스텝(초) |
 | `maxStepsPerFrame` | 64 | 한 프레임 최대 스텝 수 (넘는 시간은 버림) |
+| `maxFrameDelta` | 0.25 | 한 프레임에서 셀 실제 시간 상한(초). 로딩·창 전환으로 멈춘 프레임 뒤에 시뮬레이션이 건너뛰지 않게 |
 | `speeds` | [0, 1, 2, 4] | 배속 단계. 인덱스로 지정 |
 | `defaultSpeedIndex` | 1 | 새 게임 시작 배속 인덱스 |
 | `debugSpeed` | 16 | 디버그 배속. 인덱스 = `speeds.length` (디버그 빌드·에디터에서만 허용) |
@@ -228,7 +229,7 @@ docs/
 ```json
 {
   "secondsPerDay": 10, "daysPerWeek": 7, "weeksPerMonth": 4, "monthsPerYear": 12,
-  "simStep": 0.05, "maxStepsPerFrame": 64,
+  "simStep": 0.05, "maxStepsPerFrame": 64, "maxFrameDelta": 0.25,
   "speeds": [0, 1, 2, 4], "defaultSpeedIndex": 1, "debugSpeed": 16, "debugCashAmount": 5000,
   "endingYear": 20,
   "startCash": 8000, "startFactory": "tier1", "startWorkers": 2,

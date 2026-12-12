@@ -37,6 +37,7 @@ namespace SofaSoGood.Core.Data
             Positive(e, C, "monthsPerYear", c.MonthsPerYear);
             Positive(e, C, "simStep", c.SimStep);
             Positive(e, C, "maxStepsPerFrame", c.MaxStepsPerFrame);
+            Positive(e, C, "maxFrameDelta", c.MaxFrameDelta);
             Positive(e, C, "endingYear", c.EndingYear);
             Positive(e, C, "debugSpeed", c.DebugSpeed);
             Positive(e, C, "debugCashAmount", c.DebugCashAmount);

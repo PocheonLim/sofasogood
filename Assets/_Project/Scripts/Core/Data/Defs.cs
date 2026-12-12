@@ -14,6 +14,7 @@ namespace SofaSoGood.Core.Data
         public int MonthsPerYear;
         public double SimStep;
         public int MaxStepsPerFrame;
+        public double MaxFrameDelta;
         public double[] Speeds;
         public int DefaultSpeedIndex;
         public double DebugSpeed;
