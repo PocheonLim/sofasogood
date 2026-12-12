@@ -287,6 +287,7 @@ namespace SofaSoGood.Core.Systems
                     FinishTask(s, w);
                     var clear = t.SourceSpot == null && !w.Fired ? FindClearEmptied(s, ctx, t.StationIndex, t.CartId) : null;
                     if (clear != null) StartTask(s, ctx, w, clear);
+                    else if (t.SourceSpot == null && s.Cart(t.CartId) is Cart emptied && emptied.Parked && emptied.IsEmpty && !s.StrayCarts.Contains(emptied.Id)) s.StrayCarts.Add(emptied.Id);
                     return;
                 }
             }

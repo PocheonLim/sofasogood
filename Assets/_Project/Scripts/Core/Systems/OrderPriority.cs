@@ -7,6 +7,7 @@ namespace SofaSoGood.Core.Systems
     /// <summary>
     /// 주문 우선순위·묶기 (SPEC 7.4): GameState.OrderQueue는 순위 순서의 묶음 목록이고, 묶음은 "함께 진행"하는 주문 ID 목록이다 (혼자면 1개).
     /// 유저가 건드리지 않았으면 픽업일 순으로 자동 정렬한다. 모든 공정은 높은 순위(작은 번호) 주문의 물건부터 처리한다.
+    /// M2R: 기본 보유량 채우기(Restock)는 늘 맨 아래. 묶음은 하나의 주문처럼 진행한다 (묶음 안에서는 들어온 순서).
     /// </summary>
     public static class OrderPriority
     {
@@ -21,7 +22,7 @@ namespace SofaSoGood.Core.Systems
             return int.MaxValue;
         }
 
-        /// <summary>a를 b보다 먼저 처리하는지: 주문 순위 → (함께 진행끼리) 수량이 적은 주문 → 픽업일 → ID.</summary>
+        /// <summary>a를 b보다 먼저 처리하는지: 주문 순위 → (같은 묶음이면 주문을 가리지 않고) 들어온 순서(ID). 순위가 없으면 픽업일 → ID.</summary>
         public static bool Before(GameState s, Item a, Item b)
         {
             if (b == null) return true;
@@ -29,9 +30,7 @@ namespace SofaSoGood.Core.Systems
             {
                 int ra = Rank(s, a.OrderId), rb = Rank(s, b.OrderId);
                 if (ra != rb) return ra < rb;
-                var oa = s.Order(a.OrderId);
-                var ob = s.Order(b.OrderId);
-                if (ra != int.MaxValue && oa != null && ob != null && oa.Qty != ob.Qty) return oa.Qty < ob.Qty; // 묶은 주문: 금방 끝나는 쪽부터 (완료 시간의 합이 가장 짧다)
+                if (ra != int.MaxValue) return a.Id < b.Id; // 묶음은 하나의 주문처럼 (M2R)
             }
             if (a.PickupDay != b.PickupDay) return a.PickupDay < b.PickupDay;
             return a.Id < b.Id;
@@ -53,14 +52,39 @@ namespace SofaSoGood.Core.Systems
             for (int i = 0; i < s.Orders.Count; i++)
             {
                 var o = s.Orders[i];
-                if (o.Kind == OrderKind.Retail || o.State == OrderState.Done || Rank(s, o.Id) != int.MaxValue) continue;
+                if (o.State == OrderState.Done || Rank(s, o.Id) != int.MaxValue) continue;
                 int at = q.Count;
                 for (int k = q.Count - 1; k >= 0 && PickupOf(s, q[k]) > o.PickupDay; k--) at = k;
                 q.Insert(at, new List<int> { o.Id });
             }
-            if (s.OrderQueueManual) return;
-            for (int i = 1; i < q.Count; i++)
-                for (int k = i; k > 0 && PickupOf(s, q[k]) < PickupOf(s, q[k - 1]); k--) (q[k], q[k - 1]) = (q[k - 1], q[k]);
+            if (!s.OrderQueueManual)
+                for (int i = 1; i < q.Count; i++)
+                    for (int k = i; k > 0 && PickupOf(s, q[k]) < PickupOf(s, q[k - 1]); k--) (q[k], q[k - 1]) = (q[k - 1], q[k]);
+            // 기본 보유량 채우기는 늘 맨 아래 (유저가 순위를 바꿔도)
+            for (int i = q.Count - 2; i >= 0; i--)
+                if (IsRestock(s, q[i]) && !IsRestock(s, q[i + 1]))
+                {
+                    var g = q[i];
+                    q.RemoveAt(i);
+                    int at = q.Count;
+                    while (at > 0 && IsRestock(s, q[at - 1])) at--;
+                    q.Insert(at, g);
+                }
+        }
+
+        /// <summary>기본 보유량 채우기 묶음인지.</summary>
+        public static bool IsRestock(GameState s, List<int> group)
+        {
+            var o = group.Count == 0 ? null : s.Order(group[0]);
+            return o != null && o.Kind == OrderKind.Restock;
+        }
+
+        /// <summary>유저가 순위를 정할 수 있는 묶음 수 (맨 아래 기본 보유량 채우기 제외).</summary>
+        public static int UserGroups(GameState s)
+        {
+            int n = s.OrderQueue.Count;
+            while (n > 0 && IsRestock(s, s.OrderQueue[n - 1])) n--;
+            return n;
         }
 
         /// <summary>묶음의 가장 빠른 픽업일.</summary>
@@ -80,12 +104,12 @@ namespace SofaSoGood.Core.Systems
         {
             var me = s.Order(orderId);
             int mine = Rank(s, orderId);
-            if (me == null || mine == int.MaxValue) return null;
+            if (me == null || mine == int.MaxValue || me.Kind == OrderKind.Restock) return null;
             for (int i = 0; i < s.OrderQueue.Count; i++)
             {
                 if (i == mine) continue;
                 var o = s.Order(s.OrderQueue[i][0]);
-                if (o != null && o.ProductId == me.ProductId) return o;
+                if (o != null && o.Kind != OrderKind.Restock && o.ProductId == me.ProductId) return o;
             }
             return null;
         }

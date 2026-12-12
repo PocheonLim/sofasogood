@@ -153,7 +153,7 @@ namespace SofaSoGood.Core.Systems
 
         /// <summary>
         /// 공장이 RescueSeconds 동안 멈췄으면(서로 기다리는 중) 빈손으로 기다리는 일을 모두 놓고 잠깐 쉬게 한다: 물건을 든 사람에게 길이 난다.
-        /// 혼자 상차하다 갇힌 사람은 옆 재고 칸에 물건을 되돌린다. 풀릴 때까지 되풀이한다 (M2).
+        /// 물건을 든 사람은 그대로 둔다. 풀릴 때까지 되풀이한다 (M2).
         /// </summary>
         void Rescue(GameState s, StepContext ctx)
         {
@@ -164,15 +164,8 @@ namespace SofaSoGood.Core.Systems
                 var w = s.Workers[i];
                 var t = w.Task;
                 if (t == null || w.Clear != null || w.TowCart >= 0 || w.State == WorkerState.Working) continue;
-                if (t.Kind == HaulKind.Lift && t.Solo && t.Phase == HaulPhase.LiftCarry)
-                {
-                    var sp = t.LiftStep == HandlingStep.LoadTruck && t.SourceSpot != null ? ctx.Spots.Get(t.SourceSpot) : null;
-                    var it = s.Item(t.ItemId);
-                    if (sp == null || !sp.Stock || w.Path.Count > 0 || !Centered(w) || !Logistics.Adjacent(w.Tile, sp.Pos) || OtherWorkerOn(s, w, sp.Pos) || !Stock.Accepts(s, ctx, sp, it.ProductId)) continue;
-                    Logistics.PutOnFloor(s, sp, it);
-                    CancelTask(s, w);
-                }
-                else if (HandsFull(t)) continue;
+                if (t.Kind == HaulKind.Lift && t.Solo && t.Phase == HaulPhase.LiftCarry) continue;
+                if (HandsFull(t)) continue;
                 else if (t.Kind == HaulKind.Lift) CancelLift(s, w);
                 else CancelTask(s, w);
                 w.DecisionTimer = ctx.Data.Balance.Logistics.TowWaitSeconds * 2;

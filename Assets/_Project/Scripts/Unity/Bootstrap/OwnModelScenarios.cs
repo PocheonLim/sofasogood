@@ -6,130 +6,159 @@ using SofaSoGood.Core.Systems;
 
 namespace SofaSoGood.Unity.Bootstrap
 {
-    /// <summary>자사 모델·재고 캡처 시나리오 (M2).</summary>
+    /// <summary>자사 모델 도매·완성품 구역·일 고르기 캡처 시나리오 (M2R, docs/specs/M2.md 14장).</summary>
     public static class OwnModelScenarios
     {
-        const double Never = 100000;
-
         /// <summary>시나리오를 등록한다.</summary>
         public static void Register(Action<CaptureScenario> add)
         {
-            add(new CaptureScenario { Id = "model_list", Setup = ModelList, ViewSetup = b => b.Models.SetVisible(true), ShotSeconds = new[] { 1f } });
-            add(new CaptureScenario { Id = "retailer_order", Setup = RetailerOrder, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 1f, 12f, 24f, 34f } });
-            add(new CaptureScenario { Id = "restock_job", SpeedIndex = 2, Setup = RestockJob, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 1f, 8f, 45f, 110f } });
-            add(new CaptureScenario { Id = "priority_mixed", Setup = PriorityMixed, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 1f } });
-            add(new CaptureScenario { Id = "material_purchase", Setup = MaterialPurchase, ShotSeconds = new[] { 10.6f, 20.6f, 25f } });
-            add(new CaptureScenario { Id = "unlock_notice", Setup = UnlockNotice, ShotSeconds = new[] { 10.6f } });
+            add(new CaptureScenario { Id = "orders_simple", RealStart = true, Setup = OrdersSimple, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 1f, 6f } });
+            add(new CaptureScenario { Id = "model_panel_simple", RealStart = true, Setup = ModelPanel, ViewSetup = b => b.Models.SetVisible(true), ShotSeconds = new[] { 1f } });
             add(new CaptureScenario
             {
-                Id = "save_migration", RealStart = true, SavePath = "Assets/Tests/EditMode/Fixtures/save_v1.json",
-                ViewSetup = b => b.Models.SetVisible(true),
-                Script = new[] { new ScriptStep(14f, b => b.News.Close()) },
-                ShotSeconds = new[] { 1f, 13f, 20f }, // 불러온 직후(아직 안 열림) · 하루 안에 해금 알림 · 닫은 뒤
+                Id = "finished_zone", RealStart = true, Setup = FinishedZone, ViewSetup = b => b.Orders.SetVisible(true),
+                Script = new[] { new ScriptStep(3f, b => b.Models.SetVisible(true)) },
+                ShotSeconds = new[] { 1f, 4f },
             });
+            add(new CaptureScenario { Id = "nearest_cart_unload", RealStart = true, Setup = NearestCartUnload, ShotSeconds = new[] { 4f, 9f, 13f, 18f } });
+            add(new CaptureScenario { Id = "priority_finish_first", RealStart = true, Setup = PriorityFinishFirst, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 2f, 12f, 25f, 40f } });
+            add(new CaptureScenario { Id = "group_together", Setup = GroupTogether, ViewSetup = b => b.Orders.SetVisible(true), ShotSeconds = new[] { 2f, 20f, 40f, 60f } });
+            add(new CaptureScenario { Id = "team_cycle_real", RealStart = true, SpeedIndex = 2, Setup = TeamCycleReal, ShotSeconds = new[] { 40f, 55f, 70f, 85f } });
         }
 
-        static void Open(Simulation sim, bool all)
+        /// <summary>가구점이 새 주문을 내지 않고 기본 보유량도 채우지 않게 한다 (시나리오가 주문을 직접 넣는다).</summary>
+        static void Quiet(Simulation sim)
+        {
+            foreach (var r in sim.State.Retailers) r.NextOrderWeek = int.MaxValue;
+            foreach (var m in sim.State.Models) m.BaseStock = 0;
+            sim.DrainEvents(new List<SimEvent>());
+        }
+
+        static Order AddRetail(Simulation sim, string client, string model, int qty, int weeks)
         {
             var s = sim.State;
-            s.FirstOfferDone = true;
-            RetailSystem.Open(s, sim.Context);
-            foreach (var m in s.Models)
-                if (all) { m.Unlocked = true; RetailSystem.Launch(s, sim.Data, m); }
-            foreach (var r in s.Retailers)
+            var d = sim.Data;
+            var def = d.Retail.Retailer(client);
+            var o = new Order
             {
-                if (all) r.Open = true;
-                r.NextOrderDay = Never;
-            }
-            sim.DrainEvents(new List<SimEvent>()); // 해금 팝업은 띄우지 않는다
-        }
-
-        static void PutStock(Simulation sim, string model, int n)
-        {
-            var s = sim.State;
-            for (int i = 0; i < n; i++)
-            {
-                var it = new Item { Id = s.NextItemId++, ProductId = model, StepIndex = sim.Data.Product(model).Route.Length };
-                s.Items.Add(it);
-                Logistics.PutOnFloor(s, Stock.SpotFor(s, sim.Context, model), it);
-            }
-        }
-
-        static void NoRestock(Simulation sim)
-        {
-            foreach (var m in sim.State.Models) sim.Enqueue(new SetTargetStockCommand(m.ModelId, 0));
-        }
-
-        static void AddOrder(Simulation sim, OrderKind kind, string client, string product, int qty, int due, int fee)
-        {
-            var s = sim.State;
-            var o = new Order { Id = s.NextOrderId++, Kind = kind, ClientId = client, ProductId = product, Qty = qty, UnitFee = fee, PickupDay = due, State = OrderState.Active };
+                Id = s.NextOrderId++, Kind = OrderKind.Retail, ClientId = client, ProductId = model, Qty = qty,
+                UnitFee = Stock.Price(d, Stock.Model(s, model), def.PriceMultiplier), AcceptedDay = s.TotalDays,
+                PickupDay = (Stock.Week(s, d) + weeks) * d.Config.DaysPerWeek, State = OrderState.Active,
+            };
             s.Orders.Add(o);
-            if (kind != OrderKind.Restock) s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Pickup, OrderId = o.Id, ArriveDay = due });
+            s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Pickup, OrderId = o.Id, ArriveDay = o.PickupDay });
+            return o;
         }
 
-        static void ModelList(Simulation sim)
+        static Item NewItem(Simulation sim, Order o, string model, int step)
         {
-            Open(sim, false);
             var s = sim.State;
+            var it = new Item { Id = s.NextItemId++, OrderId = o?.Id ?? 0, ProductId = model, StepIndex = step, PickupDay = o?.PickupDay ?? Stock.NoDue };
+            s.Items.Add(it);
+            return it;
+        }
+
+        /// <summary>자리의 대차에 단계 step의 물건을 n개까지 싣는다. 실은 수.</summary>
+        static int Load(Simulation sim, string spotId, Order o, string model, int step, int n)
+        {
+            var s = sim.State;
+            var c = s.CartAt(spotId);
+            int put = 0;
+            while (c != null && put < n)
+            {
+                var it = NewItem(sim, o, model, step);
+                if (ProductionOps.CanLoad(s, sim.Data, c, it) != null) { s.Items.Remove(it); s.NextItemId--; break; }
+                ProductionOps.LoadOnto(s, sim.Data, c, it);
+                put++;
+            }
+            return put;
+        }
+
+        /// <summary>완성품 구역 바닥에 완성품을 놓는다 (다음 스텝에 주문에 배정되거나 재고가 된다).</summary>
+        static void PutFinished(Simulation sim, string model, int n)
+        {
+            var s = sim.State;
+            int steps = sim.Data.Product(model).Route.Length;
+            var spot = sim.Spots.Outbound[0];
+            for (int i = 0; i < n; i++) Logistics.PutOnFloor(s, spot, NewItem(sim, null, model, steps));
+        }
+
+        static void OrdersSimple(Simulation sim)
+        {
+            Quiet(sim);
+            var a = AddRetail(sim, "shop_sunny", "bed_basic", 2, 4);
+            AddRetail(sim, "shop_maru", "bed_basic", 1, 5);
+            AddRetail(sim, "shop_sunny", "bed_basic", 2, 5);
+            PutFinished(sim, "bed_basic", 1);
+            sim.Enqueue(new GroupOrdersCommand(a.Id + 1, a.Id + 2));
+        }
+
+        static void ModelPanel(Simulation sim)
+        {
+            Quiet(sim);
+            var s = sim.State;
+            s.OrdersDone = 6;
             var basic = Stock.Model(s, "bed_basic");
-            var storage = Stock.Model(s, "bed_storage");
-            storage.Unlocked = true;
-            storage.Freshness = 0.96;
-            basic.Freshness = 0.9;
-            RetailSystem.Launch(s, sim.Data, storage);
-            s.OwnSold = basic.Sold = 5;
+            basic.BaseStock = sim.Data.Business.Stock.BaseStockDefault;
+            basic.Sold = 9;
             var sunny = Stock.Retailer(s, "shop_sunny");
             sunny.Relation = 64;
-            sunny.Sold = 5;
-            Stock.Retailer(s, "shop_maru").Open = true;
-            PutStock(sim, "bed_basic", 3);
-            PutStock(sim, "bed_storage", 1);
-            AddOrder(sim, OrderKind.Retail, "shop_sunny", "bed_basic", 1, 7, 880);
-            sim.Enqueue(new SetTargetStockCommand("bed_storage", 4));
+            sunny.Sold = 6;
+            Stock.Retailer(s, "shop_maru").Sold = 3;
+            PutFinished(sim, "bed_basic", 2);
+            AddRetail(sim, "shop_sunny", "bed_basic", 2, 4);
         }
 
-        static void RetailerOrder(Simulation sim)
+        static void FinishedZone(Simulation sim)
         {
-            Open(sim, true);
-            NoRestock(sim);
-            PutStock(sim, "bed_basic", 4);
-            PutStock(sim, "bed_storage", 2);
-            PutStock(sim, "bed_drawer", 1);
-            AddOrder(sim, OrderKind.Retail, "shop_sunny", "bed_basic", 2, 8, 980);
-            AddOrder(sim, OrderKind.Retail, "shop_maru", "bed_storage", 1, 10, 1160);
+            Quiet(sim);
+            AddRetail(sim, "shop_sunny", "bed_basic", 2, 3);
+            AddRetail(sim, "shop_maru", "bed_basic", 1, 4);
+            PutFinished(sim, "bed_basic", 5); // 1순위 2개 + 2순위 1개 배정, 남는 2개는 재고
         }
 
-        static void RestockJob(Simulation sim)
+        static void NearestCartUnload(Simulation sim)
         {
-            Open(sim, false);
-            PutStock(sim, "bed_basic", 1);
-            sim.Enqueue(new SetTargetStockCommand("bed_basic", 4));
-            AddOrder(sim, OrderKind.Retail, "shop_sunny", "bed_basic", 2, 14, 980);
+            Quiet(sim);
+            var s = sim.State;
+            var o = AddRetail(sim, "shop_sunny", "bed_basic", 3, 4);
+            s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Material, OrderId = o.Id, ArriveDay = s.TotalDays + 0.2, Remaining = 3 });
         }
 
-        static void PriorityMixed(Simulation sim)
+        static void PriorityFinishFirst(Simulation sim)
         {
-            Open(sim, true);
-            NoRestock(sim);
-            PutStock(sim, "bed_basic", 1);
-            AddOrder(sim, OrderKind.Subcontract, "client_a", "bed", 4, 9, 440);
-            AddOrder(sim, OrderKind.Subcontract, "client_b", "bed", 6, 18, 430);
-            AddOrder(sim, OrderKind.Retail, "shop_dalbit", "bed_drawer", 2, 13, 1420);
-            AddOrder(sim, OrderKind.Restock, null, "bed_drawer", 4, Stock.NoDue, 0);
-            AddOrder(sim, OrderKind.Restock, null, "bed_basic", 4, Stock.NoDue, 0);
+            Quiet(sim);
+            var first = AddRetail(sim, "shop_sunny", "bed_basic", 7, 3);
+            var second = AddRetail(sim, "shop_maru", "bed_basic", 3, 4);
+            // 1순위 침대 7개: 엣지까지 끝나 조립을 기다린다 (조립 투입 대차 → 엣지 완료 대차)
+            int left = 7 - Load(sim, "st_asm.in", first, "bed_basic", 2, 7);
+            left -= Load(sim, "st_edge.out", first, "bed_basic", 2, left);
+            if (left > 0) Load(sim, "st_cut.out", first, "bed_basic", 1, left);
+            // 2순위 자재는 파렛트에 (가공이 기다린다)
+            sim.Enqueue(new DebugAddMaterialCommand("bed_basic", 3, second.PickupDay, second.Id));
         }
 
-        static void MaterialPurchase(Simulation sim)
+        static void GroupTogether(Simulation sim)
         {
-            Open(sim, false);
-            sim.Enqueue(new SetTargetStockCommand("bed_basic", 6));
+            Quiet(sim);
+            var a = AddRetail(sim, "shop_sunny", "bed_basic", 2, 4);
+            var b = AddRetail(sim, "shop_maru", "bed_basic", 2, 5);
+            sim.Enqueue(new DebugAddMaterialCommand("bed_basic", 2, a.PickupDay, a.Id));
+            sim.Enqueue(new DebugAddMaterialCommand("bed_basic", 2, b.PickupDay, b.Id));
+            sim.Enqueue(new GroupOrdersCommand(a.Id, b.Id));
         }
 
-        static void UnlockNotice(Simulation sim)
+        static void TeamCycleReal(Simulation sim)
         {
-            sim.State.FirstOfferDone = true;
-            sim.State.DeliveredSubcontract = sim.Data.Business.Unlock.DeliveredSubcontract;
+            // 실제 게임 조건 (가구점 주문·자재 트럭·순위 그대로) + 조립 2명·포장 2명 담당
+            var s = sim.State;
+            var rng = new Rng(s.Rng);
+            s.Workers.Clear();
+            foreach (var st in new[] { "st_asm", "st_asm", "st_pack", "st_pack" })
+                s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, st, WorkerSystem.FreeTileNear(s, sim.Context.Map, WorkerOps.HomeSpot(sim.Factory, st))));
+            s.Rng = rng.State;
+            var extra = AddRetail(sim, "shop_maru", "bed_basic", 3, 4);
+            sim.Enqueue(new DebugAddMaterialCommand("bed_basic", 3, extra.PickupDay, extra.Id));
         }
     }
 }

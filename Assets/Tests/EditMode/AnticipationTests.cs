@@ -162,10 +162,10 @@ namespace SofaSoGood.Tests
             Assert.LessOrEqual(Far(w.Tile, new GridPos(6, 6)), 5, "엣지 자리(10, 2)로 돌아가지 않는다\n" + SimTestKit.Dump(sim));
         }
 
-        /// <summary>비슷한 일이 둘이면 가까운 일을 먼저 한다.</summary>
-        [TestCase(7, 3, "st_cut")]
+        /// <summary>같은 순위의 일이 둘이면 완성에 가까운 공정을 먼저 한다 (M2R). 가까운 쪽은 같은 공정 안에서만 따진다.</summary>
+        [TestCase(7, 3, "st_asm")]
         [TestCase(10, 4, "st_asm")]
-        public void SameRank_PicksNearerWork(int x, int y, string expected)
+        public void SameRank_CloserToCompletionFirst_EvenIfFarther(int x, int y, string expected)
         {
             var sim = SimTestKit.NewSim(_data);
             var w = Stand(sim, "st_cut", new GridPos(x, y));

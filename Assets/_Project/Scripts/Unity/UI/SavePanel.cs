@@ -84,14 +84,15 @@ namespace SofaSoGood.Unity.UI
 
         void AddSlot(string slot, string name, bool canSave)
         {
-            var file = SaveService.Load(slot);
+            var file = SaveService.Load(slot, out bool incompatible);
             var row = new VisualElement();
             row.AddToClassList("panel-row");
             var head = new Label(name);
             head.AddToClassList("row-text");
             row.Add(head);
-            var sub = new Label(file != null ? Describe(file) : Loc.Get("ui.save.empty"));
+            var sub = new Label(file != null ? Describe(file) : Loc.Get(incompatible ? "ui.save.incompatible" : "ui.save.empty"));
             sub.AddToClassList("row-sub");
+            if (incompatible) sub.AddToClassList("row-warn");
             row.Add(sub);
             var buttons = new VisualElement();
             buttons.AddToClassList("row-buttons");

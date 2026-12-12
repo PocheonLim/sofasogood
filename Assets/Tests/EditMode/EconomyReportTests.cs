@@ -79,7 +79,7 @@ namespace SofaSoGood.Tests.EditMode
         /// <summary>위와 같고 첫 입금 날(누적 일수, 없으면 -1)도 돌려준다.</summary>
         internal static List<MonthReport> PlayAutoAccept(DataSet data, ulong seed, int crew, int months, out int late, out int done, out double firstPaidDay, int maxOpen = int.MaxValue, bool smart = false)
         {
-            var s = Simulation.NewGame(data, seed); // TestData는 4명(가공·엣지·조립·포장)으로 시작
+            var s = SimTestKit.NewGame(data, seed); // TestData는 4명(가공·엣지·조립·포장)으로 시작
             var sim = new Simulation(data, s);
             var keep = Crews[crew - 1];
             s.Workers.RemoveAll(w => System.Array.IndexOf(keep, w.Assignment) < 0);

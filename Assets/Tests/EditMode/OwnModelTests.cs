@@ -9,28 +9,17 @@ using SofaSoGood.Core.Systems;
 
 namespace SofaSoGood.Tests
 {
-    /// <summary>자사 모델 테스트 공통 도우미 (M2).</summary>
+    /// <summary>자사 모델 도매 테스트 공통 도우미 (M2R).</summary>
     static class OwnKit
     {
-        /// <summary>직원 없이 자사 모델 사업이 열린 게임을 만든다.</summary>
-        public static Simulation Open(DataSet d, ulong seed = 1)
+        /// <summary>실제 새 게임 (기본형 침대·가구점 2곳이 열린 상태). workers가 false면 직원을 뺀다. 가구점은 스스로 주문하지 않고 기본 보유량은 0.</summary>
+        public static Simulation Quiet(DataSet d, ulong seed = 1, bool workers = false)
         {
-            var sim = SimTestKit.NewSim(d, seed);
-            RetailSystem.Open(sim.State, sim.Context);
-            return sim;
-        }
-
-        /// <summary>모델 재고 n개를 재고 칸에 놓는다.</summary>
-        public static void PutStock(Simulation sim, string model, int n)
-        {
-            var s = sim.State;
-            var spot = Stock.SpotFor(s, sim.Context, model);
-            for (int i = 0; i < n; i++)
-            {
-                var it = new Item { Id = s.NextItemId++, OrderId = 0, ProductId = model, StepIndex = sim.Data.Product(model).Route.Length };
-                s.Items.Add(it);
-                Logistics.PutOnFloor(s, spot, it);
-            }
+            var s = Simulation.NewGame(d, seed);
+            if (!workers) s.Workers.Clear();
+            foreach (var r in s.Retailers) r.NextOrderWeek = int.MaxValue;
+            foreach (var m in s.Models) m.BaseStock = 0;
+            return new Simulation(d, s) { AllowDebug = true };
         }
 
         public static void Days(Simulation sim, double days)
@@ -45,20 +34,61 @@ namespace SofaSoGood.Tests
             sim.ApplyCommands();
         }
 
-        /// <summary>매장 주문을 바로 만든다.</summary>
-        public static Order Retail(Simulation sim, string model, int qty, int leadDays, string shop = "shop_sunny")
+        /// <summary>가구점 주문을 바로 만든다 (납기는 weeks주 뒤 그 주 시작).</summary>
+        public static Order Retail(Simulation sim, string model, int qty, int weeks, string shop = "shop_sunny")
         {
             var s = sim.State;
-            var o = new Order { Id = s.NextOrderId++, Kind = OrderKind.Retail, ClientId = shop, ProductId = model, Qty = qty, UnitFee = 900, AcceptedDay = s.TotalDays, PickupDay = (int)s.TotalDays + leadDays, State = OrderState.Active };
+            int perWeek = sim.Data.Config.DaysPerWeek;
+            var o = new Order
+            {
+                Id = s.NextOrderId++, Kind = OrderKind.Retail, ClientId = shop, ProductId = model, Qty = qty, UnitFee = 900,
+                AcceptedDay = s.TotalDays, PickupDay = (Stock.Week(s, sim.Data) + weeks) * perWeek, State = OrderState.Active,
+            };
             s.Orders.Add(o);
             s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Pickup, OrderId = o.Id, ArriveDay = o.PickupDay });
             return o;
         }
 
-        /// <summary>매장이 스스로 주문하지 않게 한다 (준비된 주문만 보려고).</summary>
-        public static void Silence(Simulation sim)
+        /// <summary>완성품 구역 첫 칸 바닥에 완성품 n개를 놓는다 (다음 스텝에 배정된다).</summary>
+        public static void PutFinished(Simulation sim, string model, int n)
         {
-            foreach (var r in sim.State.Retailers) r.NextOrderDay = 1e9;
+            var s = sim.State;
+            var spot = sim.Spots.Outbound[0];
+            for (int i = 0; i < n; i++)
+            {
+                var it = new Item { Id = s.NextItemId++, OrderId = 0, ProductId = model, StepIndex = sim.Data.Product(model).Route.Length, PickupDay = Stock.NoDue };
+                s.Items.Add(it);
+                Logistics.PutOnFloor(s, spot, it);
+            }
+        }
+
+        /// <summary>자리의 대차에 단계 step의 물건을 n개까지 싣는다. 실은 수.</summary>
+        public static int Load(Simulation sim, string spotId, Order o, string model, int step, int n)
+        {
+            var s = sim.State;
+            var c = s.CartAt(spotId);
+            int put = 0;
+            while (c != null && put < n)
+            {
+                var it = new Item { Id = s.NextItemId, OrderId = o.Id, ProductId = model, StepIndex = step, PickupDay = o.PickupDay };
+                if (ProductionOps.CanLoad(s, sim.Data, c, it) != null) break;
+                s.NextItemId++;
+                s.Items.Add(it);
+                ProductionOps.LoadOnto(s, sim.Data, c, it);
+                put++;
+            }
+            return put;
+        }
+
+        /// <summary>담당이 정확히 이것인 직원들로 바꾼다.</summary>
+        public static void Crew(Simulation sim, params string[] assignments)
+        {
+            var s = sim.State;
+            s.Workers.Clear();
+            var rng = new Rng(s.Rng);
+            foreach (var st in assignments)
+                s.Workers.Add(WorkerOps.CreateRandom(s, sim.Data, rng, st, WorkerSystem.FreeTileNear(s, sim.Context.Map, WorkerOps.HomeSpot(sim.Factory, st))));
+            s.Rng = rng.State;
         }
 
         public static List<SimEvent> Drain(Simulation sim)
@@ -69,13 +99,66 @@ namespace SofaSoGood.Tests
         }
     }
 
-    /// <summary>모델 데이터·해금·라인업·신선도·단종.</summary>
+    /// <summary>
+    /// 팀 공정 역할 뒤바뀜 세기 (M2R C4): 담당이 2명 이상인 2인 작업대(팀 공정)에서 팀이 아닌 직원이 일을 시작한 횟수.
+    /// 일 = 그 작업대에서 작업 중, 또는 그 공정의 2인 들기(조립 내려놓기 = 조립, 포장대에 올리기·포장 완료 내리기 = 포장).
+    /// </summary>
+    sealed class SwapCounter
+    {
+        readonly Dictionary<int, int> _prev = new Dictionary<int, int>();
+
+        /// <summary>센 횟수.</summary>
+        public int Swaps;
+
+        /// <summary>처음 몇 건의 설명.</summary>
+        public readonly List<string> Notes = new List<string>();
+
+        static int At(Simulation sim, Worker w)
+        {
+            var f = sim.Factory;
+            if (w.Task == null && w.State == WorkerState.Working && w.TargetStation != null) return sim.Spots.MainOf[WorkerOps.StationIndex(f, w.TargetStation)];
+            if (w.Task != null && w.Task.Kind == HaulKind.Lift)
+            {
+                var step = w.Task.LiftStep;
+                string id = step == HandlingStep.LoadPack || step == HandlingStep.DropPacked ? "st_pack" : step == HandlingStep.DropAssembled ? "st_asm" : null;
+                if (id != null) return WorkerOps.StationIndex(f, id);
+            }
+            return -1;
+        }
+
+        /// <summary>한 스텝을 본다.</summary>
+        public void Step(Simulation sim)
+        {
+            var s = sim.State;
+            foreach (var w in s.Workers)
+            {
+                int at = At(sim, w);
+                string id = at >= 0 ? sim.Factory.Stations[at].Id : null;
+                bool bad = false;
+                if (id != null && w.Assignment != id && WorkerSystem.IsPairStation(sim.Context, at))
+                {
+                    int team = 0;
+                    foreach (var o in s.Workers) if (o.Assignment == id && !o.Fired) team++;
+                    bad = team >= 2;
+                }
+                _prev.TryGetValue(w.Id, out int prev);
+                if (bad && prev != at + 1)
+                {
+                    Swaps++;
+                    if (Notes.Count < 10) Notes.Add($"{s.TotalDays:F2}일 w{w.Id}({w.Assignment}) → {id} {w.Task?.Kind}/{w.Task?.LiftStep}");
+                }
+                _prev[w.Id] = bad ? at + 1 : 0;
+            }
+        }
+    }
+
+    /// <summary>새 게임·모델 해금·주 단위 주문·하청 비활성.</summary>
     public class OwnModelTests
     {
         DataSet _d;
 
         [SetUp]
-        public void SetUp() => _d = TestData.Load();
+        public void SetUp() => _d = TestData.LoadReal();
 
         [Test]
         public void Model_IsProduct_WithOwnTimes()
@@ -85,61 +168,91 @@ namespace SofaSoGood.Tests
             Assert.AreEqual(bed.Route.Length, p.Route.Length);
             Assert.AreEqual(9.0, p.Route.First(r => r.Process == "assemble").BaseTime);
             Assert.AreNotEqual(9.0, bed.Route.First(r => r.Process == "assemble").BaseTime, "기준 제품은 그대로");
-            Assert.IsFalse(_d.Products.Any(x => x.Id == "bed_drawer"), "하청 제안 품목에는 섞이지 않는다");
         }
 
         [Test]
-        public void Closed_UntilDeliveredOrCash()
+        public void NewGame_StartsWithBasicModel_AndTwoRetailers()
         {
-            var sim = SimTestKit.NewSim(_d);
-            OwnKit.Days(sim, 2);
-            Assert.IsFalse(sim.State.OwnModelsOpen);
-            Assert.IsTrue(sim.State.Retailers.All(r => !r.Open), "처음에는 매장이 없다");
-            sim.State.DeliveredSubcontract = _d.Business.Unlock.DeliveredSubcontract;
+            var s = Simulation.NewGame(_d, 1);
+            var basic = Stock.Model(s, "bed_basic");
+            Assert.IsTrue(basic.Unlocked);
+            Assert.AreEqual(0, basic.Slot, "처음부터 기본형 침대를 판다");
+            Assert.AreEqual(_d.Business.Stock.BaseStockDefault, basic.BaseStock);
+            Assert.IsFalse(Stock.Model(s, "bed_storage").Unlocked);
+            Assert.AreEqual("shop_maru,shop_sunny", string.Join(",", s.Retailers.Where(r => r.Open).Select(r => r.RetailerId).OrderBy(x => x)));
+        }
+
+        [Test]
+        public void Orders_ArriveAtWeekStart_DueInWeeks()
+        {
+            var sim = new Simulation(_d, Simulation.NewGame(_d, 3));
+            OwnKit.Days(sim, 21.05);
+            var retail = sim.State.Orders.Where(o => o.Kind == OrderKind.Retail).ToList();
+            Assert.Greater(retail.Count, 1);
+            foreach (var o in retail)
+            {
+                var def = _d.Retail.Retailer(o.ClientId);
+                double off = o.AcceptedDay / _d.Config.DaysPerWeek;
+                Assert.AreEqual(System.Math.Round(off), off, 0.01, "주 시작에 들어온다");
+                Assert.AreEqual(0, o.PickupDay % _d.Config.DaysPerWeek, "납기는 주 시작");
+                int weeks = (int)System.Math.Round((o.PickupDay - o.AcceptedDay) / _d.Config.DaysPerWeek);
+                Assert.That(weeks, Is.InRange(def.LeadWeeks.Min, def.LeadWeeks.Max));
+                Assert.That(o.Qty, Is.InRange(def.Qty.Min, def.Qty.Max));
+                Assert.AreEqual("bed_basic", o.ProductId, "판매 중인 모델만");
+            }
+        }
+
+        [Test]
+        public void Unlock_SecondModelAt10Orders_ThirdLater()
+        {
+            var models = _d.Business.Models;
+            Assert.AreEqual(0, models[0].UnlockOrders);
+            Assert.AreEqual(10, models[1].UnlockOrders, "두 번째 모델은 주문 10건");
+            Assert.Greater(models[2].UnlockOrders, models[1].UnlockOrders);
+            var sim = OwnKit.Quiet(_d);
+            var s = sim.State;
+            s.OrdersDone = 9;
             OwnKit.Days(sim, 1.01);
-            Assert.IsTrue(sim.State.OwnModelsOpen);
-            Assert.AreEqual(1, OwnKit.Drain(sim).Count(e => e is OwnModelsOpened));
-            Assert.AreEqual(0, Stock.Model(sim.State, "bed_basic").Slot, "첫 모델은 자동 출시");
-            Assert.AreEqual("shop_sunny", string.Join(",", sim.State.Retailers.Where(r => r.Open).Select(r => r.RetailerId)));
-        }
-
-        [Test]
-        public void Opens_ByCash()
-        {
-            var sim = SimTestKit.NewSim(_d);
-            sim.State.Cash = _d.Business.Unlock.Cash;
+            Assert.IsFalse(Stock.Model(s, "bed_storage").Unlocked);
+            s.OrdersDone = 10;
             OwnKit.Days(sim, 1.01);
-            Assert.IsTrue(sim.State.OwnModelsOpen);
-        }
-
-        [Test]
-        public void Unlock_BySales_ThenLaunchCommand()
-        {
-            var sim = OwnKit.Open(_d);
-            OwnKit.Do(sim, new LaunchModelCommand("bed_storage"));
-            Assert.AreEqual(-1, Stock.Model(sim.State, "bed_storage").Slot, "열리기 전에는 출시 못 함");
-            sim.State.OwnSold = _d.Business.Model("bed_storage").UnlockSold;
+            var ev = OwnKit.Drain(sim);
+            Assert.IsTrue(ev.Any(e => e is ModelUnlocked u && u.ModelId == "bed_storage"), "경리 실장 팝업");
+            Assert.AreEqual(1, Stock.Model(s, "bed_storage").Slot, "열리면 바로 판다");
+            Assert.IsFalse(Stock.Retailer(s, "shop_dalbit").Open);
+            s.OrdersDone = models[2].UnlockOrders;
             OwnKit.Days(sim, 1.01);
-            Assert.IsTrue(OwnKit.Drain(sim).Any(e => e is ModelUnlocked u && u.ModelId == "bed_storage"));
-            OwnKit.Do(sim, new LaunchModelCommand("bed_storage"));
-            Assert.AreEqual(1, Stock.Model(sim.State, "bed_storage").Slot);
-            Assert.AreNotEqual(Stock.SpotFor(sim.State, sim.Context, "bed_basic"), Stock.SpotFor(sim.State, sim.Context, "bed_storage"), "모델마다 자기 재고 칸");
+            ev = OwnKit.Drain(sim);
+            Assert.IsTrue(ev.Any(e => e is ModelUnlocked u && u.ModelId == "bed_drawer"));
+            Assert.IsTrue(ev.Any(e => e is RetailerOpened r && r.RetailerId == "shop_dalbit"));
         }
 
         [Test]
-        public void Lineup_SlotLimit()
+        public void CompletedOrder_CountsTowardUnlock()
         {
-            _d.Business.LineupSlots["tier1"] = 1;
-            var sim = OwnKit.Open(_d);
-            var m = Stock.Model(sim.State, "bed_storage");
-            m.Unlocked = true;
-            Assert.IsFalse(RetailSystem.Launch(sim.State, _d, m));
+            var sim = OwnKit.Quiet(_d, 2, true);
+            var s = sim.State;
+            OwnKit.PutFinished(sim, "bed_basic", 1);
+            var o = OwnKit.Retail(sim, "bed_basic", 1, 1);
+            int n = SimTestKit.RunUntil(sim, () => o.State == OrderState.Done, 10 * 200);
+            Assert.GreaterOrEqual(n, 0, SimTestKit.Dump(sim));
+            Assert.AreEqual(1, s.OrdersDone);
+        }
+
+        [Test]
+        public void Subcontract_DisabledInRealGame()
+        {
+            Assert.IsFalse(_d.Offers.Enabled, "대기업 하청은 M4 이후");
+            var sim = new Simulation(_d, Simulation.NewGame(_d, 1));
+            OwnKit.Days(sim, 30);
+            Assert.AreEqual(0, sim.State.Offers.Count);
+            Assert.IsFalse(sim.State.Orders.Any(o => o.Kind == OrderKind.Subcontract));
         }
 
         [Test]
         public void Freshness_DropsMonthly_AndCutsPrice()
         {
-            var sim = OwnKit.Open(_d);
+            var sim = OwnKit.Quiet(_d);
             var m = Stock.Model(sim.State, "bed_basic");
             int p0 = Stock.Price(_d, m);
             var f = _d.Business.Freshness;
@@ -147,26 +260,6 @@ namespace SofaSoGood.Tests
             OwnKit.Days(sim, _d.Config.DaysPerWeek * _d.Config.WeeksPerMonth + 0.5);
             Assert.AreEqual(f.Min, m.Freshness, 1e-9, "바닥 아래로 내려가지 않는다");
             Assert.Less(Stock.Price(_d, m), p0);
-        }
-
-        [Test]
-        public void Retire_SellsOut_ThenFreesSlot()
-        {
-            var sim = OwnKit.Open(_d);
-            OwnKit.Silence(sim);
-            sim.State.Cash = 0; // 보충하지 않게
-            OwnKit.PutStock(sim, "bed_basic", 1);
-            OwnKit.Do(sim, new RetireModelCommand("bed_basic"));
-            OwnKit.Days(sim, 2);
-            var m = Stock.Model(sim.State, "bed_basic");
-            Assert.IsTrue(m.Retiring);
-            Assert.AreEqual(0, Stock.Target(sim.State, _d, m));
-            Assert.AreEqual(0, m.Slot, "재고가 남은 동안은 슬롯을 지킨다");
-            sim.State.Items.Clear();
-            sim.State.FloorStacks.Clear();
-            OwnKit.Days(sim, 1.01);
-            Assert.AreEqual(-1, m.Slot);
-            Assert.IsTrue(OwnKit.Drain(sim).Any(e => e is ModelRetired));
         }
 
         [Test]
@@ -179,316 +272,297 @@ namespace SofaSoGood.Tests
         }
     }
 
-    /// <summary>재고 보충 작업·자재비·순위.</summary>
-    public class RestockTests
+    /// <summary>완성품 구역·배정·자재 자동 구매·기본 보유량·순위.</summary>
+    public class FinishedZoneTests
     {
         DataSet _d;
 
         [SetUp]
-        public void SetUp() => _d = TestData.Load();
-
-        Order Job(Simulation sim, string id = "bed_basic") => Stock.Job(sim.State, id);
+        public void SetUp() => _d = TestData.LoadReal();
 
         [Test]
-        public void Restock_PaysMaterial_AndSendsTruck()
+        public void Landed_GoesToHighestRank_RestIsStock()
         {
-            var sim = OwnKit.Open(_d);
-            OwnKit.Silence(sim);
-            OwnKit.Do(sim, new SetTargetStockCommand("bed_basic", 5));
-            long cash = sim.State.Cash;
-            OwnKit.Days(sim, 1.01);
-            var o = Job(sim);
-            Assert.IsNotNull(o);
-            Assert.AreEqual(5, o.Qty);
-            long cost = 5L * _d.Business.Model("bed_basic").MaterialCost;
-            Assert.AreEqual(cash - cost, sim.State.Cash);
-            Assert.AreEqual(cost, sim.State.MonthMaterials);
-            Assert.IsTrue(sim.State.Trucks.Any(t => t.Kind == TruckKind.Material && t.OrderId == o.Id && t.Remaining == 5), "자재 트럭이 온다");
-            Assert.AreEqual(cost, Stock.TiedUp(sim.State, _d, "bed_basic"), "오는 자재도 묶인 돈이다");
-            OwnKit.Days(sim, 0.5);
-            Assert.AreEqual(1, sim.State.Orders.Count(x => x.Kind == OrderKind.Restock), "모델마다 하나");
-        }
-
-        [Test]
-        public void Restock_CountsStock_AndWaitsForMinBatch()
-        {
-            var sim = OwnKit.Open(_d);
-            OwnKit.Silence(sim);
-            OwnKit.Do(sim, new SetTargetStockCommand("bed_basic", 5));
-            OwnKit.PutStock(sim, "bed_basic", 4);
-            OwnKit.Days(sim, 2);
-            Assert.IsNull(Job(sim), "한 개 모자란 것으로는 만들지 않는다");
-            OwnKit.Retail(sim, "bed_basic", 5, 20); // 재고 4개를 다 배정해도 하나 모자람
-            OwnKit.Days(sim, 1.01);
-            Assert.AreEqual(_d.Business.Stock.MaxPerModel - 4, Job(sim).Qty, "밀린 주문 1 + 목표 5, 공장 안 최대 8개까지");
-        }
-
-        [Test]
-        public void Restock_LimitedByCash()
-        {
-            var sim = OwnKit.Open(_d);
-            OwnKit.Silence(sim);
-            OwnKit.Do(sim, new SetTargetStockCommand("bed_basic", 6));
-            int c = _d.Business.Model("bed_basic").MaterialCost;
-            sim.State.Cash = _d.Business.Stock.CashReserve + c * 2 + 10;
-            OwnKit.Days(sim, 1.01);
-            Assert.AreEqual(2, Job(sim).Qty);
-
-            var poor = OwnKit.Open(_d);
-            OwnKit.Silence(poor);
-            OwnKit.Do(poor, new SetTargetStockCommand("bed_basic", 6));
-            poor.State.Cash = _d.Business.Stock.CashReserve;
-            OwnKit.Days(poor, 1.01);
-            Assert.IsNull(Job(poor));
-            Assert.IsTrue(OwnKit.Drain(poor).Any(e => e is RestockNoCash));
-        }
-
-        [Test]
-        public void Target_ManualAutoAndCap()
-        {
-            var sim = OwnKit.Open(_d);
-            var m = Stock.Model(sim.State, "bed_basic");
-            int auto = Stock.Target(sim.State, _d, m);
-            Assert.Greater(auto, 0);
-            OwnKit.Do(sim, new SetTargetStockCommand("bed_basic", 99));
-            Assert.AreEqual(_d.Business.Stock.MaxPerModel, Stock.Target(sim.State, _d, m));
-            OwnKit.Do(sim, new SetTargetStockCommand("bed_basic", -1));
-            Assert.AreEqual(auto, Stock.Target(sim.State, _d, m));
-        }
-
-        [Test]
-        public void Target_FollowsTrend()
-        {
-            var sim = OwnKit.Open(_d);
+            var sim = OwnKit.Quiet(_d);
             var s = sim.State;
-            var m = Stock.Model(s, "bed_basic");
-            s.TotalDays = 60;
-            Assert.AreEqual(1, Stock.RecommendedTarget(s, _d, m), "한 달 동안 팔리지 않으면 최소");
-            m.Demand.Add(new DemandEntry { Day = 50, Qty = 4 });
-            m.Demand.Add(new DemandEntry { Day = 20, Qty = 50 }); // 오래된 기록은 안 센다
-            Assert.AreEqual((int)System.Math.Ceiling(4 / _d.Business.Stock.TrendDays * _d.Business.Stock.CoverDays), Stock.RecommendedTarget(s, _d, m));
+            s.Cash = 0; // 자재를 사지 않게
+            var first = OwnKit.Retail(sim, "bed_basic", 2, 3);
+            var second = OwnKit.Retail(sim, "bed_basic", 1, 4, "shop_maru");
+            OwnKit.PutFinished(sim, "bed_basic", 5);
+            OwnKit.Days(sim, 0.05);
+            Assert.AreEqual(2, Stock.Gathered(s, first));
+            Assert.AreEqual(1, Stock.Gathered(s, second));
+            Assert.AreEqual(2, Stock.Free(s, "bed_basic"), "남는 것은 재고");
         }
 
         [Test]
-        public void Priority_RestockBelowSubcontract_UntilShortage()
+        public void Stock_GoesToNewOrder_ByRank()
         {
-            var sim = OwnKit.Open(_d);
-            OwnKit.Silence(sim);
-            var s = sim.State;
-            OwnKit.Do(sim, new SetTargetStockCommand("bed_basic", 4));
-            OwnKit.Days(sim, 1.01);
-            var job = Job(sim);
-            s.Orders.Add(new Order { Id = s.NextOrderId++, ClientId = "client_a", ProductId = "bed", Qty = 4, PickupDay = 40, State = OrderState.Active });
-            var sub = s.Orders.Last();
-            OwnKit.Days(sim, 0.1);
-            Assert.Less(OrderPriority.Rank(s, sub.Id), OrderPriority.Rank(s, job.Id), "보충은 하청 아래");
-            OwnKit.Drain(sim);
-            OwnKit.Retail(sim, "bed_basic", 2, 15);
-            OwnKit.Days(sim, 0.1);
-            Assert.Less(OrderPriority.Rank(s, job.Id), OrderPriority.Rank(s, sub.Id), "품절이면 매장 납기로 올라간다");
-            Assert.IsTrue(OwnKit.Drain(sim).Any(e => e is StockShort));
-        }
-
-        [Test]
-        public void Priority_PlayerCanMoveRestockUp()
-        {
-            var sim = OwnKit.Open(_d);
-            OwnKit.Silence(sim);
-            var s = sim.State;
-            OwnKit.Do(sim, new SetTargetStockCommand("bed_basic", 4));
-            OwnKit.Days(sim, 1.01);
-            s.Orders.Add(new Order { Id = s.NextOrderId++, ClientId = "client_a", ProductId = "bed", Qty = 4, PickupDay = 40, State = OrderState.Active });
-            var sub = s.Orders.Last();
-            OwnKit.Days(sim, 0.1);
-            OwnKit.Do(sim, new MoveOrderCommand(Job(sim).Id, -1));
-            OwnKit.Days(sim, 0.1);
-            Assert.Less(OrderPriority.Rank(s, Job(sim).Id), OrderPriority.Rank(s, sub.Id));
-        }
-
-        [Test]
-        public void Restock_DoesNotUseOrderLimit()
-        {
-            var sim = OwnKit.Open(_d);
-            OwnKit.Silence(sim);
-            OwnKit.Days(sim, 1.01);
-            Assert.IsNotNull(Job(sim));
-            Assert.AreEqual(0, sim.State.OpenOrderCount());
-        }
-
-        [Test]
-        public void FullChain_MaterialToStock()
-        {
-            // 자재 구매 → 생산 → 재고 칸. 4명이 실제로 만든다
-            var sim = new Simulation(_d, Simulation.NewGame(_d, 5));
-            RetailSystem.Open(sim.State, sim.Context);
-            OwnKit.Silence(sim);
-            sim.Enqueue(new SetTargetStockCommand("bed_basic", 4));
-            int made = SimTestKit.RunUntil(sim, () => Stock.Free(sim.State, "bed_basic") >= 4, 60 * 200);
-            Assert.GreaterOrEqual(made, 0, SimTestKit.Dump(sim));
-            Assert.IsNull(Job(sim), "다 만들면 작업이 사라진다");
-            var spot = Stock.SpotFor(sim.State, sim.Context, "bed_basic");
-            Assert.AreEqual(4, sim.State.FloorAt(spot.Id).Items.Count, "자기 재고 칸에 쌓인다");
-        }
-    }
-
-    /// <summary>매장 주문·출고·관계도.</summary>
-    public class RetailTests
-    {
-        DataSet _d;
-
-        [SetUp]
-        public void SetUp() => _d = TestData.Load();
-
-        [Test]
-        public void Retailer_OrdersSmall_FromOwnLineup()
-        {
-            var sim = OwnKit.Open(_d);
-            sim.State.Cash = 0;
-            var def = _d.Retail.Retailer("shop_sunny");
-            OwnKit.Days(sim, def.IntervalDays.Max + 1);
-            var o = sim.State.Orders.FirstOrDefault(x => x.Kind == OrderKind.Retail);
-            Assert.IsNotNull(o);
-            Assert.AreEqual("bed_basic", o.ProductId, "출시한 모델만 주문한다");
-            Assert.That(o.Qty, Is.InRange(def.Qty.Min, def.Qty.Max));
-            Assert.AreEqual(_d.Business.Model("bed_basic").Price, o.UnitFee);
-        }
-
-        [Test]
-        public void Order_ShipsFromStock_PaysAndRaisesRelation()
-        {
-            var sim = new Simulation(_d, Simulation.NewGame(_d, 3));
-            var s = sim.State;
-            RetailSystem.Open(s, sim.Context);
-            OwnKit.Silence(sim);
-            sim.Enqueue(new SetTargetStockCommand("bed_basic", 0));
-            OwnKit.PutStock(sim, "bed_basic", 2);
-            var o = OwnKit.Retail(sim, "bed_basic", 2, 6);
-            long cash = s.Cash;
-            double rel = Stock.Retailer(s, "shop_sunny").Relation;
-            int n = SimTestKit.RunUntil(sim, () => o.State == OrderState.Done, 12 * 200);
-            Assert.GreaterOrEqual(n, 0, SimTestKit.Dump(sim));
-            Assert.Less(s.TotalDays, 6, "재고에서 바로 나가므로 납기보다 빠르다");
-            Assert.AreEqual(cash + 2 * o.UnitFee, s.Cash);
-            Assert.AreEqual(2, s.OwnSold);
-            Assert.AreEqual(rel + _d.Retail.Rules.OnTime, Stock.Retailer(s, "shop_sunny").Relation);
-            Assert.AreEqual(0, s.DeliveredSubcontract, "하청 납품으로 세지 않는다");
-        }
-
-        [Test]
-        public void Stock_GoesToEarliestDue()
-        {
-            var sim = OwnKit.Open(_d);
-            OwnKit.Silence(sim);
-            var late = OwnKit.Retail(sim, "bed_basic", 1, 20);
-            var early = OwnKit.Retail(sim, "bed_basic", 1, 10);
-            OwnKit.PutStock(sim, "bed_basic", 1);
-            OwnKit.Days(sim, 0.1);
-            Assert.AreEqual(0, Stock.Unfilled(sim.State, early));
-            Assert.AreEqual(1, Stock.Unfilled(sim.State, late));
-        }
-
-        [Test]
-        public void Overdue_CancelsOrder_ReturnsStock_DropsRelation()
-        {
-            var sim = OwnKit.Open(_d);
-            OwnKit.Silence(sim);
+            var sim = OwnKit.Quiet(_d);
             var s = sim.State;
             s.Cash = 0;
-            OwnKit.PutStock(sim, "bed_basic", 1);
+            OwnKit.PutFinished(sim, "bed_basic", 1);
+            OwnKit.Days(sim, 0.05);
+            Assert.AreEqual(1, Stock.Free(s, "bed_basic"));
+            var late = OwnKit.Retail(sim, "bed_basic", 1, 5);
+            var early = OwnKit.Retail(sim, "bed_basic", 1, 3);
+            OwnKit.Days(sim, 0.05);
+            Assert.AreEqual(1, Stock.Gathered(s, early), "납기가 빠른(순위가 높은) 주문부터");
+            Assert.AreEqual(0, Stock.Gathered(s, late));
+        }
+
+        [Test]
+        public void Truck_LoadsFromZone_PaysAndRaisesRelation()
+        {
+            var sim = OwnKit.Quiet(_d, 3, true);
+            var s = sim.State;
+            s.Cash = 0;
+            OwnKit.PutFinished(sim, "bed_basic", 2);
             var o = OwnKit.Retail(sim, "bed_basic", 2, 2);
             double rel = Stock.Retailer(s, "shop_sunny").Relation;
-            OwnKit.Days(sim, 1);
-            Assert.AreEqual(0, Stock.Free(s, "bed_basic"), "있는 재고는 배정됨");
-            OwnKit.Days(sim, 2 + _d.Retail.Rules.CancelAfterDays);
+            int n = SimTestKit.RunUntil(sim, () => o.State == OrderState.Done, 20 * 200);
+            Assert.GreaterOrEqual(n, 0, SimTestKit.Dump(sim));
+            Assert.AreEqual(2 * o.UnitFee, s.Cash);
+            Assert.AreEqual(rel + _d.Retail.Rules.OnTime, Stock.Retailer(s, "shop_sunny").Relation);
+            Assert.AreEqual(0, s.Items.Count(i => i.State != ItemState.Loaded));
+        }
+
+        [Test]
+        public void Overdue_Cancels_ZoneItemsBecomeStock()
+        {
+            var sim = OwnKit.Quiet(_d);
+            var s = sim.State;
+            s.Cash = 0;
+            OwnKit.PutFinished(sim, "bed_basic", 1);
+            var o = OwnKit.Retail(sim, "bed_basic", 2, 1);
+            double rel = Stock.Retailer(s, "shop_sunny").Relation;
+            OwnKit.Days(sim, 0.5);
+            Assert.AreEqual(1, Stock.Gathered(s, o));
+            OwnKit.Days(sim, o.PickupDay + _d.Retail.Rules.CancelAfterDays + 1.5 - s.TotalDays);
             Assert.IsNull(s.Order(o.Id));
-            Assert.AreEqual(1, Stock.Free(s, "bed_basic"), "배정한 재고가 돌아온다");
+            Assert.AreEqual(1, Stock.Free(s, "bed_basic"), "모인 완성품은 재고로 돌아온다");
             Assert.AreEqual(rel + _d.Retail.Rules.Cancel, Stock.Retailer(s, "shop_sunny").Relation);
             Assert.IsFalse(s.Trucks.Any(t => t.OrderId == o.Id));
         }
 
         [Test]
-        public void LowRelation_PausesRetailer_ThenReturns()
+        public void Materials_BoughtForOrders_AndBaseStock_WithinCashReserve()
         {
-            var sim = OwnKit.Open(_d);
+            var sim = OwnKit.Quiet(_d);
             var s = sim.State;
-            s.Cash = 0;
-            var r = Stock.Retailer(s, "shop_sunny");
-            r.Relation = _d.Retail.Rules.PauseBelow + 1;
-            OwnKit.Silence(sim);
-            OwnKit.Retail(sim, "bed_basic", 1, 0);
-            OwnKit.Days(sim, _d.Retail.Rules.CancelAfterDays + 1.01);
-            Assert.GreaterOrEqual(r.PausedUntil, 0, "거래를 쉰다");
-            Assert.IsTrue(OwnKit.Drain(sim).Any(e => e is RetailerPaused));
-            r.NextOrderDay = 0;
-            OwnKit.Days(sim, _d.Retail.Rules.PauseDays - 2);
-            Assert.IsFalse(s.Orders.Any(o => o.Kind == OrderKind.Retail));
-            OwnKit.Days(sim, 4);
-            Assert.AreEqual(_d.Retail.Rules.PauseReturn, r.Relation, 1e-9);
+            int cost = _d.Business.Model("bed_basic").MaterialCost;
+            var o = OwnKit.Retail(sim, "bed_basic", 3, 4);
+            OwnKit.Do(sim, new SetBaseStockCommand("bed_basic", 2));
+            long cash = s.Cash;
+            OwnKit.Days(sim, 1.01);
+            Assert.AreEqual(cash - 5L * cost, s.Cash, "주문 3 + 기본 보유량 2");
+            Assert.AreEqual(3, Stock.Covered(s, o), "주문 몫이 먼저");
+            Assert.AreEqual(2, Stock.Restock(s, "bed_basic").Qty, "남는 2개는 기본 보유량 채우기");
+            OwnKit.Days(sim, 1);
+            Assert.AreEqual(cash - 5L * cost, s.Cash, "더 사지 않는다");
+
+            var poor = OwnKit.Quiet(_d, 2);
+            poor.State.Cash = _d.Business.Stock.CashReserve + cost + 10;
+            var p = OwnKit.Retail(poor, "bed_basic", 3, 4);
+            OwnKit.Days(poor, 1.01);
+            Assert.AreEqual(1, Stock.Covered(poor.State, p), "현금 하한을 남긴다");
+            poor.State.Cash = _d.Business.Stock.CashReserve;
+            OwnKit.Days(poor, 1);
+            Assert.IsTrue(OwnKit.Drain(poor).Any(e => e is MaterialsNoCash));
         }
 
         [Test]
-        public void NewModel_SavesAndPlaysDeterministically()
+        public void BaseStock_IsBottomRank_AndCannotMoveOrGroup()
         {
-            Simulation Make() { var m = new Simulation(_d, Simulation.NewGame(_d, 9)); RetailSystem.Open(m.State, m.Context); return m; }
-            var a = Make();
-            var b = Make();
-            OwnKit.Days(a, 30);
-            OwnKit.Days(b, 30);
-            Assert.AreEqual(SaveCodec.Fingerprint(a.State), SaveCodec.Fingerprint(b.State));
-            var c = new Simulation(_d, SaveCodec.Deserialize(SaveCodec.Serialize(a.State), out _).State);
-            OwnKit.Days(a, 20);
-            OwnKit.Days(c, 20);
-            Assert.IsTrue(a.State.Orders.Any(o => o.Kind != OrderKind.Subcontract), "자사 모델이 도는 상태여야 의미가 있다");
-            Assert.AreEqual(SaveCodec.Fingerprint(a.State), SaveCodec.Fingerprint(c.State));
+            var sim = OwnKit.Quiet(_d);
+            var s = sim.State;
+            OwnKit.Do(sim, new SetBaseStockCommand("bed_basic", 3));
+            OwnKit.Days(sim, 1.01);
+            var job = Stock.Restock(s, "bed_basic");
+            Assert.IsNotNull(job);
+            var o = OwnKit.Retail(sim, "bed_basic", 1, 5);
+            OwnKit.Days(sim, 0.05);
+            Assert.Less(OrderPriority.Rank(s, o.Id), OrderPriority.Rank(s, job.Id), "기본 보유량 채우기는 늘 맨 아래");
+            OwnKit.Do(sim, new MoveOrderCommand(job.Id, -1));
+            OwnKit.Do(sim, new GroupOrdersCommand(o.Id, job.Id));
+            Assert.Less(OrderPriority.Rank(s, o.Id), OrderPriority.Rank(s, job.Id));
+            Assert.AreEqual(1, OrderPriority.UserGroups(s));
+        }
+
+        [Test]
+        public void BaseStock_Clamped()
+        {
+            var sim = OwnKit.Quiet(_d);
+            OwnKit.Do(sim, new SetBaseStockCommand("bed_basic", 99));
+            Assert.AreEqual(_d.Business.Stock.MaxPerModel, Stock.Model(sim.State, "bed_basic").BaseStock);
+            OwnKit.Do(sim, new SetBaseStockCommand("bed_basic", -3));
+            Assert.AreEqual(0, Stock.Model(sim.State, "bed_basic").BaseStock);
+        }
+
+        [Test]
+        public void BaseStockItems_MoveToNewOrder()
+        {
+            var sim = OwnKit.Quiet(_d);
+            var s = sim.State;
+            OwnKit.Do(sim, new SetBaseStockCommand("bed_basic", 2));
+            OwnKit.Days(sim, 1.01);
+            var job = Stock.Restock(s, "bed_basic");
+            Assert.AreEqual(2, job.Qty);
+            OwnKit.Do(sim, new SetBaseStockCommand("bed_basic", 0));
+            var o = OwnKit.Retail(sim, "bed_basic", 2, 4);
+            OwnKit.Days(sim, 0.05);
+            Assert.AreEqual(2, Stock.Covered(s, o), "만드는 중인 보유량 몫은 주문 몫이 된다");
+            Assert.IsNull(Stock.Restock(s, "bed_basic"));
         }
     }
 
-    /// <summary>옛 버전 세이브 (Fixtures/save_v1.json은 M1 코드로 만든 실제 세이브).</summary>
-    public class SaveMigrationTests
+    /// <summary>일 고르기·대차·묶음·팀 공정 시나리오 (M2R C).</summary>
+    public class WorkPickTests
+    {
+        DataSet _d;
+
+        [SetUp]
+        public void SetUp() => _d = TestData.LoadReal();
+
+        [Test]
+        public void Unloader_UsesNearestEmptyCart_NotCutterMiddle()
+        {
+            var sim = OwnKit.Quiet(_d, 1, true);
+            var s = sim.State;
+            s.Cash = 0;
+            var o = OwnKit.Retail(sim, "bed_basic", 3, 4);
+            s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Material, OrderId = o.Id, ArriveDay = 0.2, Remaining = 3 });
+            int middle = s.CartAt("st_cut.in").Id;
+            bool restock = false, middleLoaded = false;
+            int n = SimTestKit.RunUntil(sim, () =>
+            {
+                foreach (var w in s.Workers) if (w.Task != null && w.Task.Kind == HaulKind.Restock) restock = true;
+                var mc = s.Cart(middle);
+                if (mc != null && !mc.IsEmpty && mc.SpotId != "st_cut.in") middleLoaded = true;
+                return s.Items.Count(i => i.OrderId == o.Id && i.StepIndex >= 1) >= 1;
+            }, 8 * 200);
+            Assert.GreaterOrEqual(n, 0, SimTestKit.Dump(sim));
+            Assert.IsFalse(restock, "가공기 가운데 대차를 끌고 가서 싣지 않는다");
+            Assert.IsFalse(middleLoaded, "가운데 대차는 파렛트 앞에서 실리지 않는다");
+        }
+
+        [Test]
+        public void TopOrderAtAssembly_BothWorkersAssembleAndPack()
+        {
+            var sim = OwnKit.Quiet(_d, 1, true); // 실제 시작 2명: 가공·조립 담당
+            var s = sim.State;
+            s.Cash = 0;
+            var first = OwnKit.Retail(sim, "bed_basic", 7, 3);
+            var second = OwnKit.Retail(sim, "bed_basic", 3, 4, "shop_maru");
+            int left = 7 - OwnKit.Load(sim, "st_asm.in", first, "bed_basic", 2, 7);
+            left -= OwnKit.Load(sim, "st_edge.out", first, "bed_basic", 2, left);
+            Assert.AreEqual(0, left, "시험 준비: 7개가 조립 앞에 있어야 한다");
+            sim.Enqueue(new DebugAddMaterialCommand("bed_basic", 3, second.PickupDay, second.Id));
+            int atCut = 0;
+            int n = SimTestKit.RunUntil(sim, () =>
+            {
+                foreach (var w in s.Workers)
+                    if (w.Task == null && w.State == WorkerState.Working && w.TargetStation != null && s.Station(w.TargetStation).Process == "cut") atCut++;
+                return s.Items.Count(i => i.OrderId == first.Id && !ProductionOps.IsFinished(_d, i)) == 0;
+            }, 40 * 200);
+            Assert.GreaterOrEqual(n, 0, SimTestKit.Dump(sim));
+            Assert.AreEqual(0, atCut, "1순위를 다 포장할 때까지 아무도 가공(2순위)으로 가지 않는다");
+            int done = SimTestKit.RunUntil(sim, () => s.Items.Any(i => i.OrderId == second.Id && i.StepIndex >= 1), 10 * 200);
+            Assert.GreaterOrEqual(done, 0, "그다음 2순위를 한다\n" + SimTestKit.Dump(sim));
+        }
+
+        [Test]
+        public void GroupedOrders_ProgressAsOne()
+        {
+            var sim = OwnKit.Quiet(_d, 1, true);
+            var s = sim.State;
+            s.Cash = 0;
+            var a = OwnKit.Retail(sim, "bed_basic", 2, 4);
+            var b = OwnKit.Retail(sim, "bed_basic", 2, 5, "shop_maru");
+            sim.Enqueue(new DebugAddMaterialCommand("bed_basic", 2, a.PickupDay, a.Id));
+            sim.Enqueue(new DebugAddMaterialCommand("bed_basic", 2, b.PickupDay, b.Id));
+            OwnKit.Do(sim, new GroupOrdersCommand(a.Id, b.Id));
+            Assert.AreEqual(OrderPriority.Rank(s, a.Id), OrderPriority.Rank(s, b.Id), "한 묶음");
+            bool mixed = false;
+            double bStarted = -1, aPacked = -1;
+            int n = SimTestKit.RunUntil(sim, () =>
+            {
+                foreach (var c in s.Carts)
+                    if (c.Items.Any(id => s.Item(id).OrderId == a.Id) && c.Items.Any(id => s.Item(id).OrderId == b.Id)) mixed = true;
+                if (bStarted < 0 && s.Items.Any(i => i.OrderId == b.Id && i.StepIndex >= 1)) bStarted = s.TotalDays;
+                if (aPacked < 0 && (a.ReadyDay >= 0 || a.State == OrderState.Done)) aPacked = s.TotalDays;
+                return (a.State == OrderState.Done || a.ReadyDay >= 0) && (b.State == OrderState.Done || b.ReadyDay >= 0); // 둘 다 다 모임
+            }, 60 * 200);
+            Assert.GreaterOrEqual(n, 0, SimTestKit.Dump(sim));
+            Assert.IsTrue(mixed, "묶음은 한 대차에 함께 실려 간다");
+            Assert.GreaterOrEqual(bStarted, 0);
+            Assert.Less(bStarted, aPacked, "주문 1을 다 끝낸 뒤에야 주문 2를 시작하지 않는다 (한 묶음으로 함께 흐른다)");
+        }
+
+        [Test]
+        public void RealGame_ThreeMonths_TeamsNeverSwap([Values(1ul, 2ul, 3ul)] ulong seed)
+        {
+            var sim = new Simulation(_d, Simulation.NewGame(_d, seed));
+            OwnKit.Crew(sim, "st_asm", "st_asm", "st_pack", "st_pack");
+            var counter = new SwapCounter();
+            var ev = new List<SimEvent>();
+            var s = sim.State;
+            for (int k = 0; k < 84 * 200; k++)
+            {
+                sim.Step(_d.Config.SimStep);
+                counter.Step(sim);
+                if (k % 4 == 0) SimTestKit.AssertNoCartOverlap(sim);
+                sim.DrainEvents(ev);
+                foreach (var e in ev) if (e is StallWarning) Assert.Fail($"{s.TotalDays:F1}일 멈춤\n" + SimTestKit.Dump(sim));
+                ev.Clear();
+            }
+            Assert.AreEqual(0, counter.Swaps, "역할 뒤바뀜:\n" + string.Join("\n", counter.Notes));
+            Assert.Greater(s.OrdersDone, 3, "실제로 주문을 쳐내야 의미가 있다");
+        }
+    }
+
+    /// <summary>세이브 버전 (M2R: 출시 전이라 이전 세이브는 변환하지 않는다).</summary>
+    public class SaveVersionTests
     {
         const string V1 = "Assets/Tests/EditMode/Fixtures/save_v1.json";
 
         [Test]
-        public void V1_LoadsAndKeepsPlaying()
+        public void OldSave_IsIncompatible()
         {
-            var d = TestData.LoadReal();
             string json = File.ReadAllText(V1);
             StringAssert.StartsWith("{\"Version\":1,", json);
-            var file = SaveCodec.Deserialize(json, out string err);
+            Assert.IsNull(SaveCodec.Deserialize(json, out string err));
+            Assert.AreEqual(SaveCodec.IncompatibleError, err);
+            Assert.IsNull(SaveCodec.Deserialize("{\"Version\":2,\"State\":{}}", out err));
+            Assert.AreEqual(SaveCodec.IncompatibleError, err);
+        }
+
+        [Test]
+        public void CurrentSave_RoundTrips_AndPlaysDeterministically()
+        {
+            var d = TestData.LoadReal();
+            var a = new Simulation(d, Simulation.NewGame(d, 9));
+            OwnKit.Days(a, 30);
+            var c = new Simulation(d, SaveCodec.Deserialize(SaveCodec.Serialize(a.State), out string err).State);
             Assert.IsNull(err);
-            Assert.AreEqual(SaveCodec.CurrentVersion, file.Version);
-            var s = file.State;
-            Assert.AreEqual(s.Orders.Where(o => o.State == OrderState.Done).Sum(o => o.Qty), s.DeliveredSubcontract, "끝난 하청을 센다");
-            Assert.Greater(s.DeliveredSubcontract, 0);
-            var sim = new Simulation(d, s);
-            Assert.AreEqual(d.Business.Models.Length, s.Models.Count);
-            Assert.AreEqual(d.Retail.Retailers.Length, s.Retailers.Count);
-            int days = (int)s.TotalDays;
-            for (int i = 0; i < 30 * 200; i++)
-            {
-                sim.Step(d.Config.SimStep);
-                SimTestKit.AssertNoCartOverlap(sim);
-            }
-            Assert.IsTrue(s.OwnModelsOpen, "조건을 이미 넘겼으면 하루 안에 열린다");
-            Assert.Greater(s.TotalDays, days + 29);
-            Assert.IsFalse(OwnKit.Drain(sim).Any(e => e is StallWarning));
+            OwnKit.Days(a, 20);
+            OwnKit.Days(c, 20);
+            Assert.IsTrue(a.State.Orders.Any(o => o.Kind == OrderKind.Retail), "도매 주문이 도는 상태여야 의미가 있다");
+            Assert.AreEqual(SaveCodec.Fingerprint(a.State), SaveCodec.Fingerprint(c.State));
         }
     }
 
-    /// <summary>자사 모델까지 하는 실제 플레이 장시간 테스트: 멈춤 0·겹침 0.</summary>
+    /// <summary>실제 게임 장시간 테스트 (가구점 주문만): 멈춤 0·겹침 0.</summary>
     public class OwnModelSoakTests
     {
         [Test]
         public void ThreeMonths_NoStall_NoOverlap([Values(2, 3, 4, 5, 6)] int crew, [Values(1ul, 2ul)] ulong seed)
         {
-            var d = TestData.Load();
-            var s = Simulation.NewGame(d, seed);
-            var sim = new Simulation(d, s);
-            if (crew < 4) s.Workers.RemoveAll(w => w.Assignment == "st_pack" || (crew == 2 && w.Assignment == "st_edge"));
-            for (int i = 4; i < crew; i++) LogisticsSoakTests.AddWorker(sim, d, i == 4 ? "st_cut" : "st_asm");
-            RetailSystem.Open(s, sim.Context);
-            s.OwnSold = 100;
-            s.Cash = 20000;
+            var d = TestData.LoadReal();
+            var sim = new Simulation(d, Simulation.NewGame(d, seed));
+            var s = sim.State;
+            string[] all = { "st_cut", "st_asm", "st_edge", "st_pack", "st_cut", "st_asm" };
+            OwnKit.Crew(sim, all.Take(crew).ToArray());
             var ev = new List<SimEvent>();
             for (int k = 0; k < 84 * 200; k++)
             {
@@ -497,10 +571,9 @@ namespace SofaSoGood.Tests
                 sim.DrainEvents(ev);
                 foreach (var e in ev) if (e is StallWarning) Assert.Fail($"{s.TotalDays:F1}일 멈춤\n" + SimTestKit.Dump(sim));
                 ev.Clear();
-                foreach (var m in s.Models) if (m.Unlocked && m.Slot < 0) sim.Enqueue(new LaunchModelCommand(m.ModelId));
-                if (s.Offers.Count > 0 && AcceptOfferCommand.CanAccept(s, sim.Factory) && s.OpenOrderCount() < 1) sim.Enqueue(new AcceptOfferCommand(s.Offers[0].Id));
             }
-            Assert.Greater(s.OwnSold, 100, "자사 모델이 팔려야 한다");
+            Assert.Greater(s.OrdersDone, 3, "주문을 쳐내야 한다");
+            Assert.AreEqual(0, s.Orders.Count(o => o.Kind == OrderKind.Retail && o.State == OrderState.Late), "늦은 주문 없음");
         }
     }
 }

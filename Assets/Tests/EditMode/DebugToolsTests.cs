@@ -15,7 +15,7 @@ namespace SofaSoGood.Tests
 
         Simulation New(bool debug)
         {
-            var s = Simulation.NewGame(_data, 4);
+            var s = SimTestKit.NewGame(_data, 4);
             s.FirstOfferDone = true;
             return new Simulation(_data, s) { AllowDebug = debug };
         }
@@ -53,10 +53,10 @@ namespace SofaSoGood.Tests
             var sim = New(true);
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 24, 20));
             int perDay = (int)System.Math.Round(_data.Config.SecondsPerDay / _data.Config.SimStep);
-            for (int i = 0; i < perDay * 3; i++) sim.Step(_data.Config.SimStep);
+            for (int i = 0; i < perDay * 4; i++) sim.Step(_data.Config.SimStep); // M2R: 빈 대차에 실어 대기 칸을 거쳐 들어가 첫 가공이 조금 늦다
             var cut = sim.State.Station("st_cut");
             var lane = sim.State.Station("st_cut2"); // 가공 라인의 두 번째 자리
-            Assert.Greater(cut.LastDayDone + cut.DayDone + lane.LastDayDone + lane.DayDone, 0, "가공이 무언가 끝냈다");
+            Assert.Greater(cut.LastDayDone + cut.DayDone + lane.LastDayDone + lane.DayDone, 0, "가공이 무언가 끝냈다\n" + SimTestKit.Dump(sim));
             Assert.That(sim.State.Stations.All(st => st.LastDayUtilization >= 0 && st.LastDayUtilization <= 1));
             Assert.That(sim.State.Stations.Any(st => st.LastDayUtilization > 0), "어제 가동률이 잡힌다");
             Assert.Less(cut.DayBusySeconds, _data.Config.SecondsPerDay + 1e-6);

@@ -5,8 +5,9 @@ using SofaSoGood.Core.Sim;
 namespace SofaSoGood.Core.Systems
 {
     /// <summary>
-    /// 담당 우선순위 판단 (M1.10R, SPEC 7.3, docs/specs/M1R-logistics.md 15장).
-    /// a. 자기 담당 공정에 일(투입 대차의 물건, 처리 중 물건, 당겨 올 수 있는 앞 공정 완료품, 자재 싣기·출고 이동)이 있으면 그 일만 한다.
+    /// 담당 우선순위 판단 (M1.10R, SPEC 7.3, docs/specs/M1R-logistics.md 15장, M2R: docs/specs/M2.md 9장).
+    /// 일을 고르는 기준: 주문 순위 → 같은 순위 안에서는 완성에 가까운 공정(포장 → 조립 → 엣지 → 가공) → 담당 → 거리.
+    /// a. 자기 담당 공정이 그 기준으로 가장 앞이면(더 앞선 공정에 할 일이 없으면) 담당 일을 한다.
     /// b. 없으면 공정 순서(가공 → 엣지 → 조립 → 포장)로 일이 있는 곳을 찾아 돕는다 (State.Multitask가 false면 돕지 않는다).
     /// c. 도우러 간 곳에서는 맡은 대차 한 묶음(조립·포장은 1건)을 끝낼 때까지 머문다. 그 뒤 a부터 다시.
     /// d. 담당이 없는 직원은 b만 한다. 할 일이 없으면 담당 공정을 미리 준비(앞 공정 옆에서 빈 대차로 대기)하거나 자기 자리에서 쉰다.
@@ -23,7 +24,9 @@ namespace SofaSoGood.Core.Systems
             // 서 있는 작업대에서 다 만든 2인 물건은 만든 사람이 옮긴다
             int here = w.TargetStation == null ? -1 : WorkerOps.StationIndex(ctx.Factory, w.TargetStation);
             if (here >= 0 && StandsAt(s, w, here) && TryMoveFinished(s, ctx, w, here)) return;
-            // c. 도우러 간 곳의 한 묶음
+            var order = s.Multitask ? HelpOrder(s, ctx, w) : null;
+            // c. 도우러 간 곳의 한 묶음 (팀 공정이면, 또는 대차 한 묶음 중에 더 앞선 일이 생겼으면 그만둔다. 조립·포장 1건은 끝까지 한다)
+            if (w.HelpIndex >= 0 && (Reserved(s, ctx, w.HelpIndex, w) || (order != null && !OneItemBundle(ctx, w.HelpIndex) && BetterWork(s, ctx, w, order, w.HelpIndex)))) EndHelp(w);
             if (w.HelpIndex >= 0)
             {
                 // 담당 공정에 물건이 오고 있으면 그 전에 돌아올 수 있을 때만 이어서 돕는다
@@ -35,6 +38,15 @@ namespace SofaSoGood.Core.Systems
             int own = WorkerOps.StationIndex(ctx.Factory, w.Assignment);
             // 팀이 들 물건에 짝이 필요하면 먼저
             if (s.Multitask && TryJoinTeamLift(s, ctx, w)) return;
+            // 담당보다 앞선 일 (높은 순위 주문, 같은 순위면 완성에 가까운 공정): 담당 일보다 먼저 한다
+            if (order != null && own >= 0)
+                for (int k = 0; k < order.Length && _helpRank[k] < _helpRank[_helpPos[own]]; k++)
+                {
+                    int i = order[k];
+                    if (i == own || ctx.Spots.MainOf[i] != i || _stRank[i] == int.MaxValue || OwnerFree(s, ctx, i, w, true)) continue;
+                    if (TeamHolds(s, ctx, i, w) || Reserved(s, ctx, i, w)) { if (ServeSupply(s, ctx, w, i, false)) return; continue; }
+                    if (Serve(s, ctx, w, i, true)) return;
+                }
             // a. 자기 담당
             if (own >= 0 && Serve(s, ctx, w, own, false)) return;
             // 둘이 내 포장대로 물건을 들고 오는 중이고 다음 조립이 남았으면, 곧 한 명과 교대해 포장을 돕는다 (조립대까지 갔다 오지 않는다)
@@ -48,7 +60,7 @@ namespace SofaSoGood.Core.Systems
             {
                 // 이어서 하던 2인 공정
                 int role = Role(ctx, w);
-                if (role >= 0 && role != own && Serve(s, ctx, w, role, true)) return;
+                if (role >= 0 && role != own && !Reserved(s, ctx, role, w) && Serve(s, ctx, w, role, true)) return;
                 // 팀에 다음 물건이 예정돼 있으면 흩어지지 않고 그 자리에서 기다린다
                 if (TeamWaits(s, ctx, w))
                 {
@@ -61,7 +73,6 @@ namespace SofaSoGood.Core.Systems
             // b. 높은 순위 주문의 물건이 기다리는 공정부터, 같으면 공정 순서로. 곧 할 담당이 있으면 양보하고 다른 일을 먼저 찾지만, 없으면 그 일이라도 한다
             if (s.Multitask)
             {
-                var order = HelpOrder(s, ctx, w);
                 for (int pass = 0; pass < 2; pass++)
                     for (int k = 0; k < order.Length; k++)
                     {
@@ -69,7 +80,7 @@ namespace SofaSoGood.Core.Systems
                         if (i == own || ctx.Spots.MainOf[i] != i || OwnerFree(s, ctx, i, w, pass == 0)) continue;
                         if (near && _helpDist[i] > ctx.Data.Balance.Logistics.NearWorkTiles) continue;
                         if (!BackInTime(s, ctx, w, i, own, eta)) continue; // 담당 공정에 물건이 오기 전에 돌아올 수 있는 일만
-                        if (TeamHolds(s, ctx, i, w))
+                        if (TeamHolds(s, ctx, i, w) || Reserved(s, ctx, i, w))
                         {
                             // 팀이 하는 공정: 작업은 팀에 맡기고 대차(당겨 오기·출고 이동)만 돕는다
                             if (ServeSupply(s, ctx, w, i, false)) return;
@@ -109,6 +120,16 @@ namespace SofaSoGood.Core.Systems
                 if (merge != null)
                 {
                     StartTask(s, ctx, w, merge);
+                    if (w.Task != null) return;
+                }
+            }
+            // 일 없는 직원: 합친 뒤 치울 자리가 없어 남은 빈 대차를 치운다 (M2R)
+            if (s.Multitask)
+            {
+                var stray = FindStrayEmpty(s, ctx);
+                if (stray != null)
+                {
+                    StartTask(s, ctx, w, stray);
                     if (w.Task != null) return;
                 }
             }
@@ -197,33 +218,83 @@ namespace SofaSoGood.Core.Systems
         int[] _helpOrder = new int[0];
         long[] _helpRank = new long[0];
         int[] _helpDist = new int[0];
+        int[] _stRank = new int[0];
+        int[] _helpPos = new int[0];
 
-        /// <summary>도울 공정을 보는 순서: 그 공정을 기다리는 물건의 주문 순위가 높은 곳부터, 같으면 가까운 곳, 그다음 공정 순서.</summary>
+        /// <summary>
+        /// 팀 공정인지: 담당이 2명 이상인 2인 작업대는 그 팀만 작업하고 짝이 된다 (M2R). w가 그 팀이 아니면 true.
+        /// 대차 공급(당겨 오기·출고 이동)은 누구나 돕는다.
+        /// </summary>
+        static bool Reserved(GameState s, StepContext ctx, int i, Worker w)
+        {
+            if (i < 0) return false;
+            i = ctx.Spots.MainOf[i];
+            if (!IsPairStation(ctx, i)) return false;
+            string id = s.Stations[i].Id;
+            if (w.Assignment == id) return false;
+            int n = 0;
+            for (int k = 0; k < s.Workers.Count; k++) if (!s.Workers[k].Fired && s.Workers[k].Assignment == id) n++;
+            return n >= 2;
+        }
+
+        static bool OneItemBundle(StepContext ctx, int i) => ctx.Spots.StationDrops[i].Count > 0 || Logistics.IsCarryFed(ctx, i);
+
+        /// <summary>도우러 간 공정 cur보다 앞선(순위·공정 순서) 공정에 지금 바로 할 작업이 있는지. HelpOrder를 먼저 불러야 한다.</summary>
+        bool BetterWork(GameState s, StepContext ctx, Worker w, int[] order, int cur)
+        {
+            cur = ctx.Spots.MainOf[cur];
+            if (_stRank[cur] == int.MaxValue) return false;
+            for (int k = 0; k < order.Length && _helpRank[k] < _helpRank[_helpPos[cur]]; k++)
+            {
+                int i = order[k];
+                if (i == cur || ctx.Spots.MainOf[i] != i || _stRank[i] >= _stRank[cur] && _stRank[i] == int.MaxValue || Reserved(s, ctx, i, w) || TeamHolds(s, ctx, i, w)) continue;
+                if (_stRank[i] > _stRank[cur]) continue;
+                foreach (int lane in ctx.Spots.Lanes[i])
+                {
+                    if (!CanWork(s, ctx, lane) || s.Stations[lane].Current < 0 && InputCount(s, ctx.Spots, lane) == 0) continue;
+                    foreach (var p in ctx.Factory.Stations[lane].OperatorSpots) if (Occupant(s, p, w) == null) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 도울 공정을 보는 순서 (M2R): 그 공정을 기다리는 물건의 주문 순위(묶음은 하나) → 같으면 완성에 가까운 공정(포장 → 조립 → 엣지 → 가공) → 담당 → 가까운 곳.
+        /// 기다리는 물건이 없는 공정은 맨 뒤. 공정별 순위는 _stRank, 정렬 위치는 _helpPos에 남긴다.
+        /// </summary>
         int[] HelpOrder(GameState s, StepContext ctx, Worker w)
         {
             var order = ProcessOrder(ctx);
             int n = order.Length;
-            if (_helpOrder.Length != n) { _helpOrder = new int[n]; _helpRank = new long[n]; _helpDist = new int[n]; }
+            if (_helpOrder.Length != n) { _helpOrder = new int[n]; _helpRank = new long[n]; _helpDist = new int[n]; _stRank = new int[n]; _helpPos = new int[n]; }
             EnsurePlanDist(ctx.Map);
             Logistics.DistanceMap(ctx.Map, w.Tile, _planDist);
             for (int k = 0; k < n; k++)
             {
-                int rank = s.OrderQueue.Count < 2 ? 0 : int.MaxValue;
+                int rank = int.MaxValue;
                 string process = s.Stations[order[k]].Process;
-                for (int j = 0; j < s.Items.Count && s.OrderQueue.Count >= 2; j++)
+                bool final = Logistics.IsFinalStation(ctx, order[k]);
+                for (int j = 0; j < s.Items.Count; j++)
                 {
                     var it = s.Items[j];
-                    if (it.State == ItemState.Loaded || ProductionOps.NextProcess(ctx.Data, it) != process) continue;
+                    if (it.State == ItemState.Loaded) continue;
+                    string next = ProductionOps.NextProcess(ctx.Data, it);
+                    if (next == null ? !final || it.Landed : next != process) continue; // 마지막 공정: 완성품 구역에 아직 안 놓인 완성품도 그 공정의 일 (출고 이동)
                     int r = OrderPriority.Rank(s, it.OrderId);
+                    if (r == int.MaxValue) r = int.MaxValue - 1; // 순위 목록 밖의 물건 (디버그 자재)
                     if (r < rank) rank = r;
                 }
+                _stRank[order[k]] = rank;
                 _helpDist[order[k]] = WalkTo(ctx, order[k]);
-                long key = rank * 1000L + _helpDist[order[k]];
+                long rk = rank == int.MaxValue ? 1L << 20 : System.Math.Min(rank, (1 << 20) - 1);
+                bool mine = w.Assignment == s.Stations[order[k]].Id;
+                long key = ((rk * 16 + (15 - System.Math.Min(k, 15))) * 2 + (mine ? 0 : 1)) * 1000L + System.Math.Min(_helpDist[order[k]], 999);
                 int at = k;
                 for (; at > 0 && _helpRank[at - 1] > key; at--) { _helpRank[at] = _helpRank[at - 1]; _helpOrder[at] = _helpOrder[at - 1]; }
                 _helpRank[at] = key;
                 _helpOrder[at] = order[k];
             }
+            for (int k = 0; k < n; k++) _helpPos[_helpOrder[k]] = k;
             return _helpOrder;
         }
 
@@ -434,7 +505,8 @@ namespace SofaSoGood.Core.Systems
                         var move = FindHandCarry(s, ctx, w, down) ?? Logistics.FindFetchNow(s, ctx, down, w);
                         if (move != null) return move;
                     }
-                    var t = up < 0 ? (Logistics.FindStagedSwap(s, ctx, i) ?? FindHandCarry(s, ctx, w, i) ?? Logistics.FindRestock(s, ctx, i)) : FindHandCarry(s, ctx, w, i) ?? Logistics.FindFetchNow(s, ctx, i, w);
+                    // 첫 공정: 미리 실은 대차 → 손으로 → 가장 가까운 빈 대차에 실어 대기 칸에 (M2R) → 그런 대차가 없을 때만 투입 대차를 끌고 가서 싣기
+                    var t = up < 0 ? (Logistics.FindStagedSwap(s, ctx, i) ?? FindHandCarry(s, ctx, w, i) ?? Logistics.FindPrestage(s, ctx, w) ?? (Logistics.HasSpareEmptyCart(s, ctx) ? null : Logistics.FindRestock(s, ctx, i))) : FindHandCarry(s, ctx, w, i) ?? Logistics.FindFetchNow(s, ctx, i, w);
                     if (t != null) return t;
                 }
             }

@@ -1,2 +1,2 @@
-{ "meanDaysBetweenOffers": 4.0, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1, "firstOfferOnDay": 0,
+{ "enabled": false, "meanDaysBetweenOffers": 4.0, "offerExpireDays": 4, "maxOpenOffers": 4, "materialTruckDelayDays": 1, "firstOfferOnDay": 0,
   "firstOffer": { "client": "client_a", "product": "bed", "qty": [2, 3], "leadDays": [20, 24], "materialDelayDays": 0 } }

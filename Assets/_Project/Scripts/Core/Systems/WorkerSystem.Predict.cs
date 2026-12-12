@@ -124,7 +124,7 @@ namespace SofaSoGood.Core.Systems
         /// </summary>
         bool TryAwait(GameState s, StepContext ctx, Worker w, int i, double within)
         {
-            if (i < 0 || ctx.Spots.MainOf[i] != i || MachineDown(s, ctx, i) || InputCount(s, ctx.Spots, i) > 0) return false;
+            if (i < 0 || ctx.Spots.MainOf[i] != i || MachineDown(s, ctx, i) || InputCount(s, ctx.Spots, i) > 0 || Reserved(s, ctx, i, w)) return false;
             if (s.SinceProgress > ctx.Data.Balance.Logistics.ClearStuckSeconds) return false; // 막혀 있으면 자리를 차지하지 않는다
             if (ArrivalSeconds(s, ctx, i, out var carrier) > within || carrier == null || carrier == w) return false;
             string id = s.Stations[i].Id;

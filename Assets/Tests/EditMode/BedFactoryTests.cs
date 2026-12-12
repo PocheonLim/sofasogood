@@ -97,7 +97,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void OneBed_MaterialToShipping_PairRules_OrthogonalSpots_NoWalkingOnObjects()
         {
-            var s = Simulation.NewGame(_data, 1);
+            var s = SimTestKit.NewGame(_data, 1);
             var sim = new Simulation(_data, s) { AllowDebug = true };
             var ctx = sim.Context;
             var offer = new Offer { Id = s.NextOfferId++, ClientId = "client_a", ProductId = "bed", Qty = 1, UnitFee = 100, LeadDays = 22, ExpireDay = s.TotalDays + 10 };

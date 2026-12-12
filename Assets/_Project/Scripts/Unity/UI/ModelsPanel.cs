@@ -10,8 +10,8 @@ using UnityEngine.UIElements;
 namespace SofaSoGood.Unity.UI
 {
     /// <summary>
-    /// 모델 패널 (M2): HUD의 "모델" 버튼으로 연다. 위는 자사 모델(재고·목표 재고·출시·단종)과 묶인 자재비, 아래는 매장(관계도·최근 주문).
-    /// 사업이 열리기 전에는 여는 조건을 보여 준다. 상태가 바뀔 때만 다시 그린다.
+    /// 모델 패널 (M2R): HUD의 "모델" 버튼으로 연다. 위는 자사 모델(재고와 기본 보유량 하나), 아래는 거래처 가구점(관계도·최근 주문).
+    /// 잠긴 모델·가구점은 여는 조건(주문 완료 수)을 보여 준다. 상태가 바뀔 때만 다시 그린다.
     /// </summary>
     public sealed class ModelsPanel
     {
@@ -67,10 +67,10 @@ namespace SofaSoGood.Unity.UI
             if (!Visible) return;
             var s = _sim.State;
             _sb.Clear();
-            _sb.Append((int)Math.Floor(s.TotalDays + 1e-9)).Append(s.OwnModelsOpen).Append(s.OwnSold).Append('|').Append(s.DeliveredSubcontract).Append('|').Append(s.MonthMaterials);
+            _sb.Append(Stock.Week(s, _sim.Data)).Append('|').Append(s.OrdersDone);
             foreach (var m in s.Models)
-                _sb.Append('|').Append(m.Unlocked).Append(m.Slot).Append(m.Retiring).Append(m.ManualTarget).Append(',').Append(Stock.Free(s, m.ModelId)).Append(',').Append(Stock.Making(s, m.ModelId)).Append(',').Append(Stock.InHouse(s, m.ModelId));
-            foreach (var r in s.Retailers) _sb.Append('|').Append(r.Open).Append(r.Relation).Append(',').Append(r.PausedUntil);
+                _sb.Append('|').Append(m.Unlocked).Append(m.Slot).Append(',').Append(m.BaseStock).Append(',').Append(Stock.Free(s, m.ModelId));
+            foreach (var r in s.Retailers) _sb.Append('|').Append(r.Open).Append((int)Math.Round(r.Relation)).Append(',').Append(r.PausedUntil);
             foreach (var o in s.Orders) if (o.Kind == OrderKind.Retail) _sb.Append('|').Append(o.Id).Append((int)o.State);
             string sig = _sb.ToString();
             if (sig == _sig) return;
@@ -81,29 +81,14 @@ namespace SofaSoGood.Unity.UI
         void Rebuild()
         {
             var s = _sim.State;
-            var d = _sim.Data;
             _list.Clear();
-            if (!s.OwnModelsOpen)
-            {
-                var u = d.Business.Unlock;
-                _list.Add(Text(Loc.Get("ui.models.locked", u.DeliveredSubcontract, Money(u.Cash)), "row-text"));
-                _list.Add(Text(Loc.Get("ui.models.locked.progress", s.DeliveredSubcontract, u.DeliveredSubcontract), "row-sub"));
-                return;
-            }
-            long tied = 0;
-            int used = 0;
-            foreach (var m in s.Models)
-            {
-                tied += Stock.TiedUp(s, d, m.ModelId);
-                if (m.Slot >= 0) used++;
-            }
-            _list.Add(Text(Loc.Get("ui.models.tied", Money(tied), Money(s.MonthMaterials)), "row-text"));
-            _list.Add(Text(Loc.Get("ui.models.lineup", used, Stock.Slots(d, s.FactoryId)), "panel-section"));
+            _list.Add(Text(Loc.Get("ui.models.section"), "panel-section"));
             foreach (var m in s.Models) _list.Add(ModelRow(m));
             _list.Add(Text(Loc.Get("ui.models.retailers"), "panel-section"));
             foreach (var r in s.Retailers) _list.Add(RetailerRow(r));
         }
 
+        // 모델마다: 이름·출고가, 재고, 기본 보유량 −/+ (M2R: 묶인 자재비·자동 추천·자동 켜기는 없다. 자재는 필요한 만큼 자동으로 산다)
         VisualElement ModelRow(ModelState m)
         {
             var s = _sim.State;
@@ -111,51 +96,30 @@ namespace SofaSoGood.Unity.UI
             string id = m.ModelId;
             var def = d.Business.Model(id);
             var row = Row();
-            if (!m.Unlocked)
+            if (!m.Unlocked || m.Slot < 0)
             {
-                row.Add(Text(Loc.Get("ui.models.model.locked", Loc.Get(def.NameKey), def.UnlockSold, s.OwnSold), "row-sub"));
+                row.Add(Text(Loc.Get("ui.models.model.locked", Loc.Get(def.NameKey), def.UnlockOrders, Math.Min(s.OrdersDone, def.UnlockOrders)), "row-sub"));
                 return row;
             }
-            string price = Loc.Get("ui.models.model.price", Money(Stock.Price(d, m)), Money(def.MaterialCost), (int)Math.Round(m.Freshness * 100));
-            if (m.Slot < 0)
-            {
-                row.Add(Text(Loc.Get(def.NameKey), "row-text"));
-                row.Add(Text(price, "row-sub"));
-                var launch = Btn("ui.models.launch", () => _sim.Enqueue(new LaunchModelCommand(id)));
-                launch.SetEnabled(Stock.FreeSlot(s, d) >= 0);
-                row.Add(Buttons(launch));
-                return row;
-            }
-            int target = Stock.Target(s, d, m);
-            string key = m.Retiring ? "ui.models.model.retiring" : m.ManualTarget >= 0 ? "ui.models.model.manual" : "ui.models.model.auto";
-            row.Add(Text(Loc.Get(key, Loc.Get(def.NameKey), Stock.Free(s, id), target), "row-text"));
-            int backlog = Stock.Backlog(s, id, out _);
-            if (backlog > 0) row.Add(Text(Loc.Get("ui.models.model.short", backlog), "row-sub", "row-warn"));
-            row.Add(Text(price, "row-sub"));
-            row.Add(Text(Loc.Get("ui.models.model.tied", Stock.Making(s, id), Money(Stock.TiedUp(s, d, id)), m.Sold), "row-sub"));
-            if (m.Retiring)
-            {
-                row.Add(Buttons(Btn("ui.models.unretire", () => _sim.Enqueue(new LaunchModelCommand(id)))));
-                return row;
-            }
-            var minus = Btn("ui.models.target.minus", () => _sim.Enqueue(new SetTargetStockCommand(id, target - 1)));
-            minus.SetEnabled(target > 0);
-            var plus = Btn("ui.models.target.plus", () => _sim.Enqueue(new SetTargetStockCommand(id, target + 1)));
-            plus.SetEnabled(target < d.Business.Stock.MaxPerModel);
-            var auto = Btn("ui.models.target.auto", () => _sim.Enqueue(new SetTargetStockCommand(id, -1)));
-            auto.SetEnabled(m.ManualTarget >= 0);
-            row.Add(Buttons(minus, plus, auto, Btn("ui.models.retire", () => _sim.Enqueue(new RetireModelCommand(id)))));
+            row.Add(Text(Loc.Get("ui.models.model.line1", Loc.Get(def.NameKey), Money(Stock.Price(d, m))), "row-text"));
+            row.Add(Text(Loc.Get("ui.models.model.stock", Stock.Free(s, id), m.BaseStock), "row-sub"));
+            var minus = Btn("ui.models.base.minus", () => _sim.Enqueue(new SetBaseStockCommand(id, m.BaseStock - 1)));
+            minus.SetEnabled(m.BaseStock > 0);
+            var plus = Btn("ui.models.base.plus", () => _sim.Enqueue(new SetBaseStockCommand(id, m.BaseStock + 1)));
+            plus.SetEnabled(m.BaseStock < d.Business.Stock.MaxPerModel);
+            row.Add(Buttons(minus, plus));
             return row;
         }
 
         VisualElement RetailerRow(RetailerState r)
         {
             var s = _sim.State;
-            var def = _sim.Data.Retail.Retailer(r.RetailerId);
+            var d = _sim.Data;
+            var def = d.Retail.Retailer(r.RetailerId);
             var row = Row();
             if (!r.Open)
             {
-                row.Add(Text(Loc.Get("ui.models.retailer.locked", def.UnlockSold, s.OwnSold), "row-sub"));
+                row.Add(Text(Loc.Get("ui.models.retailer.locked", def.UnlockOrders, Math.Min(s.OrdersDone, def.UnlockOrders)), "row-sub"));
                 return row;
             }
             row.Add(Text(Loc.Get("ui.models.retailer.line1", Loc.Get(def.NameKey), (int)Math.Round(r.Relation), r.Sold), "row-text"));
@@ -167,11 +131,11 @@ namespace SofaSoGood.Unity.UI
                 row.Add(Text(Loc.Get("ui.models.retailer.none"), "row-sub"));
                 return row;
             }
-            int today = (int)Math.Floor(s.TotalDays + 1e-9);
-            string product = Loc.Get(_sim.Data.Product(last.ProductId).NameKey);
+            string product = Loc.Get(d.Product(last.ProductId).NameKey);
+            int weeks = Stock.WeeksLeft(s, d, last);
             if (last.State == OrderState.Done) row.Add(Text(Loc.Get("ui.models.retailer.done", product, last.Qty), "row-sub"));
-            else if (last.State == OrderState.Late || last.PickupDay < today) row.Add(Text(Loc.Get("ui.models.retailer.late", product, last.Qty), "row-sub", "row-warn"));
-            else row.Add(Text(Loc.Get("ui.models.retailer.open", product, last.Qty, last.PickupDay - today), "row-sub"));
+            else if (last.State == OrderState.Late || weeks < 0) row.Add(Text(Loc.Get("ui.models.retailer.late", product, last.Qty), "row-sub", "row-warn"));
+            else row.Add(Text(Loc.Get("ui.models.retailer.open", product, last.Qty, weeks), "row-sub"));
             return row;
         }
 

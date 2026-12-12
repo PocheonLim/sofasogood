@@ -221,7 +221,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void EmptyCarts_StayWhereTheyAre_WithoutOrders()
         {
-            var sim = new Simulation(_data, Simulation.NewGame(_data, 1)) { AllowDebug = true };
+            var sim = new Simulation(_data, SimTestKit.NewGame(_data, 1)) { AllowDebug = true };
             sim.State.FirstOfferDone = true;
             var parked = sim.State.Carts.Where(c => c.Parked).ToDictionary(c => c.Id, c => c.ParkPos);
             Assert.Greater(parked.Count, 0);
@@ -337,7 +337,7 @@ namespace SofaSoGood.Tests
         {
             Simulation Make()
             {
-                var sim = new Simulation(_data, Simulation.NewGame(_data, 3)) { AllowDebug = true };
+                var sim = new Simulation(_data, SimTestKit.NewGame(_data, 3)) { AllowDebug = true };
                 sim.Step(_data.Config.SimStep);
                 var c = ParkedCart(sim);
                 sim.Enqueue(new MoveCartOrder(c.Id, FreeTile(sim, c)));
@@ -372,7 +372,7 @@ namespace SofaSoGood.Tests
         [TestCase(1ul, 2), TestCase(2ul, 3), TestCase(3ul, 4)]
         public void BedFlow_WithPlayerOrders_NeverOverlaps(ulong seed, int crew)
         {
-            var sim = new Simulation(_data, Simulation.NewGame(_data, seed)) { AllowDebug = true };
+            var sim = new Simulation(_data, SimTestKit.NewGame(_data, seed)) { AllowDebug = true };
             var s = sim.State;
             s.FirstOfferDone = true;
             while (s.Workers.Count > crew) s.Workers.RemoveAt(s.Workers.Count - 1);

@@ -275,9 +275,6 @@ namespace SofaSoGood.Unity.Bootstrap
                 case StationRepaired sr:
                     Hud.ShowText(Loc.Get("notice.station_repaired", StationName(sr.StationId)));
                     break;
-                case OwnModelsOpened _:
-                    News.Enqueue(Loc.Get("ui.news.own_models.title"), Loc.Get("ui.news.own_models.text"));
-                    break;
                 case ModelUnlocked mu:
                     News.Enqueue(Loc.Get("ui.news.model.title"), Loc.Get("ui.news.model.text", ProductName(mu.ModelId)));
                     break;
@@ -290,21 +287,9 @@ namespace SofaSoGood.Unity.Bootstrap
                 case RetailerPaused rp:
                     Hud.ShowText(Loc.Get("notice.retailer_paused", ClientName(rp.RetailerId)));
                     break;
-                case RestockCreated rc:
-                {
-                    var o = s.Order(rc.OrderId);
-                    if (o != null) Hud.ShowText(Loc.Get("notice.restock_created", ProductName(o.ProductId), o.Qty, MoneyFormat.Format(rc.Cost, Simulation.Data.Config.CurrencySymbolKey)));
+                case MaterialsNoCash nc:
+                    Hud.ShowText(Loc.Get("notice.materials_no_cash", ProductName(nc.ModelId)));
                     break;
-                }
-                case RestockNoCash nc:
-                    Hud.ShowText(Loc.Get("notice.restock_no_cash", ProductName(nc.ModelId)));
-                    break;
-                case StockShort ss:
-                {
-                    var o = s.Order(ss.OrderId);
-                    if (o != null) Hud.ShowText(Loc.Get("notice.stock_short", ProductName(o.ProductId)));
-                    break;
-                }
                 case RetailOrderCreated rn:
                 {
                     var o = s.Order(rn.OrderId);

@@ -33,6 +33,7 @@ namespace SofaSoGood.Tests
             var d = LoadReal();
             SofaSoGood.Unity.Bootstrap.DebugScenarios.UseFourCrew(d);
             d.Events.Breakdown.DailyChancePerMachine = 0;
+            d.Offers.Enabled = true; // M1 공장 테스트는 하청 제안으로 주문을 받는다 (실제 게임은 M4 이후까지 꺼 둠, M2R)
             return d;
         }
 

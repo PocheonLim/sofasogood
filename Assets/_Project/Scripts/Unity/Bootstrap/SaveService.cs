@@ -48,14 +48,19 @@ namespace SofaSoGood.Unity.Bootstrap
         }
 
         /// <summary>슬롯을 읽는다. 없거나 읽을 수 없으면 null.</summary>
-        public static SaveFile Load(string slot)
+        public static SaveFile Load(string slot) => Load(slot, out _);
+
+        /// <summary>슬롯을 읽는다. 없거나 읽을 수 없으면 null. 이전 버전 세이브면 incompatible이 true (출시 전이라 변환하지 않는다, M2R).</summary>
+        public static SaveFile Load(string slot, out bool incompatible)
         {
+            incompatible = false;
             string path = PathOf(slot);
             if (!File.Exists(path)) return null;
             try
             {
                 var file = SaveCodec.Deserialize(File.ReadAllText(path), out string error);
-                if (file == null) Debug.LogWarning($"[Save] {slot} 읽기 실패: {error}");
+                incompatible = error == SaveCodec.IncompatibleError;
+                if (file == null && !incompatible) Debug.LogWarning($"[Save] {slot} 읽기 실패: {error}");
                 return file;
             }
             catch (Exception e)

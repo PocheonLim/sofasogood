@@ -324,8 +324,9 @@ namespace SofaSoGood.Core.Sim
         {
             OrderPriority.Refresh(s);
             int i = OrderPriority.Rank(s, OrderId);
-            if (i == int.MaxValue) return;
-            int to = Math.Max(0, Math.Min(s.OrderQueue.Count - 1, i + Delta));
+            int last = OrderPriority.UserGroups(s) - 1; // 기본 보유량 채우기는 늘 맨 아래 (M2R)
+            if (i == int.MaxValue || i > last) return;
+            int to = Math.Max(0, Math.Min(last, i + Delta));
             if (to == i) return;
             var g = s.OrderQueue[i];
             s.OrderQueue.RemoveAt(i);
@@ -352,6 +353,7 @@ namespace SofaSoGood.Core.Sim
             OrderPriority.Refresh(s);
             int a = OrderPriority.Rank(s, OrderId), b = OrderPriority.Rank(s, OtherId);
             if (a == b || a == int.MaxValue || b == int.MaxValue || s.Order(OrderId).ProductId != s.Order(OtherId).ProductId) return;
+            if (s.Order(OrderId).Kind == Model.OrderKind.Restock || s.Order(OtherId).Kind == Model.OrderKind.Restock) return;
             int to = Math.Min(a, b), from = Math.Max(a, b);
             s.OrderQueue[to].AddRange(s.OrderQueue[from]);
             s.OrderQueue.RemoveAt(from);

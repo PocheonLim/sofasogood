@@ -29,7 +29,6 @@ namespace SofaSoGood.Core.Systems
             {
                 var sp = ctx.Spots.At(new GridPos(p.X, p.Y + dy));
                 if (sp == null) continue;
-                if (sp.Stock && dy > 0) continue; // 재고 칸 위쪽은 가공 완료 자리 앞이라 대차를 세울 수 있어야 한다 (M2)
                 if (sp.Kind == SpotKind.Drop || sp.Kind == SpotKind.Outbound) return true;
                 if (sp.Kind == SpotKind.StationOut && IsCarryFed(ctx, sp.StationIndex)) return true;
             }

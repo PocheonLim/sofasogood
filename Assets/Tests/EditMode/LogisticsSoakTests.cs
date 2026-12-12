@@ -49,7 +49,7 @@ namespace SofaSoGood.Tests
 
         Result Soak(ulong seed, double months, int crew = 4, double drainMonths = 0)
         {
-            var s = Simulation.NewGame(_data, seed);
+            var s = SimTestKit.NewGame(_data, seed);
             var sim = new Simulation(_data, s) { AllowDebug = true };
             KeepFirst(s, crew);
             var cfg = _data.Config;
@@ -193,7 +193,7 @@ namespace SofaSoGood.Tests
 
         internal SatResult Saturated(ulong seed, int crew)
         {
-            var s = Simulation.NewGame(_data, seed);
+            var s = SimTestKit.NewGame(_data, seed);
             var sim = new Simulation(_data, s) { AllowDebug = true };
             KeepFirst(s, crew);
             SatSetupHook?.Invoke(sim);
@@ -288,7 +288,7 @@ namespace SofaSoGood.Tests
             foreach (int crew in new[] { 1, 2, 4 })
                 foreach (ulong seed in new ulong[] { 1, 2, 3 })
                 {
-                    var st = Simulation.NewGame(_data, seed);
+                    var st = SimTestKit.NewGame(_data, seed);
                     var sim = new Simulation(_data, st) { AllowDebug = true };
                     KeepFirst(st, crew);
                     sim.Enqueue(new DebugAddMaterialCommand("nightstand", 10, 10));
@@ -311,7 +311,7 @@ namespace SofaSoGood.Tests
                     var days = new List<double>();
                     foreach (ulong seed in new ulong[] { 1, 2, 3 })
                     {
-                        var st = Simulation.NewGame(_data, seed);
+                        var st = SimTestKit.NewGame(_data, seed);
                         var sim = new Simulation(_data, st) { AllowDebug = true };
                         sim.Enqueue(new DebugAddMaterialCommand(product, q, 30));
                         int steps = SimTestKit.RunUntil(sim, () => st.Items.Count == q && st.FloorStacks.Sum(f => f.Items.Count) + OnOutboundCarts(sim) == q, (int)(3000 / _data.Config.SimStep));

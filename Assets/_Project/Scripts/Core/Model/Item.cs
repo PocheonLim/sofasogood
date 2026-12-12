@@ -45,5 +45,8 @@ namespace SofaSoGood.Core.Model
 
         /// <summary>있는 곳: 자리 ID, 스테이션 ID, 또는 "cart.{id}".</summary>
         public string Location;
+
+        /// <summary>완성품 구역에 놓여 주문 배정을 마쳤는지 (M2R). 그 뒤 OrderId가 0이면 재고.</summary>
+        public bool Landed;
     }
 }

@@ -55,7 +55,7 @@ namespace SofaSoGood.Tests
             raw.StepIndex = 0;
             s.CartAt("st_cut.out").Closed = false;
             Assert.Greater(SimTestKit.RunUntil(sim, () => s.Station("st_asm").Progress > 0.02, 100), 0, "짝이 없어도 혼자 시작한다\n" + SimTestKit.Dump(sim));
-            Assert.AreEqual("st_cut", cutter.TargetStation, "가공 중인 직원은 부르지 않는다");
+            // M2R: 같은 순위면 완성에 가까운 조립이 먼저라, 가공하던 직원도 조립에 합류한다 (가공 진행은 그대로 남는다)
             int edge = SimTestKit.RunUntil(sim, () => s.Workers.Count(w => w.IsWorkingAt("st_asm")) == 2 || s.Station("st_asm").Current < 0, 1500);
             Assert.Greater(edge, 0);
         }
@@ -181,7 +181,9 @@ namespace SofaSoGood.Tests
             Assert.Greater(SimTestKit.RunUntil(sim, () => full.Parked, 1500), 0, SimTestKit.Dump(sim));
             var asm = sim.Spots.Get("st_asm.in").Pos;
             Assert.LessOrEqual(System.Math.Abs(full.ParkPos.X - asm.X) + System.Math.Abs(full.ParkPos.Y - asm.Y), 6);
-            Assert.Greater(SimTestKit.RunUntil(sim, () => s.CartAt("st_edge.out") != null && s.CartAt("st_edge.out").Items.Count > 0, 1500), 0, "빈 대차가 놓이고 엣지가 이어진다\n" + SimTestKit.Dump(sim));
+            Assert.Greater(SimTestKit.RunUntil(sim, () => s.CartAt("st_edge.out") != null, 1500), 0, "빈 대차가 놓인다\n" + SimTestKit.Dump(sim));
+            // M2R: 혼자인 직원은 완성에 가까운 조립을 먼저 하고, 그 뒤 엣지를 이어 간다
+            Assert.Greater(SimTestKit.RunUntil(sim, () => s.CartAt("st_edge.out") != null && s.CartAt("st_edge.out").Items.Count > 0, 8000), 0, "엣지가 이어진다\n" + SimTestKit.Dump(sim));
         }
 
         // ---- 대차 싣기·포장 완료품·가공 라인 ----
@@ -195,7 +197,7 @@ namespace SofaSoGood.Tests
             SimTestKit.PlaceWorker(sim, "st_cut");
             sim.Enqueue(new DebugAddMaterialCommand("bed", 6, 20));
             Assert.Greater(SimTestKit.RunUntil(sim, () => s.CartAt("st_cut.in") != null && !s.CartAt("st_cut.in").IsEmpty, 1000), 0, SimTestKit.Dump(sim));
-            Assert.AreEqual(6, s.CartAt("st_cut.in").Items.Count);
+            Assert.AreEqual(6, s.CartAt("st_cut.in").Items.Count + (s.Station("st_cut").Current >= 0 ? 1 : 0), "6개를 한 대차에 (놓자마자 하나를 꺼내 시작했을 수 있다)");
             Assert.AreEqual(0, s.Pallets.Count);
         }
 
@@ -213,7 +215,7 @@ namespace SofaSoGood.Tests
             sim.Enqueue(new AcceptOfferCommand(offer.Id));
             Assert.Greater(SimTestKit.RunUntil(sim, () => s.CartAt("st_cut.in") != null && !s.CartAt("st_cut.in").IsEmpty, 3000), 0, SimTestKit.Dump(sim));
             // 미리 와서 기다리던 가공 작업자가 놓자마자 하나를 꺼내 시작했을 수 있다
-            Assert.AreEqual(6, s.CartAt("st_cut.in").Items.Count + (s.Station("st_cut").Current >= 0 ? 1 : 0), SimTestKit.Dump(sim));
+            Assert.AreEqual(6, s.CartAt("st_cut.in").Items.Count + (s.Station("st_cut").Current >= 0 ? 1 : 0) + (s.Station("st_cut2").Current >= 0 ? 1 : 0), SimTestKit.Dump(sim)); // 두 가공 자리
         }
 
         /// <summary>포장 완료품은 포장대 옆 대차에 모으고, 주문 수량이 다 모이면 한 번에 대차째 출고로 간다 (빈 대차가 넉넉할 때).</summary>

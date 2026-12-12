@@ -169,14 +169,11 @@ namespace SofaSoGood.Core.Data
         public GridPos[] StageCells;
     }
 
-    /// <summary>출고 대기 영역: 바닥 칸과 물류 담당 대기 자리.</summary>
+    /// <summary>완성품 구역 (출고 대기 영역, M2R에서 재고도 여기 둔다): 바닥 칸과 물류 담당 대기 자리.</summary>
     [Serializable]
     public sealed class OutboundDef
     {
         public GridPos[] Cells;
-
-        /// <summary>자사 모델 재고 칸 (라인업 슬롯마다 하나, M2).</summary>
-        public GridPos[] StockCells;
         public GridPos[] WorkSpots;
     }
 
@@ -295,6 +292,8 @@ namespace SofaSoGood.Core.Data
     [Serializable]
     public sealed class OffersDef
     {
+        /// <summary>하청 제안을 만드는지 (M2R: 꺼 둠. 대기업 하청으로 M4 이후 다시).</summary>
+        public bool Enabled;
         public double MeanDaysBetweenOffers;
         public double OfferExpireDays;
         public int MaxOpenOffers;

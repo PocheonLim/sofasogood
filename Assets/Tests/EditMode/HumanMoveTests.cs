@@ -292,7 +292,7 @@ namespace SofaSoGood.Tests
 
         Simulation TruckGame(string product, int packed, out Order order)
         {
-            var s = Simulation.NewGame(_data, 1);
+            var s = SimTestKit.NewGame(_data, 1);
             var sim = new Simulation(_data, s) { AllowDebug = true };
             s.FirstOfferDone = true;
             var offer = new Offer { Id = s.NextOfferId++, ClientId = "client_a", ProductId = product, Qty = packed, UnitFee = 100, LeadDays = 1, ExpireDay = 10 };

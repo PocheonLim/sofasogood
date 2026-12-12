@@ -171,7 +171,7 @@ namespace SofaSoGood.Core.Systems
         {
             int role = Role(ctx, w);
             var job = role < 0 ? null : OpenLift(s, w);
-            return job != null && LiftStation(ctx, job) == role && JoinLift(s, ctx, w, job);
+            return job != null && LiftStation(ctx, job) == role && !Reserved(s, ctx, role, w) && JoinLift(s, ctx, w, job);
         }
 
         /// <summary>station 일을 함께 들 짝: 손이 빈 같은 팀원 먼저, 없으면 쉬고 있는 직원 중 가까운 사람. 다른 공정의 팀이 기다리는 중이면 부르지 않는다.</summary>
@@ -184,7 +184,7 @@ namespace SofaSoGood.Core.Systems
                 var o = s.Workers[i];
                 if (o == w || o.Fired || o.Task != null || o.Clear != null || o.TowHold > 0) continue;
                 bool team = Role(ctx, o) == station && Role(ctx, w) == station && (o.TargetStation == null || o.TargetStation == s.Stations[station].Id);
-                if (!team && (!Resting(o) || TeamHolds(s, ctx, station, o) || TeamWaits(s, ctx, o))) continue;
+                if (!team && (!Resting(o) || TeamHolds(s, ctx, station, o) || Reserved(s, ctx, station, o) || TeamWaits(s, ctx, o))) continue;
                 if (best != null && (bestTeam != team ? bestTeam : Far(o.Tile, w.Tile) >= Far(best.Tile, w.Tile))) continue;
                 best = o;
                 bestTeam = team;

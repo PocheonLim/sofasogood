@@ -13,6 +13,7 @@ namespace SofaSoGood.Core.Systems
         public void Step(GameState s, StepContext ctx)
         {
             var o = ctx.Data.Offers;
+            if (!o.Enabled) return; // M2R: 하청 제안은 꺼 둠 (대기업 하청으로 M4 이후)
             if (!s.FirstOfferDone && s.TotalDays + 1e-9 >= o.FirstOfferOnDay)
             {
                 s.FirstOfferDone = true;

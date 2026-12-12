@@ -301,11 +301,6 @@ namespace SofaSoGood.Core.Sim
         public GameOverWarning(int months) { Months = months; }
     }
 
-    /// <summary>자사 모델 사업이 열렸다 (M2).</summary>
-    public sealed class OwnModelsOpened : SimEvent
-    {
-    }
-
     /// <summary>새 자사 모델을 출시할 수 있다 (M2).</summary>
     public sealed class ModelUnlocked : SimEvent
     {
@@ -346,37 +341,30 @@ namespace SofaSoGood.Core.Sim
         public RetailerPaused(string retailerId) { RetailerId = retailerId; }
     }
 
-    /// <summary>재고 보충 작업을 만들고 자재를 샀다 (M2).</summary>
-    public sealed class RestockCreated : SimEvent
+    /// <summary>자재를 자동으로 샀다 (M2R).</summary>
+    public sealed class MaterialsBought : SimEvent
     {
-        /// <summary>작업 ID.</summary>
-        public readonly int OrderId;
+        /// <summary>모델 ID.</summary>
+        public readonly string ModelId;
 
-        /// <summary>자재비.</summary>
+        /// <summary>수량.</summary>
+        public readonly int Qty;
+
+        /// <summary>낸 자재비.</summary>
         public readonly long Cost;
 
         /// <summary>값으로 만든다.</summary>
-        public RestockCreated(int orderId, long cost) { OrderId = orderId; Cost = cost; }
+        public MaterialsBought(string modelId, int qty, long cost) { ModelId = modelId; Qty = qty; Cost = cost; }
     }
 
     /// <summary>현금이 모자라 자재를 못 샀다 (M2).</summary>
-    public sealed class RestockNoCash : SimEvent
+    public sealed class MaterialsNoCash : SimEvent
     {
         /// <summary>모델 ID.</summary>
         public readonly string ModelId;
 
         /// <summary>값으로 만든다.</summary>
-        public RestockNoCash(string modelId) { ModelId = modelId; }
-    }
-
-    /// <summary>매장 주문이 밀려 보충 작업이 급해졌다 (M2).</summary>
-    public sealed class StockShort : SimEvent
-    {
-        /// <summary>작업 ID.</summary>
-        public readonly int OrderId;
-
-        /// <summary>값으로 만든다.</summary>
-        public StockShort(int orderId) { OrderId = orderId; }
+        public MaterialsNoCash(string modelId) { ModelId = modelId; }
     }
 
     /// <summary>매장이 주문했다 (M2).</summary>

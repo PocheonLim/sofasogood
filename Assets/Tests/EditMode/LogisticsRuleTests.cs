@@ -75,7 +75,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void AllInteractions_FromAdjacentTile_FacingTarget()
         {
-            var st = Simulation.NewGame(_data, 3);
+            var st = SimTestKit.NewGame(_data, 3);
             var sim = new Simulation(_data, st) { AllowDebug = true };
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 8, 10));
             sim.Enqueue(new DebugAddMaterialCommand("bed", 3, 12));

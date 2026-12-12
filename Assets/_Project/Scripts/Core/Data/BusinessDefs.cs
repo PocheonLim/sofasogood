@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace SofaSoGood.Core.Data
 {
-    /// <summary>models.json — 자사 모델 사업 (M2).</summary>
+    /// <summary>models.json — 자사 모델 (M2, M2R).</summary>
     [Serializable]
     public sealed class BusinessDef
     {
@@ -11,7 +11,6 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>공장별 판매 라인업 슬롯 수.</summary>
         public Dictionary<string, int> LineupSlots;
-        public OwnModelUnlockDef Unlock;
         public FreshnessDef Freshness;
         public StockRuleDef Stock;
 
@@ -36,16 +35,8 @@ namespace SofaSoGood.Core.Data
         public int MaterialCost;
         public int Price;
 
-        /// <summary>자사 모델을 이만큼 팔면 열린다.</summary>
-        public int UnlockSold;
-    }
-
-    /// <summary>자사 모델 사업을 여는 조건 (둘 중 하나).</summary>
-    [Serializable]
-    public sealed class OwnModelUnlockDef
-    {
-        public int DeliveredSubcontract;
-        public int Cash;
+        /// <summary>가구점 주문을 이만큼 끝내면 열린다 (0 = 처음부터).</summary>
+        public int UnlockOrders;
     }
 
     /// <summary>모델 신선도: 달마다 줄고 출고가에 곱한다.</summary>
@@ -59,28 +50,24 @@ namespace SofaSoGood.Core.Data
         public double MonthlyRest;
     }
 
-    /// <summary>재고·보충 규칙.</summary>
+    /// <summary>재고·자재 규칙 (M2R).</summary>
     [Serializable]
     public sealed class StockRuleDef
     {
-        /// <summary>추천 목표 재고 = 하루 수요 × 이 날 수.</summary>
-        public double CoverDays;
+        /// <summary>새 모델의 기본 보유량.</summary>
+        public int BaseStockDefault;
 
-        /// <summary>수요를 재는 최근 날 수.</summary>
-        public double TrendDays;
-
-        /// <summary>공장 안에 둘 수 있는 모델당 최대 수.</summary>
+        /// <summary>기본 보유량의 최대값.</summary>
         public int MaxPerModel;
 
-        /// <summary>보충 작업의 최소 수량 (주문이 밀렸으면 1부터).</summary>
-        public int MinBatch;
+        /// <summary>자재를 산 뒤 자재 트럭이 오기까지 날 수.</summary>
         public double MaterialDelayDays;
 
         /// <summary>자재를 살 때 남겨 두는 현금.</summary>
         public int CashReserve;
     }
 
-    /// <summary>retailers.json — 소매 거래처.</summary>
+    /// <summary>retailers.json — 가구점 (도매 거래처).</summary>
     [Serializable]
     public sealed class RetailDef
     {
@@ -124,10 +111,15 @@ namespace SofaSoGood.Core.Data
 
         /// <summary>모델 ID → 선호 가중치.</summary>
         public Dictionary<string, int> Models;
-        public IntRange IntervalDays;
+        /// <summary>주문 간격 (주).</summary>
+        public IntRange IntervalWeeks;
         public IntRange Qty;
-        public IntRange LeadDays;
+
+        /// <summary>납기: 주문한 주에서 몇 주 뒤 (그 주 시작에 픽업 트럭이 온다).</summary>
+        public IntRange LeadWeeks;
         public double PriceMultiplier;
-        public int UnlockSold;
+
+        /// <summary>가구점 주문을 이만큼 끝내면 거래가 열린다 (0 = 처음부터).</summary>
+        public int UnlockOrders;
     }
 }

@@ -68,7 +68,7 @@ namespace SofaSoGood.Core.Systems
             var step = pairStep.Value;
             if (step == HandlingStep.DropAssembled)
             {
-                if (PackReady(s, ctx, i, it)) step = HandlingStep.LoadPack;
+                if (PackReady(s, ctx, i, it) && !Reserved(s, ctx, Logistics.CarryTarget(ctx, i), w)) step = HandlingStep.LoadPack; // 포장 팀이 있으면 내려놓고 팀에 맡긴다 (M2R)
                 else if (Logistics.FreeDropFor(s, ctx, i) == null) return false;
             }
             else if (!PackedPlace(s, ctx, i, it)) return false;
@@ -117,7 +117,7 @@ namespace SofaSoGood.Core.Systems
         /// <summary>내려놓는 자리의 2인 물건을 포장대로 옮긴다 (쉬는 사람이 있으면 둘이, 없으면 혼자).</summary>
         bool TryLoadPack(GameState s, StepContext ctx, Worker w, int pack)
         {
-            if (!Logistics.IsCarryFed(ctx, pack) || s.Stations[pack].Current >= 0 || LoadPackLiftActive(s) || Logistics.CarryHeadingTo(s, pack)) return false;
+            if (!Logistics.IsCarryFed(ctx, pack) || Reserved(s, ctx, pack, w) || s.Stations[pack].Current >= 0 || LoadPackLiftActive(s) || Logistics.CarryHeadingTo(s, pack)) return false;
             int asm = ctx.Spots.InputFrom[pack];
             var next = Logistics.EarliestOnDrops(s, ctx, asm, out var sp);
             if (next == null || !NeedsPair(s, ctx, next.ProductId, HandlingStep.LoadPack) || !PackedPlace(s, ctx, pack, next)) return false;
@@ -157,11 +157,12 @@ namespace SofaSoGood.Core.Systems
             int asm = ctx.Spots.InputFrom[pack];
             if (asm < 0 || s.Stations[asm].Current >= 0 || !CanWork(s, ctx, asm)) return;
             if (Role(ctx, a) == pack && Role(ctx, b) == pack) return; // 포장 팀은 흩어지지 않는다
+            if (Reserved(s, ctx, asm, a) && Reserved(s, ctx, asm, b) || Reserved(s, ctx, pack, a) || Reserved(s, ctx, pack, b)) return; // 팀 공정은 팀끼리 (M2R)
             Worker third = null;
             for (int i = 0; i < s.Workers.Count; i++)
             {
                 var o = s.Workers[i];
-                if (o == a || o == b || o.Fired || o.Task != null || o.Clear != null || o.TargetStation != null || Role(ctx, o) == asm) continue;
+                if (o == a || o == b || o.Fired || o.Task != null || o.Clear != null || o.TargetStation != null || Role(ctx, o) == asm || Reserved(s, ctx, pack, o)) continue;
                 if (third == null || (o.Assignment == s.Stations[pack].Id && third.Assignment != o.Assignment)) third = o;
             }
             if (third == null) return;
@@ -308,7 +309,7 @@ namespace SofaSoGood.Core.Systems
         {
             var c = s.Cart(cartId);
             if (c == null || !c.Parked || !c.IsEmpty || c.HaulerId >= 0 || c.ReservedBy >= 0) return null;
-            int up = Logistics.Upstream(ctx, station);
+            int up = station < 0 ? -1 : Logistics.Upstream(ctx, station);
             var to = up < 0 ? null : ctx.Spots.StationOut[up];
             if (to == null || !Logistics.SpotFree(s, to.Id))
             {
@@ -324,6 +325,22 @@ namespace SofaSoGood.Core.Systems
                     if (s.CartOrderFor(cartId) == null) s.CartOrders.Add(new CartOrder { CartId = cartId, Target = p, Auto = true });
                     return Logistics.FindCartOrder(s, ctx);
                 }
+            return null;
+        }
+
+        /// <summary>
+        /// 손으로 합친 뒤 치울 자리가 없어 바닥에 남은 빈 대차(StrayCarts)를 치우는 일 (M2R). 플레이어가 옮겨 둔 대차는 건드리지 않는다. 없으면 null.
+        /// </summary>
+        HaulTask FindStrayEmpty(GameState s, StepContext ctx)
+        {
+            for (int i = s.StrayCarts.Count - 1; i >= 0; i--)
+            {
+                var c = s.Cart(s.StrayCarts[i]);
+                if (c == null || !c.Parked || !c.IsEmpty || s.CartOrderFor(c.Id) != null) { s.StrayCarts.RemoveAt(i); continue; } // 옮기는 중이거나 다시 쓰였다
+                if (c.HaulerId >= 0 || c.ReservedBy >= 0) continue;
+                var t = FindClearEmptied(s, ctx, -1, c.Id);
+                if (t != null) { s.StrayCarts.RemoveAt(i); return t; }
+            }
             return null;
         }
 

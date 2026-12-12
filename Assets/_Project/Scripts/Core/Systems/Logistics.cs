@@ -445,10 +445,8 @@ namespace SofaSoGood.Core.Systems
                 if (w != null && !CanMoveOut(s, w, c, mineOnly, s.Stations[i].Blocked)) continue;
                 if (!ProductionOps.IsFinished(ctx.Data, s.Item(c.Items[0]))) continue;
                 if (!IsPullable(s, ctx, sp, c) && !TruckWaitsFor(s, c) && !OrderGathered(s, ctx, c)) continue;
-                if (Stock.SpotFor(s, ctx, s.Item(c.Items[0]).ProductId) != null && LiftComingTo(s, sp.Id)) continue; // 들고 오는 것을 싣고 간다 (자사 모델은 출고 칸에 바로 놓지 않는다, M2)
                 var target = FreeOutbound(s, ctx, s.Item(c.Items[0]).ProductId);
                 Cart swap = null;
-                if (target == null && Stock.SpotFor(s, ctx, s.Item(c.Items[0]).ProductId) != null) continue;
                 if (target == null)
                 {
                     // 빈 칸이 없어도 출고 칸에 세워 둔 빈 대차가 있으면 맞바꾼다: 빈 대차를 끌고 와 완료 자리에 두고 찬 대차를 그 칸으로
@@ -460,17 +458,6 @@ namespace SofaSoGood.Core.Systems
                 return new HaulTask { Kind = HaulKind.MoveToOutbound, StationIndex = i, CartId = c.Id, SwapCartId = swap?.Id ?? -1, SourceSpot = sp.Id, TargetSpot = target.Id };
             }
             return null;
-        }
-
-        /// <summary>둘이(또는 혼자) 든 물건이 이 자리의 대차로 오는 중인지.</summary>
-        static bool LiftComingTo(GameState s, string spotId)
-        {
-            for (int i = 0; i < s.Workers.Count; i++)
-            {
-                var t = s.Workers[i].Task;
-                if (t != null && t.Kind == HaulKind.Lift && t.Phase == HaulPhase.LiftCarry && t.StackSpot == spotId) return true;
-            }
-            return false;
         }
 
         /// <summary>이 완성품 대차에 실린 주문 중 수량이 다 만들어진 주문이 있는지.</summary>
@@ -524,11 +511,9 @@ namespace SofaSoGood.Core.Systems
             return best;
         }
 
-        /// <summary>출고 영역의 빈 칸 중 픽업 트럭에 가장 가까운 칸. 자사 모델이면 그 모델의 재고 칸 (받을 수 있을 때). 없으면 null.</summary>
+        /// <summary>출고 영역(완성품 구역)의 빈 칸 중 픽업 트럭에 가장 가까운 칸. 없으면 null.</summary>
         public static Spot FreeOutbound(GameState s, StepContext ctx, string productId = null)
         {
-            var stock = productId == null ? null : Stock.SpotFor(s, ctx, productId);
-            if (stock != null) return Stock.Accepts(s, ctx, stock, productId) ? stock : null;
             Spot best = null;
             foreach (var sp in ctx.Spots.Outbound)
                 if (SpotFree(s, sp.Id) && (best == null || TruckDist(ctx, sp) < TruckDist(ctx, best))) best = sp;
@@ -549,7 +534,6 @@ namespace SofaSoGood.Core.Systems
         /// </summary>
         public static Spot StackSpotFor(GameState s, StepContext ctx, string productId)
         {
-            if (Stock.SpotFor(s, ctx, productId) != null) return FreeOutbound(s, ctx, productId);
             int cap = ctx.Data.Product(productId).FloorStackCap;
             foreach (var sp in ctx.Spots.Outbound)
             {

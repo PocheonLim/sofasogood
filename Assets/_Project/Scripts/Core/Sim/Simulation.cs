@@ -65,28 +65,13 @@ namespace SofaSoGood.Core.Sim
             _systems.Add(new WorkerSystem());
             _systems.Add(new ProductionSystem());
             Logistics.RefreshCartBlocks(state, _ctx); // 첫 스텝 전에도 걷기 맵에 대차·물건 칸이 있다
-            ClearStockSpots(state);
         }
 
-        /// <summary>상태에 없는 자사 모델·매장을 채운다 (새 게임, 옛 세이브, 데이터 추가).</summary>
+        /// <summary>상태에 없는 자사 모델·가구점을 채운다 (새 게임, 데이터 추가).</summary>
         static void AddBusinessStates(DataSet data, GameState s)
         {
             foreach (var m in data.Business.Models) if (Stock.Model(s, m.Id) == null) s.Models.Add(new ModelState { ModelId = m.Id });
             foreach (var r in data.Retail.Retailers) if (Stock.Retailer(s, r.Id) == null) s.Retailers.Add(new RetailerState { RetailerId = r.Id, Relation = data.Retail.Rules.RelationStart });
-        }
-
-        /// <summary>재고 칸이 생기기 전 세이브: 그 칸에 세워 둔 대차를 가까운 빈 칸으로 옮기고, 그 칸으로 옮기라는 지시를 지운다.</summary>
-        void ClearStockSpots(GameState s)
-        {
-            foreach (var sp in _ctx.Spots.Stock)
-            {
-                s.CartOrders.RemoveAll(o => o.Target.Equals(sp.Pos));
-                var c = s.CartParkedAt(sp.Pos);
-                if (c == null || c.ReservedBy >= 0 || c.HaulerId >= 0) continue;
-                var p = Logistics.ParkTileNear(s, _ctx, sp.Pos, Factory.Stations[0].OperatorSpots[0]);
-                if (p.HasValue) c.ParkPos = p.Value;
-                Logistics.RefreshCartBlocks(s, _ctx);
-            }
         }
 
         /// <summary>새 게임 상태를 만든다. 시드는 config.rngSeed, 그것이 0이면 entropySeed를 쓴다.</summary>
@@ -123,6 +108,7 @@ namespace SofaSoGood.Core.Sim
                 s.Workers.Add(WorkerOps.CreateRandom(s, data, rng, a, WorkerSystem.FreeTileNear(s, map, WorkerOps.HomeSpot(f, a))));
             }
             AddBusinessStates(data, s);
+            RetailSystem.InitNewGame(s, data, rng);
             s.Candidates = WorkerOps.CreateCandidates(s, data, rng, true); // 첫 달 지원자 (체력 보장 1명, M1.9)
             s.Rng = rng.State;
             return s;

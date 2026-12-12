@@ -18,7 +18,7 @@ namespace SofaSoGood.Tests
 
         Simulation NewGame(params string[] keep)
         {
-            var s = Simulation.NewGame(_data, 1);
+            var s = SimTestKit.NewGame(_data, 1);
             var sim = new Simulation(_data, s) { AllowDebug = true };
             if (keep.Length > 0) s.Workers.RemoveAll(w => !keep.Contains(w.Assignment));
             return sim;
@@ -330,7 +330,7 @@ namespace SofaSoGood.Tests
         public void RealNewGame_StartsWithTwoWorkers_CutAndAssembly()
         {
             var real = TestData.LoadReal();
-            var s = Simulation.NewGame(real, 1);
+            var s = SimTestKit.NewGame(real, 1);
             CollectionAssert.AreEqual(new[] { "st_cut", "st_asm" }, s.Workers.Select(w => w.Assignment).ToArray(), "새 게임은 2명: 가공·조립 담당 (M1.7R)");
         }
 

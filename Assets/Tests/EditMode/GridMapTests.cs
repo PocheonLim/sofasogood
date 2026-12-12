@@ -104,7 +104,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void NewGame_CreatesStationStatesInFactoryOrder()
         {
-            var s = Simulation.NewGame(_data, 1);
+            var s = SimTestKit.NewGame(_data, 1);
             Assert.AreEqual(5, s.Stations.Count);
             Assert.AreEqual("st_cut", s.Stations[0].Id);
             Assert.AreEqual("edge", s.Station("st_edge").Process);
@@ -114,7 +114,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void NewGame_PlacesCartsAndDropSlots()
         {
-            var s = Simulation.NewGame(_data, 1);
+            var s = SimTestKit.NewGame(_data, 1);
             var f = _data.Factory("tier1");
             Assert.AreEqual(f.Carts.Length, s.Carts.Count);
             Assert.IsNotNull(s.CartAt("st_cut.in"));

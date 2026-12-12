@@ -7,7 +7,7 @@ namespace SofaSoGood.Core.Sim
     [Serializable]
     public sealed class SaveFile
     {
-        /// <summary>세이브 형식 버전. M1은 1, M2(자사 모델)는 2.</summary>
+        /// <summary>세이브 형식 버전. M1은 1, M2(자사 모델)는 2, M2R(도매)은 3.</summary>
         public int Version;
 
         /// <summary>저장한 게임 시각 (누적 일수).</summary>
@@ -24,7 +24,10 @@ namespace SofaSoGood.Core.Sim
     public static class SaveCodec
     {
         /// <summary>지금 세이브 형식 버전.</summary>
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
+
+        /// <summary>호환되지 않는(옛 버전) 세이브의 오류 문자열. 출시 전이라 변환하지 않는다 (M2R).</summary>
+        public const string IncompatibleError = "incompatible";
 
         static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
         {
@@ -42,30 +45,26 @@ namespace SofaSoGood.Core.Sim
             return JsonConvert.SerializeObject(file, Settings);
         }
 
-        /// <summary>세이브 JSON을 읽는다. 버전이 다르면 Migrate를 거친다. 읽을 수 없으면 null과 이유.</summary>
+        /// <summary>세이브 JSON을 읽는다. 버전이 다르면(옛 버전 포함) 읽지 않는다. 읽을 수 없으면 null과 이유 (옛 버전은 IncompatibleError).</summary>
         public static SaveFile Deserialize(string json, out string error)
         {
             error = null;
+            // 버전부터 본다: 옛 형식은 구조가 달라 통째로 읽다가 실패할 수 있다
+            try
+            {
+                var head = Newtonsoft.Json.Linq.JObject.Parse(json);
+                int v = head.Value<int?>("Version") ?? 0;
+                if (v < CurrentVersion) { error = IncompatibleError; return null; }
+            }
+            catch (JsonException e) { error = e.Message; return null; }
             SaveFile file;
             try { file = JsonConvert.DeserializeObject<SaveFile>(json, Settings); }
             catch (JsonException e) { error = e.Message; return null; }
             if (file == null || file.State == null) { error = "empty"; return null; }
             if (file.Version > CurrentVersion) { error = "version " + file.Version; return null; }
-            if (file.Version < CurrentVersion) Migrate(file);
+            if (file.Version < CurrentVersion) { error = IncompatibleError; return null; }
             if (file.RngState != null) file.State.Rng = file.RngState.Clone();
             return file;
-        }
-
-        /// <summary>옛 버전 세이브를 지금 형식으로 고친다. 없던 모델·매장 상태는 Simulation이 채운다.</summary>
-        static void Migrate(SaveFile file)
-        {
-            if (file.Version < 2)
-            {
-                // M1 → M2: 주문은 모두 하청(Kind 기본값)이었다. 누적 납품을 끝난 주문에서 센다
-                file.State.DeliveredSubcontract = 0;
-                foreach (var o in file.State.Orders) if (o.State == Model.OrderState.Done) file.State.DeliveredSubcontract += o.Qty;
-            }
-            file.Version = CurrentVersion;
         }
 
         /// <summary>상태의 결정론 비교용 지문 (세이브 JSON 그대로).</summary>

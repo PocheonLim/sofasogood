@@ -22,7 +22,7 @@ namespace SofaSoGood.Tests
         /// <summary>기본 시작 4명(가공·엣지·조립·포장 1명씩)으로 새 게임. extra 담당을 더 붙일 수 있다.</summary>
         Simulation NewGame(params string[] extra)
         {
-            var s = Simulation.NewGame(_data, 1);
+            var s = SimTestKit.NewGame(_data, 1);
             var sim = new Simulation(_data, s) { AllowDebug = true };
             foreach (var a in extra) LogisticsSoakTests.AddWorker(sim, _data, a);
             return sim;
@@ -86,15 +86,20 @@ namespace SofaSoGood.Tests
             var cutOutPos = sim.Spots.Get("st_cut.out").Pos;
             int cap = _data.Product("nightstand").CartCapFor("raw");
 
-            // 가공: 빈 투입 대차를 파렛트 옆으로 끌고 가서 싣는다 (정해진 대차 자리 없음)
-            RunUntil(sim, inv, () => cut.Task != null && cut.Task.Kind == HaulKind.Restock, 2, "가공이 자재 싣기를 시작");
-            RunUntil(sim, inv, () => cutIn.HaulerId == cut.Id && cutIn.Items.Count == cap, 30, $"가공 투입 대차에 자재 {cap}개 (cartCap raw)");
-            RunUntil(sim, inv, () => cutIn.SpotId == "st_cut.in" && s.Stations[0].Current >= 0, 30, "실은 대차를 투입 자리로 가져와 가공 시작");
+            // 가공: 가장 가까운 빈 대차를 파렛트 옆으로 끌고 가서 싣는다 (M2R: 가운데 투입 대차는 끌고 오지 않는다)
+            RunUntil(sim, inv, () => SimTestKit.IsMaterialLoad(cut.Task), 2, "가공이 자재 싣기를 시작");
+            var load = s.Cart(cut.Task.CartId);
+            Assert.AreNotSame(cutIn, load, "가운데 투입 대차를 끌고 가지 않는다");
+            RunUntil(sim, inv, () => load.HaulerId == cut.Id && load.Items.Count == cap, 30, $"실은 대차에 자재 {cap}개 (cartCap raw)");
+            RunUntil(sim, inv, () => load.SpotId == "st_cut.in" && s.Stations[0].Current >= 0, 30, "실은 대차를 투입 자리로 가져와 가공 시작");
 
-            // 엣지: 빈 대차를 가공 완료 자리 옆 대기 칸에 세우고 기다린다
-            RunUntil(sim, inv, () => edge.Task != null && edge.Task.Phase == HaulPhase.FetchWait, 30, "엣지가 대기 칸에서 기다림");
-            Assert.IsTrue(edgeEmpty.Parked && Cheb(edgeEmpty.ParkPos, cutOutPos) == 1, "엣지 빈 대차가 가공 완료 자리 옆에 세워짐");
-            Assert.Less(Logistics.OutCount(s, sim.Context, 0), 2);
+            // 엣지: 빈 대차를 가공 완료 자리 옆 대기 칸에 세우고 기다린다. M2R: 그 전에 가공 두 번째 자리에서 같이 가공할 수 있으면 돕는다 (놀지 않는다)
+            RunUntil(sim, inv, () => (edge.Task != null && edge.Task.Phase == HaulPhase.FetchWait) || edge.TargetStation == "st_cut2", 30, "엣지가 대기 칸에서 기다리거나 가공을 도움");
+            if (edge.Task != null && edge.Task.Phase == HaulPhase.FetchWait)
+            {
+                Assert.IsTrue(edgeEmpty.Parked && Cheb(edgeEmpty.ParkPos, cutOutPos) == 1, "엣지 빈 대차가 가공 완료 자리 옆에 세워짐");
+                Assert.Less(Logistics.OutCount(s, sim.Context, 0), 2);
+            }
 
             // 8개 묶음이 다 되면 가져간다 (두 완료 대차에 나뉘었으면 한 대차에 모아서). 그 동안 가공은 멈추지 않는다
             double cutIdle = 0;
@@ -420,6 +425,33 @@ namespace SofaSoGood.Tests
             return c == null || inSpot == null || c.SpotId != inSpot.Id || c.IsEmpty;
         }
 
+        /// <summary>M2R 일 고르기 기준으로 공정 i의 (기다리는 물건의 가장 높은 주문 순위, 공정 순서 위치). 순위가 같으면 위치가 클수록 완성에 가깝다.</summary>
+        (int rank, int pos) Key(int i)
+        {
+            var s = _sim.State;
+            string proc = s.Stations[i].Process;
+            bool final = Logistics.IsFinalStation(_sim.Context, i);
+            int rank = int.MaxValue;
+            foreach (var it in s.Items)
+            {
+                if (it.State == ItemState.Loaded) continue;
+                string next = ProductionOps.NextProcess(_sim.Data, it);
+                if (next == null ? !final || it.Landed : next != proc) continue;
+                int r = OrderPriority.Rank(s, it.OrderId);
+                rank = System.Math.Min(rank, r == int.MaxValue ? int.MaxValue - 1 : r);
+            }
+            int pos = _sim.Data.Processes.FindIndex(p => p.Id == proc);
+            return (rank, pos);
+        }
+
+        /// <summary>공정 to의 일이 from의 일보다 앞서는지 (주문 순위가 높거나, 같은 순위에서 완성에 더 가까움). 이때는 담당·한 묶음을 두고 가도 된다 (M2R).</summary>
+        bool Better(int to, int from)
+        {
+            var a = Key(to);
+            var b = Key(from);
+            return a.rank < b.rank || (a.rank == b.rank && a.pos > b.pos);
+        }
+
         /// <summary>모아 싣기: 대차를 끌고 온 직원이 바로 옆 완료 대차에서 옮겨 실었는지.</summary>
         bool Gathered(string from, string to)
         {
@@ -465,9 +497,9 @@ namespace SofaSoGood.Tests
                 if (now >= 0 && now != last && last >= 0)
                 {
                     if (last == own && own >= 0)
-                        Assert.IsFalse(OwnHasWork(w, own), $"{w.Name}({w.Assignment})가 담당에 일이 있는데 {s.Stations[now].Id}로 감\n{SimTestKit.Dump(_sim)}");
+                        Assert.IsFalse(OwnHasWork(w, own) && !Better(now, own), $"{w.Name}({w.Assignment})가 담당에 일이 있는데 앞서지 않는 {s.Stations[now].Id}로 감\n{SimTestKit.Dump(_sim)}");
                     if (_help.TryGetValue(w.Id, out var h) && h.index == last)
-                        Assert.IsTrue(BundleDone(w, h), $"{w.Name}({w.Assignment})가 {s.Stations[last].Id} 한 묶음을 끝내기 전에 {s.Stations[now].Id}로 감\n{SimTestKit.Dump(_sim)}");
+                        Assert.IsTrue(BundleDone(w, h) || (h.item < 0 && Better(now, last)), $"{w.Name}({w.Assignment})가 {s.Stations[last].Id} 한 묶음을 끝내기 전에 {s.Stations[now].Id}로 감\n{SimTestKit.Dump(_sim)}");
                 }
                 if (now >= 0) _engaged[w.Id] = now;
                 if (w.HelpIndex >= 0) _help[w.Id] = (w.HelpIndex, w.HelpCartId, w.HelpItem);

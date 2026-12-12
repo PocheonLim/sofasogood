@@ -61,7 +61,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void ClockSystem_OneDayTakesSecondsPerDay_AndEmitsBoundaries()
         {
-            var sim = new Simulation(_data, Simulation.NewGame(_data, 1));
+            var sim = new Simulation(_data, SimTestKit.NewGame(_data, 1));
             var events = new List<SimEvent>();
             int stepsPerDay = (int)System.Math.Round(C.SecondsPerDay / C.SimStep);
             int days = 0, weeks = 0, months = 0, years = 0;
@@ -91,7 +91,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void ClockSystem_FirstDayBoundaryAtSecondsPerDay()
         {
-            var sim = new Simulation(_data, Simulation.NewGame(_data, 1));
+            var sim = new Simulation(_data, SimTestKit.NewGame(_data, 1));
             int stepsPerDay = (int)System.Math.Round(C.SecondsPerDay / C.SimStep);
             for (int i = 0; i < stepsPerDay - 1; i++) sim.Step(C.SimStep);
             Assert.AreEqual(0, sim.Date.DayIndex);

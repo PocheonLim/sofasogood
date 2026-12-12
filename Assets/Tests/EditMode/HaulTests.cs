@@ -103,9 +103,9 @@ namespace SofaSoGood.Tests
             var w = SimTestKit.PlaceWorker(sim, "st_cut");
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 5, 20));
             sim.Enqueue(new DebugAddMaterialCommand("bookshelf", 5, 12));
-            var cart = sim.State.CartAt("st_cut.in");
             int start = SimTestKit.RunUntil(sim, () => w.Task != null && w.Task.Phase == HaulPhase.Loading, 400);
             Assert.Greater(start, 0);
+            var cart = sim.State.Cart(w.Task.CartId);
             double per = _data.Balance.Logistics.CartLoadSecondsPerUnit;
             SimTestKit.Run(sim, (int)System.Math.Round(3 * per / Dt) + 1);
             Assert.AreEqual(3, cart.Items.Count, 1);
@@ -119,8 +119,8 @@ namespace SofaSoGood.Tests
             SimTestKit.PlaceWorker(sim, "st_cut");
             sim.Enqueue(new DebugAddMaterialCommand("bookshelf", 3, 12));
             sim.Enqueue(new DebugAddMaterialCommand("nightstand", 5, 20));
-            var cart = sim.State.CartAt("st_cut.in");
-            Assert.Greater(SimTestKit.RunUntil(sim, () => cart.HaulerId >= 0 && cart.Items.Count > 0, 600), 0);
+            Cart cart = null;
+            Assert.Greater(SimTestKit.RunUntil(sim, () => (cart = cart ?? SimTestKit.LoadingCart(sim)) != null && cart.HaulerId >= 0 && cart.Items.Count > 0, 600), 0);
             Assert.Greater(SimTestKit.RunUntil(sim, () => cart.SpotId == "st_cut.in", 2000), 0);
             Assert.AreEqual(3, cart.Items.Count + (sim.State.Station("st_cut").Current >= 0 ? 1 : 0));
             Assert.IsTrue(cart.Items.All(id => sim.State.Item(id).ProductId == "bookshelf"), "책장 파렛트가 떨어지면 협탁을 섞지 않고 돌아온다");

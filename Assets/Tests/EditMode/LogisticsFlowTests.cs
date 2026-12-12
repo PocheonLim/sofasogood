@@ -32,7 +32,7 @@ namespace SofaSoGood.Tests
 
         Simulation Run(ulong seed, bool extraAssembler, int qty, out int steps)
         {
-            var s = Simulation.NewGame(_data, seed);
+            var s = SimTestKit.NewGame(_data, seed);
             var sim = new Simulation(_data, s) { AllowDebug = true };
             if (extraAssembler)
             {

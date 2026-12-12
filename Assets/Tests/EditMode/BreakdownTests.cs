@@ -18,7 +18,7 @@ namespace SofaSoGood.Tests
 
         Simulation New()
         {
-            var s = Simulation.NewGame(_data, 3);
+            var s = SimTestKit.NewGame(_data, 3);
             s.FirstOfferDone = true;
             return new Simulation(_data, s) { AllowDebug = true };
         }

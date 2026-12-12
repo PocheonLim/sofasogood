@@ -19,7 +19,7 @@ namespace SofaSoGood.Tests
         Simulation New(DataSet data = null, ulong seed = 3)
         {
             data ??= _data;
-            var s = Simulation.NewGame(data, seed);
+            var s = SimTestKit.NewGame(data, seed);
             s.FirstOfferDone = true;
             return new Simulation(data, s) { AllowDebug = true };
         }
@@ -50,7 +50,7 @@ namespace SofaSoGood.Tests
         {
             for (ulong seed = 1; seed <= 20; seed++)
             {
-                var s = Simulation.NewGame(TestData.LoadReal(), seed);
+                var s = SimTestKit.NewGame(TestData.LoadReal(), seed);
                 Assert.AreEqual(_data.Workers.CandidatesPerMonth, s.Candidates.Count);
                 Assert.IsTrue(s.Candidates.Any(c => c.Stamina >= _data.Workers.FirstMonthStaminaMin), "seed " + seed);
                 Assert.IsTrue(s.Candidates.All(c => c.Id == -1 && !string.IsNullOrEmpty(c.Name)));

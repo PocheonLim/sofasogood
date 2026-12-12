@@ -626,6 +626,7 @@ namespace SofaSoGood.Core.Systems
                 case HaulPhase.HaulToStack:
                 {
                     if (!Arrived(w)) return;
+                    if (!UnstackReady(w.Tile, w.TrailFrom, ctx.Spots.Get(t.StackSpot).Pos)) { BeginUnstack(s, ctx, w, t); return; } // 길을 못 잡고 섰다: 다시 잡는다
                     Face(w, ctx.Spots.Get(t.StackSpot).Pos);
                     t.Phase = HaulPhase.Unstack;
                     t.Remaining = L.FloorStackSecondsPerUnit;
@@ -853,13 +854,6 @@ namespace SofaSoGood.Core.Systems
             var c = s.Cart(t.Attached);
             if (c.IsEmpty) { FinishUnstack(s, ctx, w, t); return; }
             var sp = Logistics.StackSpotFor(s, ctx, c.ProductId ?? s.Item(c.Items[0]).ProductId);
-            if (sp == null && t.TargetSpot != null && ctx.Spots.Get(t.TargetSpot).Stock)
-            {
-                t.Phase = HaulPhase.WaitPlace;
-                t.Remaining = ctx.Data.Workers.DecisionInterval;
-                w.State = WorkerState.Hauling;
-                return;
-            }
             if (sp == null)
             {
                 // 바닥 자리가 모자라다: 남은 것은 대차째 목표 칸에 둔다
@@ -880,6 +874,20 @@ namespace SofaSoGood.Core.Systems
                 return;
             }
             t.Phase = HaulPhase.HaulToStack;
+            if (t.TargetSpot != null)
+            {
+                // 내릴 칸 옆에 설 길이 없으면 (구역이 더미로 막힘) 남은 것은 대차째 목표 칸에 둔다
+                w.HasHaulDest = false;
+                if (!PlanHaul(ctx, w, CartGoal.Beside, sp.Pos))
+                {
+                    t.PlaceOnly = true;
+                    t.Phase = HaulPhase.HaulToTarget;
+                    HaulToTarget(s, ctx, w, t);
+                    return;
+                }
+                UpdateArrivedState(w);
+                return;
+            }
             HaulBeside(s, ctx, w, sp.Pos);
         }
 
@@ -890,7 +898,6 @@ namespace SofaSoGood.Core.Systems
         /// <summary>정한 출고 칸에 아직 내릴 수 있는지 (같은 품목 덜 찬 더미, 또는 비어 있고 다른 일이 예약하지 않은 칸).</summary>
         static bool StackOk(GameState s, StepContext ctx, Spot sp, string product, HaulTask t)
         {
-            if (sp.Stock || Stock.SpotFor(s, ctx, product) != null) return Stock.Accepts(s, ctx, sp, product);
             if (s.CartAt(sp.Id) != null) return false;
             var f = s.FloorAt(sp.Id);
             if (f != null) return f.ProductId == product && f.Items.Count < ctx.Data.Product(product).FloorStackCap;
@@ -1144,8 +1151,6 @@ namespace SofaSoGood.Core.Systems
         /// <summary>목표 칸(또는 세울 바닥 칸)으로 끌고 간다 (대차가 그 칸에 들어가도록 한 칸 더 간다).</summary>
         void HaulToTarget(GameState s, StepContext ctx, Worker w, HaulTask t)
         {
-            // 재고 칸에는 대차를 세우지 않는다: 옆으로 가서 바로 내린다 (M2)
-            if (t.TargetSpot != null && t.Attached >= 0 && ctx.Spots.Get(t.TargetSpot).Stock && !s.Cart(t.Attached).IsEmpty) { BeginUnstack(s, ctx, w, t); return; }
             HaulTo(s, ctx, w, HaulTargetPos(ctx, t));
         }
 

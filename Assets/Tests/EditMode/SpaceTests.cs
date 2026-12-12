@@ -191,7 +191,7 @@ namespace SofaSoGood.Tests
         public void RealGame_ThreeMonths_NeverOverlapNorStall(ulong seed, int crew)
         {
             const double unitsPerDay = 0.5; // 이 속도로 납기 안에 끝낼 수 있는 제안만 받는다
-            var s = Simulation.NewGame(_data, seed);
+            var s = SimTestKit.NewGame(_data, seed);
             var sim = new Simulation(_data, s);
             var keep = crew == 2 ? new[] { "st_cut", "st_asm" } : crew == 3 ? new[] { "st_cut", "st_edge", "st_asm" } : new[] { "st_cut", "st_edge", "st_asm", "st_pack" };
             s.Workers.RemoveAll(w => !keep.Contains(w.Assignment));

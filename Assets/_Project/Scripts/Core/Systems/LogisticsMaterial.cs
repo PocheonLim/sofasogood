@@ -281,8 +281,9 @@ namespace SofaSoGood.Core.Systems
         }
 
         /// <summary>
-        /// 미리 싣기 일 (일 없는 직원): 미리 실은 대차가 prestageMaxCarts 미만이고 파렛트에 가공으로 갈 자재가 있으면,
-        /// 빈 대차(대기 칸의 빈 대차 → 바닥에 세운 빈 대차 → 출고 칸, 가까운 것)를 끌고 가서 싣고 빈 대기 칸에 세우는 일. 없으면 null.
+        /// 자재 싣기 (M2R): 미리 실은 대차가 prestageMaxCarts 미만이고 파렛트에 가공으로 갈 자재가 있으면,
+        /// 직원에게 가장 가까운 빈 대차(대기 칸·바닥에 세운 것·완성품 구역, 작업대 투입·완료 자리의 대차는 빼고)를 끌고 가서 싣고 빈 대기 칸에 세우는 일.
+        /// 가공기 가운데 칸(투입 자리)의 대차는 일부러 끌고 오지 않는다. 없으면 null.
         /// </summary>
         public static HaulTask FindPrestage(GameState s, StepContext ctx, Worker w)
         {
@@ -297,32 +298,38 @@ namespace SofaSoGood.Core.Systems
             if (PalletCount(s, ctx, s.Stations[first].Process) <= ctx.Data.Product(EarliestPalletProduct(s)).HandCarryMaxFor("raw")) return null;
             // 실을 자재가 이미 다른 대차(가공 투입·싣는 중)로 다 갈 예정이면 하지 않는다
             if (PalletCount(s, ctx, s.Stations[first].Process) <= LoadingCapacityPending(s, ctx)) return null;
-            // 가공 투입 대차가 비어 있고 남은 자재가 거기에 다 실리면 그 대차가 한 번에 싣는다 (미리 싣는 대차와 나눠 싣지 않게)
-            var direct = s.CartAt(ctx.Spots.StationIn[first].Id);
-            if (direct != null && direct.IsEmpty && direct.ReservedBy < 0 && PalletCount(s, ctx, s.Stations[first].Process) <= RawCapOfNextPallet(s, ctx)) return null;
+            Spot freeStage = null;
+            foreach (var sp in ctx.Spots.Stage)
+                if (SpotFree(s, sp.Id)) { freeStage = sp; break; }
             Cart pick = null;
             Spot pickSpot = null;
-            int bestPass = int.MaxValue, bestD = int.MaxValue;
+            int bestD = int.MaxValue;
             foreach (var c in s.Carts)
             {
                 if (!c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0 || s.CartOrderFor(c.Id) != null) continue;
                 Spot sp = c.Parked ? null : ctx.Spots.Get(c.SpotId);
-                int pass;
-                if (c.Parked) pass = 2;
-                else if (sp == null) continue;
-                else if (sp.Kind == SpotKind.Stage) pass = 0;
-                else if (sp.Kind == SpotKind.Outbound) pass = 3;
-                else continue;
+                if (!c.Parked && (sp == null || (sp.Kind != SpotKind.Stage && sp.Kind != SpotKind.Outbound))) continue;
+                if (freeStage == null && (sp == null || sp.Kind != SpotKind.Stage)) continue; // 세울 대기 칸이 없으면 대기 칸의 대차만
                 int d = Dist(w, c.Parked ? c.ParkPos : sp.Pos);
-                if (pass < bestPass || (pass == bestPass && d < bestD)) { pick = c; pickSpot = sp; bestPass = pass; bestD = d; }
+                if (d < bestD) { pick = c; pickSpot = sp; bestD = d; }
             }
             if (pick == null) return null;
-            Spot target = pickSpot != null && pickSpot.Kind == SpotKind.Stage ? pickSpot : null;
-            if (target == null)
-                foreach (var sp in ctx.Spots.Stage)
-                    if (SpotFree(s, sp.Id)) { target = sp; break; }
+            Spot target = pickSpot != null && pickSpot.Kind == SpotKind.Stage ? pickSpot : freeStage;
             if (target == null) return null;
             return new HaulTask { Kind = HaulKind.Prestage, StationIndex = first, CartId = pick.Id, SourceSpot = pickSpot?.Id, TargetSpot = target.Id };
+        }
+
+        /// <summary>자재를 실을 수 있는 빈 대차(대기 칸·바닥에 세운 것·완성품 구역)가 있는지. 없을 때만 가공 투입 대차를 끌고 가서 싣는다 (M2R).</summary>
+        public static bool HasSpareEmptyCart(GameState s, StepContext ctx)
+        {
+            foreach (var c in s.Carts)
+            {
+                if (!c.IsEmpty || c.ReservedBy >= 0 || c.HaulerId >= 0 || s.CartOrderFor(c.Id) != null) continue;
+                if (c.Parked) return true;
+                var sp = ctx.Spots.Get(c.SpotId);
+                if (sp != null && (sp.Kind == SpotKind.Stage || sp.Kind == SpotKind.Outbound)) return true;
+            }
+            return false;
         }
 
         static int PalletCount(GameState s, StepContext ctx, string process)

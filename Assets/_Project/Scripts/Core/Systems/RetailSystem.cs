@@ -7,71 +7,81 @@ using SofaSoGood.Core.Sim;
 namespace SofaSoGood.Core.Systems
 {
     /// <summary>
-    /// 자사 모델과 재고 (M2): 해금, 매장 주문, 재고 배정, 보충 작업, 신선도, 단종. Offer 다음, Truck 앞에서 돈다.
+    /// 자사 모델 도매 (M2R, 명세 M2.md): 가구점 주문(주 단위), 해금, 자재 자동 구매, 완성품 배정, 기본 보유량, 신선도.
+    /// Offer 다음, Truck 앞에서 돈다.
     /// </summary>
     public sealed class RetailSystem : ISimSystem
     {
+        readonly List<Order> _short = new List<Order>();
+        readonly List<int> _need = new List<int>();
+
         /// <inheritdoc />
         public void Step(GameState s, StepContext ctx)
         {
-            if (!s.OwnModelsOpen)
-            {
-                if (ctx.Boundary.DayStarted) TryOpen(s, ctx);
-                if (!s.OwnModelsOpen) return;
-            }
+            bool first = s.Tick == 0;
+            bool day = ctx.Boundary.DayStarted || first;
             if (ctx.Boundary.MonthStarted && s.TotalDays >= 1) Age(s, ctx.Data.Business.Freshness);
-            LandStock(s, ctx);
-            if (ctx.Boundary.DayStarted)
+            Land(s, ctx);
+            if (day)
             {
                 Unlock(s, ctx);
                 CancelOverdue(s, ctx);
-                foreach (var r in s.Retailers) TryOrder(s, ctx, r);
             }
-            Assign(s);
-            if (ctx.Boundary.DayStarted)
+            if (ctx.Boundary.WeekStarted || first)
+                foreach (var r in s.Retailers) TryOrder(s, ctx, r);
+            OrderPriority.Refresh(s);
+            AssignFree(s);
+            foreach (var m in s.Models) Retag(s, m);
+            if (day)
             {
                 FinishRetiring(s, ctx);
-                foreach (var m in s.Models) Restock(s, ctx, m);
+                foreach (var m in s.Models) Buy(s, ctx, m);
             }
-            Prioritize(s, ctx);
         }
 
-        // ───────────── 해금 ─────────────
+        // ───────────── 새 게임·해금 ─────────────
 
-        /// <summary>하청 누적 납품이나 현금이 기준에 닿으면 자사 모델 사업을 연다.</summary>
-        static void TryOpen(GameState s, StepContext ctx)
-        {
-            var u = ctx.Data.Business.Unlock;
-            if (s.DeliveredSubcontract >= u.DeliveredSubcontract || s.Cash >= u.Cash) Open(s, ctx);
-        }
-
-        /// <summary>자사 모델 사업을 연다: 첫 모델을 출시하고 첫 매장과 거래를 튼다.</summary>
-        public static void Open(GameState s, StepContext ctx)
-        {
-            if (s.OwnModelsOpen) return;
-            s.OwnModelsOpen = true;
-            ctx.Events.Emit(new OwnModelsOpened());
-            Unlock(s, ctx);
-            foreach (var m in s.Models)
-                if (m.Unlocked) { Launch(s, ctx.Data, m); break; }
-        }
-
-        static void Unlock(GameState s, StepContext ctx)
+        /// <summary>새 게임: 처음부터 열린 모델을 출시하고 처음부터 열린 가구점과 거래를 튼다.</summary>
+        public static void InitNewGame(GameState s, DataSet d, Rng rng)
         {
             foreach (var m in s.Models)
             {
-                var def = ctx.Data.Business.Model(m.ModelId);
-                if (m.Unlocked || def == null || s.OwnSold < def.UnlockSold) continue;
+                var def = d.Business.Model(m.ModelId);
+                if (def == null || def.UnlockOrders > 0) continue;
                 m.Unlocked = true;
-                if (def.UnlockSold > 0) ctx.Events.Emit(new ModelUnlocked(m.ModelId));
+                m.BaseStock = d.Business.Stock.BaseStockDefault;
+                Launch(s, d, m);
             }
             foreach (var r in s.Retailers)
             {
-                var def = ctx.Data.Retail.Retailer(r.RetailerId);
-                if (r.Open || def == null || s.OwnSold < def.UnlockSold) continue;
+                var def = d.Retail.Retailer(r.RetailerId);
+                if (def == null || def.UnlockOrders > 0) continue;
                 r.Open = true;
-                r.Relation = ctx.Data.Retail.Rules.RelationStart;
-                r.NextOrderDay = Today(s) + ctx.Rng.Range(def.IntervalDays.Min, def.IntervalDays.Max);
+                r.Relation = d.Retail.Rules.RelationStart;
+                r.NextOrderWeek = rng.Range(0, Math.Max(0, Math.Min(1, def.IntervalWeeks.Min - 1))); // 첫 주문이 한꺼번에 몰리지 않게
+            }
+        }
+
+        /// <summary>끝낸 주문 수가 기준에 닿은 모델·가구점을 연다. 새 모델은 빈 슬롯에 바로 출시한다.</summary>
+        static void Unlock(GameState s, StepContext ctx)
+        {
+            var d = ctx.Data;
+            foreach (var m in s.Models)
+            {
+                var def = d.Business.Model(m.ModelId);
+                if (m.Unlocked || def == null || def.UnlockOrders <= 0 || s.OrdersDone < def.UnlockOrders) continue;
+                m.Unlocked = true;
+                m.BaseStock = d.Business.Stock.BaseStockDefault;
+                Launch(s, d, m);
+                ctx.Events.Emit(new ModelUnlocked(m.ModelId));
+            }
+            foreach (var r in s.Retailers)
+            {
+                var def = d.Retail.Retailer(r.RetailerId);
+                if (r.Open || def == null || def.UnlockOrders <= 0 || s.OrdersDone < def.UnlockOrders) continue;
+                r.Open = true;
+                r.Relation = d.Retail.Rules.RelationStart;
+                r.NextOrderWeek = Stock.Week(s, d) + 1;
                 ctx.Events.Emit(new RetailerOpened(r.RetailerId));
             }
         }
@@ -85,7 +95,6 @@ namespace SofaSoGood.Core.Systems
             m.Slot = slot;
             m.Retiring = false;
             m.LaunchedDay = s.TotalDays;
-            m.Demand.Clear();
             return true;
         }
 
@@ -113,108 +122,182 @@ namespace SofaSoGood.Core.Systems
             }
         }
 
-        // ───────────── 재고 ─────────────
+        // ───────────── 완성품 배정 ─────────────
 
-        /// <summary>재고 칸에 놓인 보충 작업 완성품을 재고로 바꾼다. 다 만든 작업은 없앤다.</summary>
-        static void LandStock(GameState s, StepContext ctx)
+        /// <summary>완성품 구역(바닥 더미, 구역에 세운 대차)에 새로 놓인 완성품을 배정한다.</summary>
+        static void Land(GameState s, StepContext ctx)
         {
             for (int f = 0; f < s.FloorStacks.Count; f++)
             {
                 var stack = s.FloorStacks[f];
                 var sp = ctx.Spots.Get(stack.SpotId);
-                if (sp == null || !sp.Stock) continue;
-                for (int k = 0; k < stack.Items.Count; k++)
-                {
-                    var it = s.Item(stack.Items[k]);
-                    if (it.OrderId == 0) continue;
-                    var o = s.Order(it.OrderId);
-                    if (o == null || o.Kind != OrderKind.Restock) continue;
-                    it.OrderId = 0;
-                    if (++o.Delivered >= o.Qty) s.Orders.Remove(o);
-                }
+                if (sp == null || sp.Kind != SpotKind.Outbound) continue;
+                for (int k = 0; k < stack.Items.Count; k++) LandItem(s, ctx, s.Item(stack.Items[k]));
+            }
+            for (int i = 0; i < s.Carts.Count; i++)
+            {
+                var c = s.Carts[i];
+                if (c.SpotId == null || c.HaulerId >= 0 || c.IsEmpty) continue;
+                var sp = ctx.Spots.Get(c.SpotId);
+                if (sp == null || sp.Kind != SpotKind.Outbound) continue;
+                for (int k = 0; k < c.Items.Count; k++) LandItem(s, ctx, s.Item(c.Items[k]));
             }
         }
 
-        /// <summary>재고를 납기가 빠른 매장 주문부터 배정한다.</summary>
-        static void Assign(GameState s)
+        /// <summary>
+        /// 완성품 하나를 배정한다: 그 모델의 완성품이 모자란 주문 중 순위가 가장 높은 주문(같은 묶음이면 납기가 빠른 쪽), 없으면 재고.
+        /// 기본 보유량 채우기 몫이었으면 그 진행을 센다. 하청 주문 물건은 그대로 둔다.
+        /// </summary>
+        static void LandItem(GameState s, StepContext ctx, Item it)
         {
-            while (true)
+            if (it == null || it.Landed || it.State == ItemState.Loaded || !ProductionOps.IsFinished(ctx.Data, it)) return;
+            it.Landed = true;
+            var o = s.Order(it.OrderId);
+            if (o != null && o.Kind == OrderKind.Subcontract) return;
+            if (o != null && o.Kind == OrderKind.Restock && ++o.Delivered >= o.Qty) s.Orders.Remove(o);
+            it.OrderId = 0;
+            var best = BestShort(s, it.ProductId);
+            if (best != null) it.OrderId = best.Id;
+        }
+
+        /// <summary>그 모델의 완성품이 모자란 가구점 주문 중 순위가 가장 높은 것 (같은 묶음이면 납기가 빠른 것). 없으면 null.</summary>
+        public static Order BestShort(GameState s, string productId)
+        {
+            for (int g = 0; g < s.OrderQueue.Count; g++)
             {
                 Order best = null;
-                for (int i = 0; i < s.Orders.Count; i++)
+                var group = s.OrderQueue[g];
+                for (int k = 0; k < group.Count; k++)
                 {
-                    var o = s.Orders[i];
-                    if (o.Kind != OrderKind.Retail || o.State == OrderState.Done || Stock.Unfilled(s, o) <= 0 || Stock.Free(s, o.ProductId) <= 0) continue;
-                    if (best == null || o.PickupDay < best.PickupDay) best = o;
+                    var o = s.Order(group[k]);
+                    if (!OpenRetail(o, productId) || Stock.Short(s, o) <= 0) continue;
+                    if (best == null || o.PickupDay < best.PickupDay || (o.PickupDay == best.PickupDay && o.Id < best.Id)) best = o;
                 }
-                if (best == null) return;
-                for (int i = 0; i < s.Items.Count; i++)
+                if (best != null) return best;
+            }
+            return null;
+        }
+
+        static bool OpenRetail(Order o, string productId) => o != null && o.Kind == OrderKind.Retail && o.State != OrderState.Done && (productId == null || o.ProductId == productId);
+
+        /// <summary>재고를 완성품이 모자란 주문에 순위대로 배정한다 (주문이 오면 재고부터).</summary>
+        void AssignFree(GameState s)
+        {
+            bool any = false;
+            for (int i = 0; i < s.Items.Count && !any; i++) any = s.Items[i].Landed && s.Items[i].OrderId == 0 && s.Items[i].State != ItemState.Loaded;
+            if (!any) return;
+            _short.Clear();
+            _need.Clear();
+            for (int g = 0; g < s.OrderQueue.Count; g++)
+            {
+                var group = s.OrderQueue[g];
+                int from = _short.Count;
+                for (int k = 0; k < group.Count; k++)
                 {
-                    var it = s.Items[i];
-                    if (it.OrderId != 0 || it.ProductId != best.ProductId) continue;
-                    it.OrderId = best.Id;
+                    var o = s.Order(group[k]);
+                    if (!OpenRetail(o, null)) continue;
+                    int n = Stock.Short(s, o);
+                    if (n <= 0) continue;
+                    // 같은 묶음 안에서는 납기 순
+                    int at = _short.Count;
+                    while (at > from && (_short[at - 1].PickupDay > o.PickupDay || (_short[at - 1].PickupDay == o.PickupDay && _short[at - 1].Id > o.Id))) at--;
+                    _short.Insert(at, o);
+                    _need.Insert(at, n);
+                }
+            }
+            for (int i = 0; i < s.Items.Count; i++)
+            {
+                var it = s.Items[i];
+                if (!it.Landed || it.OrderId != 0 || it.State == ItemState.Loaded) continue;
+                for (int k = 0; k < _short.Count; k++)
+                {
+                    if (_need[k] <= 0 || _short[k].ProductId != it.ProductId) continue;
+                    it.OrderId = _short[k].Id;
+                    _need[k]--;
                     break;
                 }
             }
         }
 
-        // ───────────── 보충 작업 ─────────────
+        // ───────────── 자재 ─────────────
 
-        /// <summary>재고가 모자라면 자재를 사고 보충 작업을 만든다 (모델마다 하나).</summary>
-        static void Restock(GameState s, StepContext ctx, ModelState m)
+        /// <summary>
+        /// 기본 보유량 채우기로 만드는 중인 물건(과 오는 자재)을 그 모델의 몫이 모자란 가구점 주문으로 옮긴다:
+        /// 그래야 주문의 순위로 만든다. 같은 이송 묶음이 섞이지 않게 통째로 옮긴다.
+        /// </summary>
+        static void Retag(GameState s, ModelState m)
         {
-            if (m.Slot < 0 || Stock.Job(s, m.ModelId) != null) return;
+            var r = Stock.Restock(s, m.ModelId);
+            if (r == null || r.Qty <= r.Delivered) return;
+            Order to = null;
+            for (int g = 0; g < s.OrderQueue.Count && to == null; g++)
+                foreach (int id in s.OrderQueue[g])
+                {
+                    var o = s.Order(id);
+                    if (OpenRetail(o, m.ModelId) && Stock.Covered(s, o) < Stock.Remaining(o)) { to = o; break; }
+                }
+            if (to == null) return;
+            int moved = 0;
+            foreach (var it in s.Items)
+                if (it.OrderId == r.Id && !it.Landed && it.State != ItemState.Loaded) { it.OrderId = to.Id; it.PickupDay = to.PickupDay; moved++; }
+            foreach (var t in s.Trucks)
+                if (t.Kind == TruckKind.Material && t.OrderId == r.Id) { t.OrderId = to.Id; moved += t.Remaining; }
+            r.Qty -= moved;
+            if (r.Qty <= r.Delivered) s.Orders.Remove(r);
+        }
+
+        /// <summary>
+        /// 자재를 자동으로 산다: (열린 주문의 남은 수량 + 기본 보유량) - (공장 안 + 오는 자재)만큼, 현금 하한을 남기고.
+        /// 산 자재는 몫이 모자란 주문부터 순위대로 붙이고, 남으면 기본 보유량 채우기 몫이다.
+        /// </summary>
+        static void Buy(GameState s, StepContext ctx, ModelState m)
+        {
+            if (!m.Unlocked) return;
+            int deficit = Stock.Deficit(s, m);
+            if (deficit <= 0) return;
             var d = ctx.Data;
             var rule = d.Business.Stock;
-            int backlog = Stock.Backlog(s, m.ModelId, out _);
-            int target = Stock.Target(s, d, m);
-            int need = backlog + target - Stock.Free(s, m.ModelId);
-            if (need <= 0 || (backlog == 0 && need < Math.Min(rule.MinBatch, target))) return;
-            int qty = Math.Min(need, rule.MaxPerModel - Stock.InHouse(s, m.ModelId));
-            if (qty <= 0) return;
             int cost = d.Business.Model(m.ModelId).MaterialCost;
-            qty = (int)Math.Min(qty, Math.Max(0, (s.Cash - rule.CashReserve) / cost));
-            if (qty <= 0) { ctx.Events.Emit(new RestockNoCash(m.ModelId)); return; }
+            int qty = (int)Math.Min(deficit, Math.Max(0, (s.Cash - rule.CashReserve) / cost));
+            if (qty <= 0) { ctx.Events.Emit(new MaterialsNoCash(m.ModelId)); return; }
             long paid = (long)qty * cost;
             s.Cash -= paid;
             s.MonthMaterials += paid;
-            var o = new Order { Id = s.NextOrderId++, Kind = OrderKind.Restock, ProductId = m.ModelId, Qty = qty, AcceptedDay = s.TotalDays, PickupDay = Stock.NoDue, State = OrderState.Active };
-            s.Orders.Add(o);
-            s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Material, OrderId = o.Id, ArriveDay = Today(s) + rule.MaterialDelayDays, Remaining = qty });
-            ctx.Events.Emit(new RestockCreated(o.Id, paid));
+            int left = qty;
+            for (int g = 0; g < s.OrderQueue.Count && left > 0; g++)
+                foreach (int id in s.OrderQueue[g])
+                {
+                    var o = s.Order(id);
+                    if (!OpenRetail(o, m.ModelId)) continue;
+                    int n = Math.Min(left, Stock.Remaining(o) - Stock.Covered(s, o));
+                    if (n <= 0) continue;
+                    AddMaterial(s, rule, o, n);
+                    left -= n;
+                    if (left <= 0) break;
+                }
+            if (left > 0) AddMaterial(s, rule, RestockOrder(s, m.ModelId, left), left);
+            ctx.Events.Emit(new MaterialsBought(m.ModelId, qty, paid));
         }
 
-        /// <summary>매장 주문이 밀린 모델의 보충 작업은 그 납기로 순위를 올리고, 풀리면 납기 없음으로 되돌린다.</summary>
-        static void Prioritize(GameState s, StepContext ctx)
+        /// <summary>그 모델의 기본 보유량 채우기에 n개를 더한다 (없으면 만든다).</summary>
+        static Order RestockOrder(GameState s, string modelId, int n)
         {
-            for (int i = 0; i < s.Orders.Count; i++)
+            var r = Stock.Restock(s, modelId);
+            if (r == null)
             {
-                var o = s.Orders[i];
-                if (o.Kind != OrderKind.Restock) continue;
-                Stock.Backlog(s, o.ProductId, out int due);
-                if (o.PickupDay == due) continue;
-                bool raised = o.PickupDay == Stock.NoDue;
-                o.PickupDay = due;
-                if (!raised) continue;
-                // 순위 목록에서 빼면 OrderPriority.Refresh가 납기 자리에 다시 넣는다 (수동 정렬이어도 한 번)
-                foreach (var g in s.OrderQueue) g.Remove(o.Id);
-                s.OrderQueue.RemoveAll(g => g.Count == 0);
-                ctx.Events.Emit(new StockShort(o.Id));
+                r = new Order { Id = s.NextOrderId++, Kind = OrderKind.Restock, ProductId = modelId, AcceptedDay = s.TotalDays, PickupDay = Stock.NoDue, State = OrderState.Active };
+                s.Orders.Add(r);
             }
+            r.Qty += n;
+            return r;
         }
 
-        // ───────────── 매장 ─────────────
+        static void AddMaterial(GameState s, StockRuleDef rule, Order o, int n)
+            => s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Material, OrderId = o.Id, ArriveDay = Stock.Today(s) + rule.MaterialDelayDays, Remaining = n });
 
-        static int Today(GameState s) => (int)Math.Floor(s.TotalDays + 1e-9);
+        // ───────────── 가구점 주문 ─────────────
 
-        static Order OpenOrder(GameState s, string retailerId)
-        {
-            for (int i = 0; i < s.Orders.Count; i++)
-                if (s.Orders[i].Kind == OrderKind.Retail && s.Orders[i].State != OrderState.Done && s.Orders[i].ClientId == retailerId) return s.Orders[i];
-            return null;
-        }
-
-        /// <summary>때가 된 매장이 주문을 낸다.</summary>
+        /// <summary>주가 시작될 때 차례가 된 가구점이 주문을 낸다.</summary>
         static void TryOrder(GameState s, StepContext ctx, RetailerState r)
         {
             if (!r.Open) return;
@@ -224,14 +307,15 @@ namespace SofaSoGood.Core.Systems
                 r.PausedUntil = -1;
                 r.Relation = ctx.Data.Retail.Rules.PauseReturn;
             }
-            if (s.TotalDays + 1e-9 < r.NextOrderDay || OpenOrder(s, r.RetailerId) != null) return;
+            if (Stock.Week(s, ctx.Data) < r.NextOrderWeek) return;
             CreateOrder(s, ctx, r);
         }
 
-        /// <summary>매장 주문 하나를 만든다. 판매 중인 모델이 없으면 null.</summary>
+        /// <summary>가구점 주문 하나를 만든다 (납기는 몇 주 뒤 그 주 시작). 판매 중인 모델이 없으면 null.</summary>
         public static Order CreateOrder(GameState s, StepContext ctx, RetailerState r)
         {
-            var def = ctx.Data.Retail.Retailer(r.RetailerId);
+            var d = ctx.Data;
+            var def = d.Retail.Retailer(r.RetailerId);
             if (def == null) return null;
             var keys = new List<string>(def.Models.Keys);
             keys.Sort(StringComparer.Ordinal);
@@ -242,6 +326,10 @@ namespace SofaSoGood.Core.Systems
                 if (ms == null || ms.Slot < 0 || def.Models[keys[i]] <= 0 || (ms.Retiring && Stock.Free(s, keys[i]) == 0)) keys.RemoveAt(i);
                 else total += def.Models[keys[i]];
             }
+            var rules = d.Retail.Rules;
+            double mult = r.Relation >= rules.GoodAt ? rules.GoodInterval : r.Relation < rules.SlowBelow ? rules.SlowInterval : 1;
+            int week = Stock.Week(s, d);
+            r.NextOrderWeek = week + Math.Max(1, (int)Math.Round(ctx.Rng.Range(def.IntervalWeeks.Min, def.IntervalWeeks.Max) * mult));
             if (total == 0) return null;
             int roll = ctx.Rng.Range(1, total);
             string id = keys[0];
@@ -254,23 +342,22 @@ namespace SofaSoGood.Core.Systems
             var m = Stock.Model(s, id);
             int qty = ctx.Rng.Range(def.Qty.Min, def.Qty.Max);
             if (m.Retiring) qty = Math.Min(qty, Stock.Free(s, id));
+            int perWeek = d.Config.DaysPerWeek;
             var o = new Order
             {
-                Id = s.NextOrderId++, Kind = OrderKind.Retail, ClientId = r.RetailerId, ProductId = id, Qty = qty, UnitFee = Stock.Price(ctx.Data, m, def.PriceMultiplier),
-                AcceptedDay = s.TotalDays, PickupDay = Today(s) + ctx.Rng.Range(def.LeadDays.Min, def.LeadDays.Max), State = OrderState.Active,
+                Id = s.NextOrderId++, Kind = OrderKind.Retail, ClientId = r.RetailerId, ProductId = id, Qty = qty, UnitFee = Stock.Price(d, m, def.PriceMultiplier),
+                AcceptedDay = s.TotalDays, PickupDay = week * perWeek + ctx.Rng.Range(def.LeadWeeks.Min, def.LeadWeeks.Max) * perWeek, State = OrderState.Active,
             };
             s.Orders.Add(o);
             s.Trucks.Add(new Truck { Id = s.NextTruckId++, Kind = TruckKind.Pickup, OrderId = o.Id, ArriveDay = o.PickupDay });
-            m.Demand.RemoveAll(e => s.TotalDays - e.Day > ctx.Data.Business.Stock.TrendDays);
-            m.Demand.Add(new DemandEntry { Day = s.TotalDays, Qty = qty });
-            var rules = ctx.Data.Retail.Rules;
-            double mult = r.Relation >= rules.GoodAt ? rules.GoodInterval : r.Relation < rules.SlowBelow ? rules.SlowInterval : 1;
-            r.NextOrderDay = Today(s) + Math.Round(ctx.Rng.Range(def.IntervalDays.Min, def.IntervalDays.Max) * mult);
             ctx.Events.Emit(new RetailOrderCreated(o.Id));
             return o;
         }
 
-        /// <summary>너무 늦은 매장 주문을 취소한다: 배정한 재고를 되돌리고 관계도를 깎는다. 싣기 시작했으면 취소하지 않는다.</summary>
+        /// <summary>
+        /// 너무 늦은 주문을 취소한다: 구역의 완성품은 재고로, 만드는 중인 물건과 오는 자재는 기본 보유량 채우기 몫으로 돌리고 관계도를 깎는다.
+        /// 싣기 시작했으면 취소하지 않는다.
+        /// </summary>
         static void CancelOverdue(GameState s, StepContext ctx)
         {
             var rules = ctx.Data.Retail.Rules;
@@ -281,9 +368,22 @@ namespace SofaSoGood.Core.Systems
                 bool docked = false;
                 foreach (var t in s.Trucks) if (t.OrderId == o.Id && t.Docked) docked = true;
                 if (docked) continue;
-                foreach (var it in s.Items) if (it.OrderId == o.Id) it.OrderId = 0;
-                s.Trucks.RemoveAll(t => t.OrderId == o.Id);
                 s.Orders.RemoveAt(i);
+                int making = 0;
+                foreach (var it in s.Items)
+                {
+                    if (it.OrderId != o.Id) continue;
+                    if (it.Landed) it.OrderId = 0;
+                    else making++;
+                }
+                foreach (var t in s.Trucks) if (t.Kind == TruckKind.Material && t.OrderId == o.Id) making += t.Remaining;
+                s.Trucks.RemoveAll(t => t.Kind == TruckKind.Pickup && t.OrderId == o.Id);
+                if (making > 0)
+                {
+                    var r = RestockOrder(s, o.ProductId, making);
+                    foreach (var it in s.Items) if (it.OrderId == o.Id) { it.OrderId = r.Id; it.PickupDay = r.PickupDay; }
+                    foreach (var t in s.Trucks) if (t.OrderId == o.Id) t.OrderId = r.Id;
+                }
                 ctx.Events.Emit(new RetailOrderCancelled(o.ClientId, o.ProductId, o.Qty));
                 ChangeRelation(s, ctx, o.ClientId, rules.Cancel);
             }
@@ -300,11 +400,11 @@ namespace SofaSoGood.Core.Systems
             ctx.Events.Emit(new RetailerPaused(retailerId));
         }
 
-        /// <summary>주문을 다 실어 보냈다 (TruckSystem.Complete): 누적 납품·판매와 관계도를 고친다.</summary>
+        /// <summary>주문을 다 실어 보냈다 (TruckSystem.Complete): 끝낸 주문 수·판매와 관계도를 고친다.</summary>
         public static void OnCompleted(GameState s, StepContext ctx, Order o)
         {
-            if (o.Kind == OrderKind.Subcontract) { s.DeliveredSubcontract += o.Qty; return; }
             if (o.Kind != OrderKind.Retail) return;
+            s.OrdersDone++;
             s.OwnSold += o.Qty;
             s.MonthOwnRevenue += o.Paid;
             var m = Stock.Model(s, o.ProductId);

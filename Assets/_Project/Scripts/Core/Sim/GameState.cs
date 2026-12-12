@@ -128,11 +128,8 @@ namespace SofaSoGood.Core.Sim
         /// <summary>이번 달 자사 모델 판매액 (MonthRevenue에 들어 있다, M2).</summary>
         public long MonthOwnRevenue;
 
-        /// <summary>자사 모델 사업을 열었는지 (M2).</summary>
-        public bool OwnModelsOpen;
-
-        /// <summary>하청 누적 납품 수 (M2).</summary>
-        public int DeliveredSubcontract;
+        /// <summary>끝낸 가구점 주문 수 (모델·가구점 해금 기준, M2R).</summary>
+        public int OrdersDone;
 
         /// <summary>자사 모델 누적 판매 수 (M2).</summary>
         public int OwnSold;
@@ -151,6 +148,9 @@ namespace SofaSoGood.Core.Sim
 
         /// <summary>대차 옮기기 지시 (들어온 순서).</summary>
         public List<CartOrder> CartOrders = new List<CartOrder>();
+
+        /// <summary>손으로 합친 뒤 치울 자리가 없어 바닥에 남은 빈 대차 (일 없는 직원이 나중에 치운다, M2R).</summary>
+        public List<int> StrayCarts = new List<int>();
 
         /// <summary>그 대차를 옮기라는 지시. 없으면 null.</summary>
         public CartOrder CartOrderFor(int cartId)

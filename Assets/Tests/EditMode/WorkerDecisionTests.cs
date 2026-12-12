@@ -35,7 +35,7 @@ namespace SofaSoGood.Tests
         [Test]
         public void NewGame_HasStartWorkersWithStartAssignments()
         {
-            var s = Simulation.NewGame(_data, 7);
+            var s = SimTestKit.NewGame(_data, 7);
             Assert.AreEqual(_data.Config.StartWorkers, s.Workers.Count);
             CollectionAssert.AreEqual(_data.Config.StartAssignments, s.Workers.Select(w => w.Assignment).ToArray());
             foreach (var w in s.Workers)
@@ -50,8 +50,8 @@ namespace SofaSoGood.Tests
         [Test]
         public void NewGame_IsDeterministicForSeed()
         {
-            var a = Simulation.NewGame(_data, 42);
-            var b = Simulation.NewGame(_data, 42);
+            var a = SimTestKit.NewGame(_data, 42);
+            var b = SimTestKit.NewGame(_data, 42);
             for (int i = 0; i < a.Workers.Count; i++)
             {
                 Assert.AreEqual(a.Workers[i].Name, b.Workers[i].Name);
@@ -65,8 +65,8 @@ namespace SofaSoGood.Tests
             var sim = SimTestKit.NewSim(_data);
             var cutter = SimTestKit.PlaceWorker(sim, "st_cut");
             var raw = SimTestKit.PutOnInput(sim, "st_cut", 3);
-            // 다른 곳에 끌리는 일을 깔아 둔다: 채운 사람 없는 엣지 완료 대차(조립 배달), 파렛트 자재
-            SimTestKit.PutCart(sim, "st_edge.out", 4, "assemble", closed: true);
+            // 다른 곳에 끌리는 일을 깔아 둔다: 파렛트 자재 (같은 공정의 공급이라 앞서지 않는다).
+            // 완성에 더 가까운 공정의 일(조립 배달 등)은 M2R부터 담당보다 먼저 한다: WorkPickTests.TopOrderAtAssembly_BothWorkersAssembleAndPack
             sim.Enqueue(new DebugAddMaterialCommand("bookshelf", 8, 20));
             int cut = WorkerOps.StationIndex(sim.Factory, "st_cut");
             Assert.Greater(SimTestKit.RunUntil(sim, () =>
@@ -86,7 +86,7 @@ namespace SofaSoGood.Tests
             int min = _data.Workers.FirstMonthStaminaMin;
             for (ulong seed = 1; seed <= 40; seed++)
             {
-                var s = Simulation.NewGame(_data, seed);
+                var s = SimTestKit.NewGame(_data, seed);
                 var rng = new Rng(s.Rng);
                 int next = s.NextWorkerId;
                 var list = WorkerOps.CreateCandidates(s, _data, rng, true);
@@ -95,8 +95,8 @@ namespace SofaSoGood.Tests
                 Assert.IsTrue(list.All(w => w.Id == -1 && w.Assignment == null));
                 Assert.AreEqual(next, s.NextWorkerId, "지원자는 직원 ID를 쓰지 않는다");
             }
-            var a = WorkerOps.CreateCandidates(Simulation.NewGame(_data, 5), _data, new Rng(Simulation.NewGame(_data, 5).Rng), true);
-            var b = WorkerOps.CreateCandidates(Simulation.NewGame(_data, 5), _data, new Rng(Simulation.NewGame(_data, 5).Rng), true);
+            var a = WorkerOps.CreateCandidates(SimTestKit.NewGame(_data, 5), _data, new Rng(SimTestKit.NewGame(_data, 5).Rng), true);
+            var b = WorkerOps.CreateCandidates(SimTestKit.NewGame(_data, 5), _data, new Rng(SimTestKit.NewGame(_data, 5).Rng), true);
             CollectionAssert.AreEqual(a.Select(w => w.Stamina), b.Select(w => w.Stamina), "같은 시드 같은 지원자");
         }
 
@@ -166,14 +166,15 @@ namespace SofaSoGood.Tests
         }
 
         [Test]
-        public void BelowHelpThreshold_NoHelp()
+        public void IdleWorker_HelpsWorkClosestToCompletion_EvenFewItems()
         {
+            // M2R: 일 고르기는 주문 순위 → 완성에 가까운 공정. 담당(포장)에 일이 없으면 조립 1건이라도 돕는다 (도움 문턱 없음)
             var sim = SimTestKit.NewSim(_data);
             var helper = AddIdle(sim, "st_pack", Spot(sim, "st_pack"));
-            Queue(sim, "st_asm", _data.Workers.HelpThreshold - 1);
-            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 5, 10)); // 조립으로 더 올 아이템이 있다 (없으면 꼬리라 돕는다)
+            Queue(sim, "st_asm", 1);
+            sim.Enqueue(new DebugAddMaterialCommand("nightstand", 5, 10)); // 가공으로 갈 자재도 있지만 조립이 완성에 더 가깝다
             SimTestKit.Run(sim, 20);
-            Assert.AreNotEqual("st_asm", helper.TargetStation);
+            Assert.AreEqual("st_asm", helper.TargetStation, SimTestKit.Dump(sim));
         }
 
         [Test]

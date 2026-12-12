@@ -1,11 +1,10 @@
 {
   "models": [
-    { "id": "bed_basic",   "nameKey": "product.bed_basic.name",   "baseProduct": "bed", "times": { "cut": 5.0, "edge": 6.0, "assemble": 7.0, "pack": 3.0 }, "materialCost": 300, "price": 980,  "unlockSold": 0 },
-    { "id": "bed_storage", "nameKey": "product.bed_storage.name", "baseProduct": "bed", "times": { "cut": 6.0, "edge": 7.0, "assemble": 8.0, "pack": 3.0 }, "materialCost": 350, "price": 1130, "unlockSold": 3 },
-    { "id": "bed_drawer",  "nameKey": "product.bed_drawer.name",  "baseProduct": "bed", "times": { "cut": 7.0, "edge": 8.0, "assemble": 9.0, "pack": 3.5 }, "materialCost": 430, "price": 1340, "unlockSold": 8 }
+    { "id": "bed_basic",   "nameKey": "product.bed_basic.name",   "baseProduct": "bed", "times": { "cut": 5.0, "edge": 6.0, "assemble": 7.0, "pack": 3.0 }, "materialCost": 300, "price": 980,  "unlockOrders": 0 },
+    { "id": "bed_storage", "nameKey": "product.bed_storage.name", "baseProduct": "bed", "times": { "cut": 6.0, "edge": 7.0, "assemble": 8.0, "pack": 3.0 }, "materialCost": 350, "price": 1130, "unlockOrders": 10 },
+    { "id": "bed_drawer",  "nameKey": "product.bed_drawer.name",  "baseProduct": "bed", "times": { "cut": 7.0, "edge": 8.0, "assemble": 9.0, "pack": 3.5 }, "materialCost": 430, "price": 1340, "unlockOrders": 25 }
   ],
   "lineupSlots": { "tier1": 3 },
-  "unlock": { "deliveredSubcontract": 8, "cash": 12000 },
   "freshness": { "monthlyDecay": 0.02, "min": 0.8, "monthlyRest": 0.08 },
-  "stock": { "coverDays": 20, "trendDays": 28, "maxPerModel": 8, "minBatch": 4, "materialDelayDays": 1, "cashReserve": 1000 }
+  "stock": { "baseStockDefault": 2, "maxPerModel": 8, "materialDelayDays": 1, "cashReserve": 1000 }
 }

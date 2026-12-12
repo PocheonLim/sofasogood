@@ -204,9 +204,8 @@ namespace SofaSoGood.Tests
             LogisticsSoakTests.AddWorker(sim, _data, "st_cut");
             ProductionOps.AddMaterial(s, _data, sim.Spots, b.OrderId, "bed", 3, 30);
             ProductionOps.AddMaterial(s, _data, sim.Spots, a.OrderId, "bed", 4, 30);
-            var c = s.CartAt("st_cut.in");
             int most = 0;
-            SimTestKit.RunUntil(sim, () => { most = Math.Max(most, c.Items.Count); return s.Station("st_cut").Current >= 0; }, 1000);
+            SimTestKit.RunUntil(sim, () => { most = Math.Max(most, Math.Max(SimTestKit.LoadingCart(sim)?.Items.Count ?? 0, s.CartAt("st_cut.in")?.Items.Count ?? 0)); return s.Station("st_cut").Current >= 0; }, 1000);
             Assert.AreEqual(expected, most, SimTestKit.Dump(sim));
         }
 
@@ -226,7 +225,7 @@ namespace SofaSoGood.Tests
             Assert.Greater(SimTestKit.RunUntil(sim, () =>
             {
                 CheckSpace(sim);
-                var mover = s.Workers.FirstOrDefault(w => w.Task != null && w.Task.Kind == HaulKind.Restock);
+                var mover = s.Workers.FirstOrDefault(w => SimTestKit.IsMaterialLoad(w.Task) || (w.Task != null && w.Task.TargetSpot == "st_cut.in"));
                 var other = s.Workers.FirstOrDefault(w => w != mover && w.TargetStation != null && w.TargetStation.StartsWith("st_cut") && w.Path.Count == 0);
                 if (mover != null && other != null) stood += Dt;
                 bool here = WorkerSystem.InputCount(s, sim.Spots, 0) > 0 || s.Stations.Any(x => x.Current >= 0);

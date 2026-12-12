@@ -7,10 +7,22 @@ namespace SofaSoGood.Tests
     /// <summary>시뮬레이션 테스트 공통 도우미.</summary>
     public static class SimTestKit
     {
-        /// <summary>직원 없이 새 게임을 만든다 (디버그 커맨드 허용).</summary>
-        public static Simulation NewSim(DataSet data, ulong seed = 1)
+        /// <summary>
+        /// 새 게임 상태를 만들되 가구점 주문과 기본 보유량 채우기를 끈다 (M2R: 처음부터 도매 주문이 들어오므로,
+        /// 공장·물류 규칙만 보는 테스트가 주문에 섞이지 않게). 사업 규칙 테스트는 Simulation.NewGame을 그대로 쓴다.
+        /// </summary>
+        public static GameState NewGame(DataSet data, ulong seed = 1)
         {
             var s = Simulation.NewGame(data, seed);
+            foreach (var r in s.Retailers) { r.Open = false; r.NextOrderWeek = int.MaxValue; }
+            foreach (var m in s.Models) m.BaseStock = 0;
+            return s;
+        }
+
+        /// <summary>직원 없이 새 게임을 만든다 (디버그 커맨드 허용, 가구점 주문 없음).</summary>
+        public static Simulation NewSim(DataSet data, ulong seed = 1)
+        {
+            var s = NewGame(data, seed);
             s.Workers.Clear();
             return new Simulation(data, s) { AllowDebug = true };
         }
@@ -124,6 +136,17 @@ namespace SofaSoGood.Tests
         }
 
         /// <summary>조건이 참이 될 때까지 스텝을 돌린다. 걸린 스텝 수, 못 맞추면 -1.</summary>
+        /// <summary>파렛트 자재를 싣는 일(자재 싣기·미리 싣기)인지.</summary>
+        public static bool IsMaterialLoad(HaulTask t) => t != null && (t.Kind == HaulKind.Restock || t.Kind == HaulKind.Prestage);
+
+        /// <summary>지금 파렛트 자재를 실으러 가거나 싣고 있는 대차 (M2R: 가장 가까운 빈 대차). 없으면 null.</summary>
+        public static Cart LoadingCart(Simulation sim)
+        {
+            foreach (var w in sim.State.Workers)
+                if (IsMaterialLoad(w.Task) && w.Task.CartId >= 0) return sim.State.Cart(w.Task.CartId);
+            return null;
+        }
+
         public static int RunUntil(Simulation sim, System.Func<bool> cond, int maxSteps)
         {
             for (int n = 0; n <= maxSteps; n++)

@@ -250,8 +250,6 @@ namespace SofaSoGood.Core.Data
                             if (System.Math.Max(dx, dy) < 2) e.Add(new DataError(DataErrorCodes.BadRange, F, $"{w}.outbound.cells[{k}]", $"{cell} too close to {st.Id}"));
                         }
                     }
-                if (f.Outbound?.StockCells != null)
-                    for (int k = 0; k < f.Outbound.StockCells.Length; k++) Place($"{w}.outbound.stockCells[{k}]", f.Outbound.StockCells[k], false);
                 if (f.DockOut == null) e.Add(new DataError(DataErrorCodes.Empty, F, w + ".dockOut"));
                 else OutsideGrid(e, F, f, w + ".dockOut.truckPos", f.DockOut.TruckPos);
 
@@ -582,7 +580,7 @@ namespace SofaSoGood.Core.Data
                     RequireKey(e, F, w + ".nameKey", m.NameKey);
                     Positive(e, F, w + ".materialCost", m.MaterialCost);
                     Positive(e, F, w + ".price", m.Price);
-                    NonNegative(e, F, w + ".unlockSold", m.UnlockSold);
+                    NonNegative(e, F, w + ".unlockOrders", m.UnlockOrders);
                     ProductDef bp = null;
                     foreach (var p in d.Products) if (p?.Id == m.BaseProduct) bp = p;
                     if (bp == null) { e.Add(new DataError(DataErrorCodes.UnknownRef, F, w + ".baseProduct", m.BaseProduct)); continue; }
@@ -599,19 +597,15 @@ namespace SofaSoGood.Core.Data
             else
                 foreach (var f in d.Factories)
                 {
-                    // 슬롯마다 재고 칸이 하나씩 있어야 한다
+                    // 완성품 구역 한 칸에는 한 모델만 쌓으므로 슬롯은 칸 수를 넘지 않는다
                     if (f?.Id == null || !b.LineupSlots.TryGetValue(f.Id, out int n)) continue;
-                    if (n < 0 || n > (f.Outbound?.StockCells?.Length ?? 0)) e.Add(new DataError(DataErrorCodes.OutOfRange, F, $"lineupSlots[{f.Id}]", n.ToString()));
+                    if (n < 0 || n > (f.Outbound?.Cells?.Length ?? 0)) e.Add(new DataError(DataErrorCodes.OutOfRange, F, $"lineupSlots[{f.Id}]", n.ToString()));
                 }
-            if (b.Unlock == null) e.Add(new DataError(DataErrorCodes.Empty, F, "unlock"));
-            else { NonNegative(e, F, "unlock.deliveredSubcontract", b.Unlock.DeliveredSubcontract); NonNegative(e, F, "unlock.cash", b.Unlock.Cash); }
             if (b.Freshness == null) e.Add(new DataError(DataErrorCodes.Empty, F, "freshness"));
             else { Probability(e, F, "freshness.monthlyDecay", b.Freshness.MonthlyDecay); Probability(e, F, "freshness.min", b.Freshness.Min); Probability(e, F, "freshness.monthlyRest", b.Freshness.MonthlyRest); }
             if (b.Stock == null) { e.Add(new DataError(DataErrorCodes.Empty, F, "stock")); return; }
-            Positive(e, F, "stock.coverDays", b.Stock.CoverDays);
-            Positive(e, F, "stock.trendDays", b.Stock.TrendDays);
             Positive(e, F, "stock.maxPerModel", b.Stock.MaxPerModel);
-            Positive(e, F, "stock.minBatch", b.Stock.MinBatch);
+            if (b.Stock.BaseStockDefault < 0 || b.Stock.BaseStockDefault > b.Stock.MaxPerModel) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "stock.baseStockDefault", b.Stock.BaseStockDefault.ToString()));
             NonNegative(e, F, "stock.materialDelayDays", b.Stock.MaterialDelayDays);
             NonNegative(e, F, "stock.cashReserve", b.Stock.CashReserve);
         }
@@ -640,13 +634,11 @@ namespace SofaSoGood.Core.Data
                 if (!CheckId(e, F, $"retailers[{i}]", x?.Id, ids)) continue;
                 string w = $"retailers[{x.Id}]";
                 RequireKey(e, F, w + ".nameKey", x.NameKey);
-                CheckRange(e, F, w + ".intervalDays", x.IntervalDays, 1);
+                CheckRange(e, F, w + ".intervalWeeks", x.IntervalWeeks, 1);
                 CheckRange(e, F, w + ".qty", x.Qty, 1);
-                CheckRange(e, F, w + ".leadDays", x.LeadDays, 1);
+                CheckRange(e, F, w + ".leadWeeks", x.LeadWeeks, 1);
                 Positive(e, F, w + ".priceMultiplier", x.PriceMultiplier);
-                NonNegative(e, F, w + ".unlockSold", x.UnlockSold);
-                // 주문 하나는 재고 칸에 다 모여야 실어 보낼 수 있다
-                if (d.Business?.Stock != null && x.Qty.Max > d.Business.Stock.MaxPerModel) e.Add(new DataError(DataErrorCodes.OutOfRange, F, w + ".qty", x.Qty.Max.ToString()));
+                NonNegative(e, F, w + ".unlockOrders", x.UnlockOrders);
                 if (x.Models == null || x.Models.Count == 0) { e.Add(new DataError(DataErrorCodes.Empty, F, w + ".models")); continue; }
                 foreach (var kv in x.Models)
                 {

@@ -13,12 +13,12 @@ namespace SofaSoGood.Tests
         [SetUp]
         public void SetUp() => _data = TestData.Load();
 
-        Simulation NewSim(bool debug = false) => new Simulation(_data, Simulation.NewGame(_data, 123)) { AllowDebug = debug };
+        Simulation NewSim(bool debug = false) => new Simulation(_data, SimTestKit.NewGame(_data, 123)) { AllowDebug = debug };
 
         [Test]
         public void NewGame_UsesDefaultSpeed_AndStartFactory()
         {
-            var s = Simulation.NewGame(_data, 5);
+            var s = SimTestKit.NewGame(_data, 5);
             Assert.AreEqual(_data.Config.DefaultSpeedIndex, s.SpeedIndex);
             Assert.AreEqual(_data.Config.StartFactory, s.FactoryId);
             Assert.AreEqual(5UL, s.Seed);
@@ -28,7 +28,7 @@ namespace SofaSoGood.Tests
         public void NewGame_ConfigSeedOverridesEntropy()
         {
             _data.Config.RngSeed = 99;
-            Assert.AreEqual(99UL, Simulation.NewGame(_data, 5).Seed);
+            Assert.AreEqual(99UL, SimTestKit.NewGame(_data, 5).Seed);
         }
 
         [Test]
