@@ -261,7 +261,6 @@ namespace SofaSoGood.Core.Data
         public double WalkSpeedPerStamina;
         public double SkillFactorMin;
         public double SkillFactorRange;
-        public int HelpThreshold;
         public int ReturnThreshold;
 
         /// <summary>직원 판단 주기(초).</summary>

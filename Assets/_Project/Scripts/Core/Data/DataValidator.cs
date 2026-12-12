@@ -414,7 +414,6 @@ namespace SofaSoGood.Core.Data
             NonNegative(e, F, "walkSpeedPerStamina", w.WalkSpeedPerStamina);
             Positive(e, F, "skillFactorMin", w.SkillFactorMin);
             NonNegative(e, F, "skillFactorRange", w.SkillFactorRange);
-            Positive(e, F, "helpThreshold", w.HelpThreshold);
             Positive(e, F, "returnThreshold", w.ReturnThreshold);
             Positive(e, F, "decisionInterval", w.DecisionInterval);
             if (w.FirstMonthStaminaMin < 0 || w.FirstMonthStaminaMin > 100) e.Add(new DataError(DataErrorCodes.OutOfRange, F, "firstMonthStaminaMin", w.FirstMonthStaminaMin.ToString()));

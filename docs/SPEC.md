@@ -378,13 +378,13 @@ docs/
   "candidatesPerMonth": 3,
   "walkSpeedBase": 1.6, "walkSpeedPerStamina": 1.2,
   "skillFactorMin": 0.6, "skillFactorRange": 0.8,
-  "helpThreshold": 3, "returnThreshold": 2, "decisionInterval": 0.5,
+  "returnThreshold": 2, "decisionInterval": 0.5,
   "firstMonthStaminaMin": 60,
   "namePoolKey": "names"
 }
 ```
 
-- `fixedRoles`는 M1.10R에서 없앴다 (담당 우선순위가 유일한 판단 방식). `helpThreshold`·`returnThreshold`는 지금 쓰지 않는다.
+- `fixedRoles`는 M1.10R에서 없앴다 (담당 우선순위가 유일한 판단 방식). `returnThreshold`는 지금 쓰지 않는다. `helpThreshold`는 M2R에서 지웠다 (도움 문턱 없음, 14.4).
 - `firstMonthStaminaMin`: 첫 달 지원자 중 1명은 stamina가 이 값 이상이다 (M1.6R).
 
 - `decisionInterval`: 직원 판단 주기(초). 7.3의 "0.5초마다"를 데이터로 뺐다.
