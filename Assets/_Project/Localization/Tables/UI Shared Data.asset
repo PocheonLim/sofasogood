@@ -191,52 +191,12 @@ MonoBehaviour:
     m_Key: ui.orders.title
     m_Metadata:
       m_Items: []
-  - m_Id: 662115873738753
-    m_Key: ui.orders.offers
-    m_Metadata:
-      m_Items: []
-  - m_Id: 662115873738754
-    m_Key: ui.orders.active
-    m_Metadata:
-      m_Items: []
-  - m_Id: 662115877933056
-    m_Key: ui.orders.no_offers
-    m_Metadata:
-      m_Items: []
   - m_Id: 662115877933057
     m_Key: ui.orders.no_orders
     m_Metadata:
       m_Items: []
-  - m_Id: 662115877933058
-    m_Key: ui.orders.offer.line1
-    m_Metadata:
-      m_Items: []
-  - m_Id: 662115877933059
-    m_Key: ui.orders.offer.line2
-    m_Metadata:
-      m_Items: []
-  - m_Id: 662115877933060
-    m_Key: ui.orders.accept
-    m_Metadata:
-      m_Items: []
-  - m_Id: 662115877933061
-    m_Key: ui.orders.reject
-    m_Metadata:
-      m_Items: []
-  - m_Id: 662115877933062
-    m_Key: ui.orders.full
-    m_Metadata:
-      m_Items: []
   - m_Id: 662115877933063
     m_Key: ui.orders.order.line1
-    m_Metadata:
-      m_Items: []
-  - m_Id: 662115877933064
-    m_Key: ui.orders.order.active
-    m_Metadata:
-      m_Items: []
-  - m_Id: 662115877933065
-    m_Key: ui.orders.order.late
     m_Metadata:
       m_Items: []
   - m_Id: 662115877933066
@@ -317,10 +277,6 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 662115877933085
     m_Key: notice.bankruptcy_warning
-    m_Metadata:
-      m_Items: []
-  - m_Id: 674516945883136
-    m_Key: ui.orders.order.ready
     m_Metadata:
       m_Items: []
   - m_Id: 674516987826176
@@ -575,36 +531,12 @@ MonoBehaviour:
     m_Key: ui.orders.ungroup
     m_Metadata:
       m_Items: []
-  - m_Id: 1065368285368325
-    m_Key: ui.orders.auto_sort
-    m_Metadata:
-      m_Items: []
   - m_Id: 1229208910319616
     m_Key: ui.hud.models
     m_Metadata:
       m_Items: []
-  - m_Id: 1229208969039872
-    m_Key: ui.factory.stock
-    m_Metadata:
-      m_Items: []
   - m_Id: 1229208969039873
     m_Key: ui.models.title
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039874
-    m_Key: ui.models.locked
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039875
-    m_Key: ui.models.locked.progress
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039876
-    m_Key: ui.models.tied
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039877
-    m_Key: ui.models.lineup
     m_Metadata:
       m_Items: []
   - m_Id: 1229208969039878
@@ -613,54 +545,6 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 1229208969039879
     m_Key: ui.models.model.locked
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039880
-    m_Key: ui.models.model.auto
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039881
-    m_Key: ui.models.model.manual
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039882
-    m_Key: ui.models.model.retiring
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039883
-    m_Key: ui.models.model.short
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039884
-    m_Key: ui.models.model.price
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039885
-    m_Key: ui.models.model.tied
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039886
-    m_Key: ui.models.launch
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039887
-    m_Key: ui.models.retire
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208969039888
-    m_Key: ui.models.unretire
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234176
-    m_Key: ui.models.target.minus
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234177
-    m_Key: ui.models.target.plus
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234178
-    m_Key: ui.models.target.auto
     m_Metadata:
       m_Items: []
   - m_Id: 1229208973234179
@@ -691,48 +575,12 @@ MonoBehaviour:
     m_Key: ui.models.retailer.open
     m_Metadata:
       m_Items: []
-  - m_Id: 1229208973234186
-    m_Key: ui.orders.retail
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234187
-    m_Key: ui.orders.restock.line1
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234188
-    m_Key: ui.orders.restock.normal
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234189
-    m_Key: ui.orders.restock.short
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234190
-    m_Key: ui.orders.restock.overdue
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234191
-    m_Key: ui.orders.retail.short
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234192
-    m_Key: ui.orders.retail.late
-    m_Metadata:
-      m_Items: []
   - m_Id: 1229208973234193
     m_Key: ui.settlement.own_revenue
     m_Metadata:
       m_Items: []
   - m_Id: 1229208973234194
     m_Key: ui.settlement.materials
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234195
-    m_Key: ui.news.own_models.title
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234196
-    m_Key: ui.news.own_models.text
     m_Metadata:
       m_Items: []
   - m_Id: 1229208973234197
@@ -755,24 +603,68 @@ MonoBehaviour:
     m_Key: notice.retailer_paused
     m_Metadata:
       m_Items: []
-  - m_Id: 1229208973234202
-    m_Key: notice.restock_created
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234203
-    m_Key: notice.restock_no_cash
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234204
-    m_Key: notice.stock_short
-    m_Metadata:
-      m_Items: []
   - m_Id: 1229208973234205
     m_Key: notice.retail_order
     m_Metadata:
       m_Items: []
   - m_Id: 1229208973234206
     m_Key: notice.retail_cancelled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514131050496
+    m_Key: ui.models.section
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993536
+    m_Key: ui.models.model.line1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993537
+    m_Key: ui.models.model.stock
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993538
+    m_Key: ui.models.base.minus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993539
+    m_Key: ui.models.base.plus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993540
+    m_Key: ui.orders.order.line2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993541
+    m_Key: ui.orders.due.weeks
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993542
+    m_Key: ui.orders.due.now
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993543
+    m_Key: ui.orders.due.late
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993544
+    m_Key: ui.orders.status.making
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993545
+    m_Key: ui.orders.status.ready
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993546
+    m_Key: ui.orders.status.late
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993547
+    m_Key: notice.materials_no_cash
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1377514172993548
+    m_Key: ui.save.incompatible
     m_Metadata:
       m_Items: []
   m_Metadata:
