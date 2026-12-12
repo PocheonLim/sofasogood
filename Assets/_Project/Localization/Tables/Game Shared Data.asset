@@ -111,6 +111,54 @@ MonoBehaviour:
     m_Key: retailer.shop_dalbit.name
     m_Metadata:
       m_Items: []
+  - m_Id: 1446833372286976
+    m_Key: retailer.shop_namu.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230016
+    m_Key: retailer.shop_haneul.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230017
+    m_Key: retailer.shop_bom.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230018
+    m_Key: retailer.stage.0
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230019
+    m_Key: retailer.stage.1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230020
+    m_Key: retailer.stage.2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230021
+    m_Key: retailer.stage.3
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230022
+    m_Key: clerk.retailer.stage_up.1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230023
+    m_Key: clerk.retailer.stage_up.2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230024
+    m_Key: clerk.retailer.stage_up.3
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230025
+    m_Key: clerk.retailer.late
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446833414230026
+    m_Key: clerk.hire
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

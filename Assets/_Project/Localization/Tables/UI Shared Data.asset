@@ -195,14 +195,6 @@ MonoBehaviour:
     m_Key: ui.orders.no_orders
     m_Metadata:
       m_Items: []
-  - m_Id: 662115877933063
-    m_Key: ui.orders.order.line1
-    m_Metadata:
-      m_Items: []
-  - m_Id: 662115877933066
-    m_Key: ui.orders.order.done
-    m_Metadata:
-      m_Items: []
   - m_Id: 662115877933067
     m_Key: ui.truck.material
     m_Metadata:
@@ -511,24 +503,12 @@ MonoBehaviour:
     m_Key: ui.orders.rank
     m_Metadata:
       m_Items: []
-  - m_Id: 1065368285368320
-    m_Key: ui.orders.rank.group
-    m_Metadata:
-      m_Items: []
   - m_Id: 1065368285368321
     m_Key: ui.orders.up
     m_Metadata:
       m_Items: []
   - m_Id: 1065368285368322
     m_Key: ui.orders.down
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1065368285368323
-    m_Key: ui.orders.group
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1065368285368324
-    m_Key: ui.orders.ungroup
     m_Metadata:
       m_Items: []
   - m_Id: 1229208910319616
@@ -539,40 +519,8 @@ MonoBehaviour:
     m_Key: ui.models.title
     m_Metadata:
       m_Items: []
-  - m_Id: 1229208969039878
-    m_Key: ui.models.retailers
-    m_Metadata:
-      m_Items: []
   - m_Id: 1229208969039879
     m_Key: ui.models.model.locked
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234179
-    m_Key: ui.models.retailer.locked
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234180
-    m_Key: ui.models.retailer.line1
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234181
-    m_Key: ui.models.retailer.paused
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234182
-    m_Key: ui.models.retailer.none
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234183
-    m_Key: ui.models.retailer.done
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234184
-    m_Key: ui.models.retailer.late
-    m_Metadata:
-      m_Items: []
-  - m_Id: 1229208973234185
-    m_Key: ui.models.retailer.open
     m_Metadata:
       m_Items: []
   - m_Id: 1229208973234193
@@ -665,6 +613,82 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 1377514172993548
     m_Key: ui.save.incompatible
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836606095360
+    m_Key: ui.orders.shop.recent_done
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009920
+    m_Key: ui.orders.shop.waiting
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009921
+    m_Key: ui.orders.shop.count
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009922
+    m_Key: ui.hud.retailers
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009923
+    m_Key: ui.retailers.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009924
+    m_Key: ui.retailers.locked_section
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009925
+    m_Key: ui.retailers.stage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009926
+    m_Key: ui.retailers.paused
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009927
+    m_Key: ui.retailers.record
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009928
+    m_Key: ui.retailers.no_order
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009929
+    m_Key: ui.retailers.last_order
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009930
+    m_Key: ui.retailers.trend.often
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009931
+    m_Key: ui.retailers.trend.normal
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009932
+    m_Key: ui.retailers.trend.rare
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009933
+    m_Key: ui.retailers.comment
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009934
+    m_Key: ui.retailers.locked_when
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009935
+    m_Key: ui.retailers.locked_orders
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009936
+    m_Key: notice.clerk
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1446836669009937
+    m_Key: ui.news.hire.title
     m_Metadata:
       m_Items: []
   m_Metadata:
